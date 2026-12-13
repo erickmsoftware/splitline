@@ -92,7 +92,7 @@
           },
           "localizations" : [
             {
-              "description" : "Unlimited adaptive race pacing, compromised drift analysis, dual-watch sync, and FIT export.",
+              "description" : "Adaptive race pacing, drift analytics & watch sync.",
               "displayName" : "Splitline Pro Annual",
               "locale" : "en_US"
             }
@@ -120,7 +120,7 @@
           "introductoryOffer" : null,
           "localizations" : [
             {
-              "description" : "Monthly access to adaptive race pacing, compromised drift analysis, and dual-watch sync.",
+              "description" : "Monthly race pacing, drift analytics & watch sync.",
               "displayName" : "Splitline Pro Monthly",
               "locale" : "en_US"
             }
