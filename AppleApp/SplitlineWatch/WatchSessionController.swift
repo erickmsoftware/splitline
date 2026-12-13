@@ -25,6 +25,9 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
     var run1BaselinePace: Double?
     var lastSyncMessage: String = "Standalone Ready"
     var finishedSummaryClock: String?
+    var finishedSummaryDelta: TimeInterval?
+    var finishedRoxzoneClock: String?
+    private var isFinishing: Bool = false
 
     private let healthStore = HKHealthStore()
     private var workoutSession: HKWorkoutSession?
@@ -80,6 +83,35 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         )
     }
 
+    func adjustGoalMinutes(_ deltaMinutes: Int) {
+        let range: ClosedRange<TimeInterval> = switch selectedFormat {
+        case .fullRace, .doubles: 2700...9000
+        case .halfSim, .compromisedIntervals: 1200...4500
+        }
+        let nextGoal = min(range.upperBound, max(range.lowerBound, syncedPlan.goalSeconds + TimeInterval(deltaMinutes * 60)))
+        syncedPlan = PacingEngine.generatePlan(
+            name: syncedPlan.name,
+            goalSeconds: nextGoal,
+            division: syncedPlan.division,
+            format: selectedFormat,
+            archetype: syncedPlan.archetype
+        )
+    }
+
+    func cycleDivision() {
+        let supported: [RaceDivision] = [.openMen, .openWomen, .proMen, .proWomen, .doublesMixed]
+        let idx = supported.firstIndex(of: syncedPlan.division) ?? 0
+        let nextDiv = supported[(idx + 1) % supported.count]
+        syncedPlan = PacingEngine.generatePlan(
+            name: syncedPlan.name,
+            goalSeconds: syncedPlan.goalSeconds,
+            division: nextDiv,
+            format: selectedFormat,
+            archetype: syncedPlan.archetype
+        )
+        WKInterfaceDevice.current().play(.click)
+    }
+
     var currentSegment: RaceSegmentPlan {
         syncedPlan.segments[min(currentIndex, max(0, syncedPlan.segments.count - 1))]
     }
@@ -103,6 +135,9 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         liveSegmentHRSamples = []
         run1BaselinePace = nil
         finishedSummaryClock = nil
+        finishedSummaryDelta = nil
+        finishedRoxzoneClock = nil
+        isFinishing = false
         isPaused = false
         isRunning = true
 
@@ -175,10 +210,13 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
     }
 
     func finishAndSaveSession() {
+        guard !isFinishing else { return }
+        isFinishing = true
+
         let now = Date()
         if completedSegments.count == currentIndex && currentIndex < syncedPlan.segments.count {
             let rem = segmentElapsed(at: now)
-            if rem >= 2 {
+            if rem >= 2 || completedSegments.isEmpty {
                 let seg = currentSegment
                 completedSegments.append(
                     RecordedSegment(
@@ -189,7 +227,7 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
                         specLabel: seg.specLabel,
                         distanceMeters: seg.distanceMeters,
                         targetDuration: seg.targetDuration,
-                        actualDuration: rem.rounded(),
+                        actualDuration: max(1, rem.rounded()),
                         averageHeartRate: liveHeartRate > 0 ? liveHeartRate : nil
                     )
                 )
@@ -197,7 +235,11 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         }
 
         let total = completedSegments.reduce(0.0) { $0 + $1.actualDuration }
+        let targetSum = completedSegments.reduce(0.0) { $0 + $1.targetDuration }
+        let roxTotal = completedSegments.filter { $0.kind.isRoxzone }.reduce(0.0) { $0 + $1.actualDuration }
         finishedSummaryClock = SplitlineFormatters.formatClock(total, alwaysIncludeHours: total >= 3600)
+        finishedSummaryDelta = total - targetSum
+        finishedRoxzoneClock = SplitlineFormatters.formatClock(roxTotal)
         isRunning = false
         WKInterfaceDevice.current().play(.success)
         endHealthKitWorkout()

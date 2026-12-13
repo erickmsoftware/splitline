@@ -89,6 +89,16 @@ class RaceModel {
     public var totalRoxzoneSeconds as Number = 0;
     public var latestDriftSecPerKm as Number = 0;
     private var _roxAlertFired as Boolean = false;
+    private var _stageOverTargetAlertFired as Boolean = false;
+
+    public var lastFinishTotalSec as Number = 0;
+    public var lastFinishDeltaSec as Number = 0;
+    public var lastFinishRunSec as Number = 0;
+    public var lastFinishStationSec as Number = 0;
+    public var lastFinishRoxSec as Number = 0;
+    public var lastFinishAvgHr as Number = 0;
+    public var lastFinishDriftSec as Number = 0;
+    public var lastFinishStageCount as Number = 0;
 
     private var _session as ActivityRecording.Session?;
     private var _fitSegField as FitContributor.Field?;
@@ -175,13 +185,13 @@ class RaceModel {
     }
 
     public function nextFormat() as Void {
-        formatIndex = (formatIndex + 1) % 3;
+        formatIndex = (formatIndex + 1) % 4;
         hasSyncedPlan = false;
         rebuildDefaultStages();
     }
 
     public function prevFormat() as Void {
-        formatIndex = (formatIndex + 2) % 3;
+        formatIndex = (formatIndex + 3) % 4;
         hasSyncedPlan = false;
         rebuildDefaultStages();
     }
@@ -191,7 +201,7 @@ class RaceModel {
     }
 
     public function setFormatIndex(idx as Number) as Void {
-        if (idx >= 0 && idx <= 2) {
+        if (idx >= 0 && idx <= 3) {
             formatIndex = idx;
             hasSyncedPlan = false;
             rebuildDefaultStages();
@@ -206,9 +216,29 @@ class RaceModel {
         }
     }
 
+    public function adjustGoalMinutes(deltaMin as Number) as Void {
+        var nextSec = goalSeconds + (deltaMin * 60);
+        if (nextSec < 2700) { nextSec = 2700; }
+        if (nextSec > 9000) { nextSec = 9000; }
+        goalSeconds = nextSec;
+        hasSyncedPlan = false;
+        rebuildDefaultStages();
+    }
+
+    public function cycleRoxAlert() as Void {
+        if (roxAlertSeconds < 25) {
+            roxAlertSeconds = 30;
+        } else if (roxAlertSeconds < 40) {
+            roxAlertSeconds = 45;
+        } else {
+            roxAlertSeconds = 20;
+        }
+    }
+
     public function getFormatLabel() as String {
         if (formatIndex == 1) { return "HALF SIM"; }
         if (formatIndex == 2) { return "DOUBLES"; }
+        if (formatIndex == 3) { return "BRICK 4x1"; }
         return "FULL RACE";
     }
 
@@ -227,6 +257,8 @@ class RaceModel {
             effectiveGoal = (goalSeconds * 0.50).toNumber();
         } else if (formatIndex == 2) {
             effectiveGoal = (goalSeconds * 0.91).toNumber();
+        } else if (formatIndex == 3) {
+            effectiveGoal = (goalSeconds * 0.43).toNumber();
         }
 
         var stationNames = [
@@ -239,7 +271,7 @@ class RaceModel {
             "1000m", getFarmersSpec(), getLungesSpec(), getWallBallsSpec()
         ] as Array<String>;
 
-        var count = (formatIndex == 1) ? 4 : 8;
+        var count = (formatIndex == 1 || formatIndex == 3) ? 4 : 8;
         var roxSec = 18;
         var active = effectiveGoal - (count * roxSec);
         if (active < count * 120) { active = count * 120; }
@@ -248,6 +280,21 @@ class RaceModel {
         var stBudget = active - runBudget;
         var avgRun = runBudget / count;
         var avgSt = stBudget / count;
+
+        if (formatIndex == 3) {
+            // Compromised 4x1: Station -> Roxzone -> 1km Run
+            var brickStations = [1, 3, 5, 6] as Array<Number>;
+            for (var b = 0; b < 4; b++) {
+                var stIdxB = brickStations[b];
+                var runNumB = b + 1;
+                var runTargetB = avgRun + (b * 5);
+                if (runTargetB < 150) { runTargetB = 150; }
+                stages.add(new StagePlanItem(stationCodes[stIdxB], stationNames[stIdxB], stationSpecs[stIdxB], CAT_STATION, avgSt));
+                stages.add(new StagePlanItem("TZ" + runNumB.toString(), "Roxzone", "Transition", CAT_ROXZONE, roxSec));
+                stages.add(new StagePlanItem("R" + runNumB.toString(), "Run " + runNumB.toString(), "1,000 m", CAT_RUN, runTargetB));
+            }
+            return;
+        }
 
         for (var i = 0; i < count; i++) {
             var stIdx = i;
@@ -315,6 +362,7 @@ class RaceModel {
         _stageHrSum = 0;
         _stageHrCount = 0;
         _roxAlertFired = false;
+        _stageOverTargetAlertFired = false;
 
         var now = System.getTimer();
         stageStartElapsedMs = now;
@@ -373,10 +421,16 @@ class RaceModel {
             return;
         }
         var cur = getCurrentStage();
+        var curSec = getCurrentStageSeconds();
         if (cur.category == CAT_ROXZONE && !_roxAlertFired) {
-            if (getCurrentStageSeconds() >= roxAlertSeconds) {
+            if (curSec >= roxAlertSeconds) {
                 _roxAlertFired = true;
                 vibrateAlert();
+            }
+        } else if (cur.category != CAT_ROXZONE && !_stageOverTargetAlertFired && cur.targetSec > 0) {
+            if (curSec >= cur.targetSec) {
+                _stageOverTargetAlertFired = true;
+                vibrateClick();
             }
         }
         WatchUi.requestUpdate();
@@ -447,6 +501,45 @@ class RaceModel {
         return getTotalElapsedSeconds() - getTargetUpToCurrentSeconds();
     }
 
+    public function getProjectedFinishSeconds() as Number {
+        var proj = goalSeconds + getCumulativeDeltaSeconds();
+        return proj < 60 ? 60 : proj;
+    }
+
+    public function getStageCoachCue(stage as StagePlanItem) as Array<String> {
+        if (stage.category == CAT_RUN) {
+            if (stage.code.equals("R1")) {
+                return ["Calm first 400m:", "10s slower than 5K"];
+            }
+            return ["Quick light stride,", "settle breath first"];
+        }
+        if (stage.category == CAT_ROXZONE) {
+            return ["Clock keeps rolling:", "jog in, spot your lane"];
+        }
+        if (stage.code.equals("SK")) {
+            return ["Tall hinge at 36 spm,", "save legs for Run 2"];
+        }
+        if (stage.code.equals("SP")) {
+            return ["Lock arms, 45 deg lean,", "never stall mid-lane"];
+        }
+        if (stage.code.equals("SL")) {
+            return ["Stay inside box lines;", "walk low then pull"];
+        }
+        if (stage.code.equals("BJ")) {
+            return ["Step-up each burpee,", "steady medium hops"];
+        }
+        if (stage.code.equals("RW")) {
+            return ["Heels first 26-28 spm;", "wait for 0m to unstrap"];
+        }
+        if (stage.code.equals("FC")) {
+            return ["Pack shoulders down;", "fast turnover steps"];
+        }
+        if (stage.code.equals("SB")) {
+            return ["Kiss rear knee softly;", "keep chest upright"];
+        }
+        return ["Full depth below knee,", "5s breaks only"];
+    }
+
     public function getStageDistanceMeters() as Number {
         var d = totalDistanceMeters - stageStartDistanceMeters;
         if (d < 0.0f) { return 0; }
@@ -515,6 +608,7 @@ class RaceModel {
         _stageHrSum = 0;
         _stageHrCount = 0;
         _roxAlertFired = false;
+        _stageOverTargetAlertFired = false;
         isPaused = false;
 
         if (currentStageIdx + 1 < stages.size()) {
@@ -548,12 +642,28 @@ class RaceModel {
         if (totalBeforeStageMs < 0) { totalBeforeStageMs = 0; }
         pausedAccStageMs = restoredMs + getCurrentStageMs();
         resumeTickMs = System.getTimer();
+        _roxAlertFired = false;
+        _stageOverTargetAlertFired = false;
         isPaused = false;
         vibrateClick();
         WatchUi.requestUpdate();
     }
 
     public function finishAndSave() as Void {
+        if (isRunning && splits.size() == currentStageIdx && currentStageIdx < stages.size()) {
+            var cur = getCurrentStage();
+            var remSec = getCurrentStageSeconds();
+            if (remSec >= 2 || splits.size() == 0) {
+                if (remSec < 1) { remSec = 1; }
+                var avgHrCur = _stageHrCount > 0 ? (_stageHrSum / _stageHrCount) : liveHeartRate;
+                splits.add(new SplitRecord(cur.code, cur.title, remSec, cur.targetSec, cur.category, avgHrCur));
+                if (cur.category == CAT_ROXZONE) {
+                    totalRoxzoneSeconds += remSec;
+                }
+            }
+        }
+
+        computeFinishSummary();
         isRunning = false;
         cleanupHardware();
 
@@ -570,6 +680,42 @@ class RaceModel {
         }
         transmitSessionToPhone();
         vibrateForCategory(CAT_RUN);
+    }
+
+    private function computeFinishSummary() as Void {
+        var tot = 0;
+        var tgtTot = 0;
+        var runTot = 0;
+        var stTot = 0;
+        var roxTot = 0;
+        var hrSum = 0;
+        var hrCnt = 0;
+
+        for (var i = 0; i < splits.size(); i++) {
+            var sp = splits[i];
+            tot += sp.actualSec;
+            tgtTot += sp.targetSec;
+            if (sp.category == CAT_RUN) {
+                runTot += sp.actualSec;
+            } else if (sp.category == CAT_ROXZONE) {
+                roxTot += sp.actualSec;
+            } else {
+                stTot += sp.actualSec;
+            }
+            if (sp.avgHr > 0) {
+                hrSum += sp.avgHr;
+                hrCnt += 1;
+            }
+        }
+
+        lastFinishTotalSec = tot;
+        lastFinishDeltaSec = tot - tgtTot;
+        lastFinishRunSec = runTot;
+        lastFinishStationSec = stTot;
+        lastFinishRoxSec = roxTot;
+        lastFinishAvgHr = hrCnt > 0 ? (hrSum / hrCnt) : liveHeartRate;
+        lastFinishDriftSec = latestDriftSecPerKm;
+        lastFinishStageCount = splits.size();
     }
 
     public function discardRace() as Void {
@@ -592,10 +738,14 @@ class RaceModel {
                 "hr" => sp.avgHr
             } as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>);
         }
+        var fmtWire = "fullRace";
+        if (formatIndex == 1) { fmtWire = "halfSim"; }
+        else if (formatIndex == 2) { fmtWire = "doubles"; }
+        else if (formatIndex == 3) { fmtWire = "compromisedIntervals"; }
         var payload = {
             "title" => "Garmin · " + getFormatLabel(),
             "div" => getDivisionLabel(),
-            "fmt" => formatIndex == 1 ? "halfSim" : (formatIndex == 2 ? "doubles" : "fullRace"),
+            "fmt" => fmtWire,
             "src" => "garmin",
             "goal" => goalSeconds,
             "segs" => wireSegs

@@ -19,7 +19,7 @@ class RaceInputDelegate extends WatchUi.BehaviorDelegate {
         _view = view;
     }
 
-    private function advanceStageOnce() as Boolean {
+    public function advanceStageOnce() as Boolean {
         var now = System.getTimer();
         if (now - _lastAdvanceMs < DEBOUNCE_ADVANCE_MS) {
             return true;
@@ -27,7 +27,7 @@ class RaceInputDelegate extends WatchUi.BehaviorDelegate {
         _lastAdvanceMs = now;
         var keepGoing = _model.advanceStage();
         if (!keepGoing) {
-            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            WatchUi.switchToView(new RaceSummaryView(_model), new RaceSummaryDelegate(), WatchUi.SLIDE_LEFT);
         }
         return true;
     }
@@ -76,13 +76,15 @@ class RaceInputDelegate extends WatchUi.BehaviorDelegate {
     }
 
     private function openActionMenu() as Void {
+        var cur = _model.getCurrentStage();
         var menu = new WatchUi.Menu2({ :title => "Splitline" });
-        menu.addItem(new WatchUi.MenuItem(_model.isPaused ? "Resume" : "Pause", null, :pause, null));
+        menu.addItem(new WatchUi.MenuItem(_model.isPaused ? "Resume" : "Pause", cur.code + " · " + cur.title, :pause, null));
+        menu.addItem(new WatchUi.MenuItem("Next Stage", "Advance & record split", :next_stage, null));
         if (_model.splits.size() > 0) {
-            menu.addItem(new WatchUi.MenuItem("Undo Last Split", null, :undo, null));
+            menu.addItem(new WatchUi.MenuItem("Undo Last Split", "Restore prior stage", :undo, null));
         }
-        menu.addItem(new WatchUi.MenuItem("Save & Exit", null, :save, null));
-        menu.addItem(new WatchUi.MenuItem("Discard", null, :discard, null));
+        menu.addItem(new WatchUi.MenuItem("Save & Summary", "Finish workout cleanly", :save, null));
+        menu.addItem(new WatchUi.MenuItem("Discard Race", "Delete current session", :discard, null));
         WatchUi.pushView(menu, new RaceActionMenuDelegate(_model), WatchUi.SLIDE_UP);
     }
 }
@@ -101,14 +103,36 @@ class RaceActionMenuDelegate extends WatchUi.Menu2InputDelegate {
 
         if (id == :pause) {
             _model.togglePause();
+        } else if (id == :next_stage) {
+            var keepGoing = _model.advanceStage();
+            if (!keepGoing) {
+                WatchUi.switchToView(new RaceSummaryView(_model), new RaceSummaryDelegate(), WatchUi.SLIDE_LEFT);
+            }
         } else if (id == :undo) {
             _model.undoLastSplit();
         } else if (id == :save) {
             _model.finishAndSave();
-            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            WatchUi.switchToView(new RaceSummaryView(_model), new RaceSummaryDelegate(), WatchUi.SLIDE_LEFT);
         } else if (id == :discard) {
+            var dialog = new WatchUi.Confirmation("Discard Race?");
+            WatchUi.pushView(dialog, new DiscardConfirmDelegate(_model), WatchUi.SLIDE_IMMEDIATE);
+        }
+    }
+}
+
+class DiscardConfirmDelegate extends WatchUi.ConfirmationDelegate {
+    private var _model as RaceModel;
+
+    function initialize(model as RaceModel) {
+        ConfirmationDelegate.initialize();
+        _model = model;
+    }
+
+    function onResponse(response as WatchUi.Confirm) as Boolean {
+        if (response == WatchUi.CONFIRM_YES) {
             _model.discardRace();
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
         }
+        return true;
     }
 }

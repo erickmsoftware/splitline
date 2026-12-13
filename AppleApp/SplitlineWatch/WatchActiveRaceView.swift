@@ -5,6 +5,7 @@ struct WatchActiveRaceView: View {
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     @Bindable var controller: WatchSessionController
     @State private var selectedPage: Int = 0
+    @State private var showDiscardConfirm: Bool = false
 
     private let volt = Color(red: 0.831, green: 1.0, blue: 0.0)
     private let ember = Color(red: 1.0, green: 0.341, blue: 0.133)
@@ -33,31 +34,52 @@ struct WatchActiveRaceView: View {
                 primarySplitHUD(segElapsed: segElapsed, totalElapsed: totalElapsed, delta: delta)
                     .tag(0)
 
-                paceAndZoneHUD(segElapsed: segElapsed)
+                paceAndZoneHUD(delta: delta)
                     .tag(1)
 
-                controlsHUD
+                coachAndSplitsHUD
                     .tag(2)
+
+                controlsHUD
+                    .tag(3)
             }
             .tabViewStyle(.page)
             .background(Color.black.ignoresSafeArea())
+        }
+        .confirmationDialog("Discard Race?", isPresented: $showDiscardConfirm, titleVisibility: .visible) {
+            Button("Discard Session", role: .destructive) {
+                controller.discardSession()
+            }
+            Button("Keep Going", role: .cancel) {}
         }
     }
 
     private func primarySplitHUD(segElapsed: TimeInterval, totalElapsed: TimeInterval, delta: TimeInterval) -> some View {
         let seg = controller.currentSegment
         let accent = color(for: seg.kind)
+        let stageFraction = min(1.0, max(0.0, segElapsed / max(1.0, seg.targetDuration)))
 
         return VStack(spacing: 4) {
             HStack {
-                Text("\(seg.kind.code) · \(controller.currentIndex + 1)/\(controller.syncedPlan.segments.count)")
+                Text(controller.isPaused ? "PAUSED · \(seg.kind.code)" : "\(seg.kind.code) · \(controller.currentIndex + 1)/\(controller.syncedPlan.segments.count)")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundStyle(accent)
+                    .foregroundStyle(controller.isPaused ? amber : accent)
                 Spacer()
                 Text(SplitlineFormatters.formatDelta(delta))
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundStyle(delta <= 0 ? mint : ember)
             }
+
+            // Stage target bar
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.14))
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(segElapsed > seg.targetDuration ? ember : accent)
+                        .frame(width: max(3, geo.size.width * stageFraction))
+                }
+            }
+            .frame(height: 3)
 
             Text(seg.title.uppercased())
                 .font(.system(size: 14, weight: .heavy))
@@ -66,18 +88,18 @@ struct WatchActiveRaceView: View {
                 .minimumScaleFactor(0.8)
 
             Text(SplitlineFormatters.formatClock(segElapsed))
-                .font(.system(size: 38, weight: .bold, design: .monospaced))
+                .font(.system(size: 36, weight: .bold, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(isLuminanceReduced ? .white.opacity(0.85) : (controller.isPaused ? amber : .white))
 
             HStack {
                 Text("TOT \(SplitlineFormatters.formatClock(totalElapsed))")
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(.secondary)
                 Spacer()
                 if controller.liveHeartRate > 0 {
                     Text("\(controller.liveHeartRate) BPM")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(isLuminanceReduced ? .secondary : ember)
                 }
             }
@@ -88,12 +110,14 @@ struct WatchActiveRaceView: View {
                 Button {
                     controller.advanceStage()
                 } label: {
-                    Text(controller.currentIndex + 1 < controller.syncedPlan.segments.count ? "NEXT →" : "FINISH ✓")
-                        .font(.system(size: 14, weight: .heavy))
-                        .tracking(1.0)
+                    Text(primaryButtonTitle)
+                        .font(.system(size: 12.5, weight: .heavy))
+                        .tracking(0.8)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                         .foregroundStyle(.black)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 9)
                         .background(volt)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
@@ -103,33 +127,46 @@ struct WatchActiveRaceView: View {
         .padding(.horizontal, 6)
     }
 
-    private func paceAndZoneHUD(segElapsed: TimeInterval) -> some View {
+    private var primaryButtonTitle: String {
+        guard let next = controller.nextSegment else {
+            return "FINISH ✓"
+        }
+        switch controller.currentSegment.kind {
+        case .run:
+            return next.kind.isRoxzone ? "ROXZONE →" : "NEXT: \(next.kind.code)"
+        case .roxzone:
+            return "START \(next.title.uppercased())"
+        case .station:
+            return "NEXT: \(next.kind.code)"
+        }
+    }
+
+    private func paceAndZoneHUD(delta: TimeInterval) -> some View {
         let seg = controller.currentSegment
         let hr = controller.liveHeartRate
         let zone = hrZone(for: hr)
+        let projected = max(60, controller.syncedPlan.goalSeconds + delta)
 
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("COMPROMISED TELEMETRY")
-                .font(.system(size: 10, weight: .bold))
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("PROJECTED FINISH")
+                .font(.system(size: 9.5, weight: .bold))
                 .foregroundStyle(volt)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("STAGE TARGET")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
-                Text(SplitlineFormatters.formatClock(seg.targetDuration))
-                    .font(.system(size: 22, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.white)
-            }
+            Text(SplitlineFormatters.formatClock(projected, alwaysIncludeHours: projected >= 3600))
+                .font(.system(size: 24, weight: .bold, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(delta <= 0 ? mint : ember)
 
-            if let penalty = seg.compromisedPenaltySecPerKm, penalty > 0 {
-                Text("EXPECTED DRIFT: +\(Int(penalty.rounded()))s/km")
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(ember)
-            } else {
-                Text(seg.specLabel)
-                    .font(.system(size: 12, weight: .semibold))
+            HStack {
+                Text("TGT \(SplitlineFormatters.formatClock(seg.targetDuration))")
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(cyan)
+                Spacer()
+                if let penalty = seg.compromisedPenaltySecPerKm, penalty > 0 {
+                    Text("+\(Int(penalty.rounded()))s/km")
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(ember)
+                }
             }
 
             // 5-Zone HR Bar
@@ -147,7 +184,7 @@ struct WatchActiveRaceView: View {
 
             if let next = controller.nextSegment {
                 Text("NEXT: \(next.title) (\(SplitlineFormatters.formatClock(next.targetDuration)))")
-                    .font(.system(size: 10.5))
+                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -155,18 +192,75 @@ struct WatchActiveRaceView: View {
         .padding(.horizontal, 6)
     }
 
+    private var coachAndSplitsHUD: some View {
+        let seg = controller.currentSegment
+        let cue = BeginnerAcademyEngine.liveCoachCue(for: seg.kind)
+        let recent = Array(controller.completedSegments.suffix(3).reversed())
+        let roxSum = controller.completedSegments.filter { $0.kind.isRoxzone }.reduce(0.0) { $0 + $1.actualDuration }
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("ON-WRIST COACH")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(cyan)
+
+                Text(cue)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.white.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                HStack {
+                    Text("RECENT SPLITS")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(volt)
+                    Spacer()
+                    if roxSum > 0 {
+                        Text("ROX \(SplitlineFormatters.formatClock(roxSum))")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(amber)
+                    }
+                }
+
+                if recent.isEmpty {
+                    Text("Complete a stage to see split ledger.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(recent) { sp in
+                        HStack {
+                            Text(sp.kind.code)
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .foregroundStyle(color(for: sp.kind))
+                            Spacer()
+                            Text(SplitlineFormatters.formatClock(sp.actualDuration))
+                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                            Text(SplitlineFormatters.formatDelta(sp.delta))
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(sp.delta <= 0 ? mint : ember)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 6)
+        }
+    }
+
     private var controlsHUD: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Button {
                 controller.togglePause()
             } label: {
                 Text(controller.isPaused ? "RESUME" : "PAUSE")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 12.5, weight: .bold))
                     .foregroundStyle(.black)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
+                    .padding(.vertical, 8)
                     .background(controller.isPaused ? mint : amber)
-                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
 
@@ -175,12 +269,12 @@ struct WatchActiveRaceView: View {
                 selectedPage = 0
             } label: {
                 Text("UNDO LAST SPLIT")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
+                    .padding(.vertical, 8)
                     .background(Color.white.opacity(0.15))
-                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
             .disabled(controller.completedSegments.isEmpty)
@@ -189,12 +283,25 @@ struct WatchActiveRaceView: View {
                 controller.finishAndSaveSession()
             } label: {
                 Text("END & SAVE")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(mint)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                showDiscardConfirm = true
+            } label: {
+                Text("DISCARD")
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(ember)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background(ember.opacity(0.18))
-                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .padding(.vertical, 6)
+                    .background(ember.opacity(0.16))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
         }

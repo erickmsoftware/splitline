@@ -63,8 +63,14 @@ function testFormatCyclingAndDivisionSelection(logger as Test.Logger) as Boolean
     model.nextFormat();
     Test.assertEqual(model.formatIndex, 2);
     model.nextFormat();
+    Test.assertEqual(model.formatIndex, 3);
+    Test.assertEqual(model.getFormatLabel(), "BRICK 4x1");
+    Test.assertEqual(model.stages.size(), 12);
+    model.nextFormat();
     Test.assertEqual(model.formatIndex, 0);
 
+    model.prevFormat();
+    Test.assertEqual(model.formatIndex, 3);
     model.prevFormat();
     Test.assertEqual(model.formatIndex, 2);
     model.prevFormat();
@@ -78,5 +84,15 @@ function testFormatCyclingAndDivisionSelection(logger as Test.Logger) as Boolean
     Test.assertEqual(model.divisionIndex, 3);
     model.setFormatIndex(-1); // Out-of-bounds must be ignored
     Test.assertEqual(model.formatIndex, 0);
+
+    model.goalSeconds = 4200;
+    model.adjustGoalMinutes(2);
+    Test.assertEqual(model.goalSeconds, 4320);
+    model.adjustGoalMinutes(-200); // Should clamp at 2700s
+    Test.assertEqual(model.goalSeconds, 2700);
+
+    var cue = model.getStageCoachCue(model.stages[0]);
+    Test.assertEqual(cue.size(), 2);
+    Test.assert(model.getProjectedFinishSeconds() >= 60);
     return true;
 }
