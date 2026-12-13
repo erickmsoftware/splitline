@@ -33,7 +33,7 @@ targets:
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
         MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        CURRENT_PROJECT_VERSION: "2"
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline
         INFOPLIST_KEY_CFBundleDisplayName: Splitline
@@ -49,12 +49,19 @@ targets:
         SWIFT_VERSION: "6.0"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-ObjC"
     info:
       path: AppleApp/Splitline/Info.plist
       properties:
         CFBundleDisplayName: Splitline
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
+        NSBluetoothAlwaysUsageDescription: "Splitline uses Bluetooth to connect to your Garmin watch, push 24-stage hybrid race plans, and receive completed split telemetry."
+        NSBluetoothPeripheralUsageDescription: "Splitline uses Bluetooth to communicate with your paired Garmin Connect IQ watch."
         LSApplicationQueriesSchemes:
           - gcm-ciq
         CFBundleURLTypes:
@@ -101,7 +108,7 @@ targets:
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
         MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        CURRENT_PROJECT_VERSION: "2"
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline.watchkitapp
         INFOPLIST_KEY_CFBundleDisplayName: Splitline
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.erickmurillo.splitline
@@ -131,7 +138,7 @@ targets:
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
         MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        CURRENT_PROJECT_VERSION: "2"
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline.widgets
         INFOPLIST_FILE: AppleApp/SplitlineWidgets/Info.plist
         GENERATE_INFOPLIST_FILE: NO

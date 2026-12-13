@@ -131,6 +131,17 @@ struct SyncAndSettingsView: View {
                         appState.showToast("Run scripts/fetch_garmin_ios_sdk.sh to link ConnectIQ.xcframework for direct BLE push")
                     }
                 }
+
+                if appState.garminBridge.pairedDeviceName != nil {
+                    HardwareGhostButton(
+                        title: "Unpair Garmin Watch",
+                        systemImage: "xmark.circle",
+                        tint: SplitlineTheme.ember
+                    ) {
+                        appState.garminBridge.disconnectDevice()
+                        appState.showToast("Garmin watch unpaired")
+                    }
+                }
             }
         }
     }

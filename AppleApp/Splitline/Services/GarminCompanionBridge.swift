@@ -9,14 +9,24 @@ import ConnectIQ
 @Observable
 final class GarminCompanionBridge: NSObject {
     static let garminAppUUID = "e4b91d7a-3f20-4c88-a712-9d0c6e51b304"
+    static let garminStoreUUID = "eec53a63-fb6a-4376-a603-c995f4700787"
     static let callbackURLScheme = "splitline-ciq"
     private static let savedDeviceKey = "splitline_saved_iq_device_v1"
+    private static let savedDeviceV2Key = "splitline_saved_iq_device_v2"
+
+    private struct SavedGarminDevice: Codable {
+        let uuid: String
+        let modelName: String
+        let friendlyName: String
+        let partNumber: String
+    }
 
     var lastExportedURL: URL?
     var lastSyncPacketSizeBytes: Int = 0
     var lastSyncPayloadJSON: String = ""
     var lastSyncedAt: Date?
     var pairedDeviceName: String?
+    var isDeviceReadyForMessaging: Bool = false
     var isConnectIQSDKLinked: Bool = {
         #if canImport(ConnectIQ)
         return true
@@ -36,13 +46,15 @@ final class GarminCompanionBridge: NSObject {
     override init() {
         super.init()
         initializeSDKIfAvailable()
-        restoreSavedDeviceIfAvailable()
+        Task { @MainActor [weak self] in
+            self?.restoreSavedDeviceIfAvailable()
+        }
     }
 
     func initializeSDKIfAvailable() {
         #if canImport(ConnectIQ)
         guard !isSDKInitialized else { return }
-        ConnectIQ.sharedInstance().initialize(withUrlScheme: Self.callbackURLScheme, uiOverrideDelegate: nil)
+        ConnectIQ.sharedInstance().initialize(withUrlScheme: Self.callbackURLScheme, uiOverrideDelegate: self)
         isSDKInitialized = true
         statusText = "Connect IQ SDK Ready"
         #endif
@@ -50,11 +62,30 @@ final class GarminCompanionBridge: NSObject {
 
     private func restoreSavedDeviceIfAvailable() {
         #if canImport(ConnectIQ)
-        guard let data = UserDefaults.standard.data(forKey: Self.savedDeviceKey),
-              let device = try? NSKeyedUnarchiver.unarchivedObject(ofClass: IQDevice.self, from: data) else {
+        guard pairedDevice == nil else { return }
+
+        if let v2Data = UserDefaults.standard.data(forKey: Self.savedDeviceV2Key),
+           let saved = try? JSONDecoder().decode(SavedGarminDevice.self, from: v2Data),
+           let uuid = UUID(uuidString: saved.uuid),
+           let device = IQDevice(
+               id: uuid,
+               modelName: saved.modelName,
+               friendlyName: saved.friendlyName,
+               partNumber: saved.partNumber
+           ) {
+            register(device: device)
             return
         }
-        register(device: device)
+
+        if let v1Data = UserDefaults.standard.data(forKey: Self.savedDeviceKey) {
+            if let device = try? NSKeyedUnarchiver.unarchivedObject(ofClass: IQDevice.self, from: v1Data) {
+                persistSavedDevice(device)
+                register(device: device)
+            } else {
+                // Remove unreadable legacy archive so it cannot crash-loop on launch.
+                UserDefaults.standard.removeObject(forKey: Self.savedDeviceKey)
+            }
+        }
         #endif
     }
 
@@ -72,11 +103,12 @@ final class GarminCompanionBridge: NSObject {
     func handleOpenURL(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == Self.callbackURLScheme else { return false }
         #if canImport(ConnectIQ)
+        initializeSDKIfAvailable()
         if let devices = ConnectIQ.sharedInstance().parseDeviceSelectionResponse(from: url) as? [IQDevice],
            let first = devices.first {
-            if let archived = try? NSKeyedArchiver.archivedData(withRootObject: first, requiringSecureCoding: true) {
-                UserDefaults.standard.set(archived, forKey: Self.savedDeviceKey)
-            }
+            persistSavedDevice(first)
+            ConnectIQ.sharedInstance().unregister(forAllDeviceEvents: self)
+            ConnectIQ.sharedInstance().unregister(forAllAppMessages: self)
             register(device: first)
             return true
         }
@@ -84,14 +116,45 @@ final class GarminCompanionBridge: NSObject {
         return false
     }
 
+    func disconnectDevice() {
+        #if canImport(ConnectIQ)
+        ConnectIQ.sharedInstance().unregister(forAllDeviceEvents: self)
+        ConnectIQ.sharedInstance().unregister(forAllAppMessages: self)
+        pairedDevice = nil
+        #endif
+        pairedDeviceName = nil
+        isDeviceReadyForMessaging = false
+        UserDefaults.standard.removeObject(forKey: Self.savedDeviceKey)
+        UserDefaults.standard.removeObject(forKey: Self.savedDeviceV2Key)
+        statusText = "Connect IQ Ready · Pair Garmin Watch"
+    }
+
     #if canImport(ConnectIQ)
+    private func persistSavedDevice(_ device: IQDevice) {
+        let saved = SavedGarminDevice(
+            uuid: device.uuid.uuidString,
+            modelName: device.modelName ?? "",
+            friendlyName: device.friendlyName ?? "Garmin Watch",
+            partNumber: device.partNumber ?? ""
+        )
+        if let encoded = try? JSONEncoder().encode(saved) {
+            UserDefaults.standard.set(encoded, forKey: Self.savedDeviceV2Key)
+            UserDefaults.standard.removeObject(forKey: Self.savedDeviceKey)
+        }
+    }
+
     private func register(device: IQDevice) {
         pairedDevice = device
         pairedDeviceName = device.friendlyName
+        isDeviceReadyForMessaging = false
         statusText = "Paired · \(device.friendlyName ?? "Garmin Watch")"
         ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: self)
         if let uuid = UUID(uuidString: Self.garminAppUUID),
-           let watchApp = IQApp(uuid: uuid, store: uuid, device: device) {
+           let watchApp = IQApp(
+               uuid: uuid,
+               store: UUID(uuidString: Self.garminStoreUUID) ?? uuid,
+               device: device
+           ) {
             ConnectIQ.sharedInstance().register(forAppMessages: watchApp, delegate: self)
         }
     }
@@ -115,7 +178,11 @@ final class GarminCompanionBridge: NSObject {
         #if canImport(ConnectIQ)
         guard let device = pairedDevice,
               let uuid = UUID(uuidString: Self.garminAppUUID),
-              let watchApp = IQApp(uuid: uuid, store: uuid, device: device) else {
+              let watchApp = IQApp(
+                  uuid: uuid,
+                  store: UUID(uuidString: Self.garminStoreUUID) ?? uuid,
+                  device: device
+              ) else {
             statusText = "Pair Garmin Watch in Watches tab for wireless push"
             return
         }
@@ -202,20 +269,30 @@ final class GarminCompanionBridge: NSObject {
 }
 
 #if canImport(ConnectIQ)
-extension GarminCompanionBridge: IQDeviceEventDelegate, IQAppMessageDelegate {
+extension GarminCompanionBridge: IQDeviceEventDelegate, IQAppMessageDelegate, IQUIOverrideDelegate {
     nonisolated func deviceStatusChanged(_ device: IQDevice!, status: IQDeviceStatus) {
-        let name = device.friendlyName ?? "Garmin Watch"
-        Task { @MainActor in
+        let name = device?.friendlyName ?? "Garmin Watch"
+        Task { @MainActor [weak self] in
             switch status {
             case .connected:
-                self.statusText = "Connected · \(name)"
+                self?.statusText = "Connected · \(name)"
             case .notConnected:
-                self.statusText = "Paired (Disconnected) · \(name)"
+                self?.isDeviceReadyForMessaging = false
+                self?.statusText = "Paired (Disconnected) · \(name)"
             case .bluetoothNotReady:
-                self.statusText = "Bluetooth Off · \(name)"
+                self?.isDeviceReadyForMessaging = false
+                self?.statusText = "Bluetooth Off · \(name)"
             default:
                 break
             }
+        }
+    }
+
+    nonisolated func deviceCharacteristicsDiscovered(_ device: IQDevice!) {
+        let name = device?.friendlyName ?? "Garmin Watch"
+        Task { @MainActor [weak self] in
+            self?.isDeviceReadyForMessaging = true
+            self?.statusText = "Connected & Ready · \(name)"
         }
     }
 
@@ -226,8 +303,14 @@ extension GarminCompanionBridge: IQDeviceEventDelegate, IQAppMessageDelegate {
               let decoded = try? WatchSyncCodec.decodeCompleted(from: data) else {
             return
         }
-        Task { @MainActor in
-            self.onSessionReceived?(decoded)
+        Task { @MainActor [weak self] in
+            self?.onSessionReceived?(decoded)
+        }
+    }
+
+    nonisolated func needsToInstallConnectMobile() {
+        Task { @MainActor [weak self] in
+            self?.statusText = "Install Garmin Connect app from App Store to pair"
         }
     }
 }
