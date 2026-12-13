@@ -17,6 +17,9 @@ struct PersistedState: Codable, Sendable {
     var trainingReminderHour: Int
     var guidedModeEnabled: Bool
     var dismissedStarterCard: Bool
+    var roxAlertSeconds: Int
+    var watchCoachEnabled: Bool
+    var autoSyncWatches: Bool
 
     init(
         profile: AthleteProfile,
@@ -33,7 +36,10 @@ struct PersistedState: Codable, Sendable {
         trainingReminderEnabled: Bool = false,
         trainingReminderHour: Int = 7,
         guidedModeEnabled: Bool = true,
-        dismissedStarterCard: Bool = false
+        dismissedStarterCard: Bool = false,
+        roxAlertSeconds: Int = 25,
+        watchCoachEnabled: Bool = true,
+        autoSyncWatches: Bool = true
     ) {
         self.profile = profile
         self.sessions = sessions
@@ -50,6 +56,9 @@ struct PersistedState: Codable, Sendable {
         self.trainingReminderHour = trainingReminderHour
         self.guidedModeEnabled = guidedModeEnabled
         self.dismissedStarterCard = dismissedStarterCard
+        self.roxAlertSeconds = roxAlertSeconds
+        self.watchCoachEnabled = watchCoachEnabled
+        self.autoSyncWatches = autoSyncWatches
     }
 
     init(from decoder: any Decoder) throws {
@@ -69,6 +78,9 @@ struct PersistedState: Codable, Sendable {
         trainingReminderHour = try container.decodeIfPresent(Int.self, forKey: .trainingReminderHour) ?? 7
         guidedModeEnabled = try container.decodeIfPresent(Bool.self, forKey: .guidedModeEnabled) ?? true
         dismissedStarterCard = try container.decodeIfPresent(Bool.self, forKey: .dismissedStarterCard) ?? false
+        roxAlertSeconds = try container.decodeIfPresent(Int.self, forKey: .roxAlertSeconds) ?? 25
+        watchCoachEnabled = try container.decodeIfPresent(Bool.self, forKey: .watchCoachEnabled) ?? true
+        autoSyncWatches = try container.decodeIfPresent(Bool.self, forKey: .autoSyncWatches) ?? true
     }
 }
 

@@ -123,5 +123,32 @@ function testOnWatchCoachingFeatures(logger as Test.Logger) as Boolean {
     model.lastFinishTotalSec = 4200;
     model.lastFinishRoxSec = 600;
     Test.assert(model.getPostRaceCoachTakeaway().find("ROXZONE") != null);
+
+    var initialMetric = model.useMetric;
+    model.toggleUnits();
+    Test.assertEqual(model.useMetric, !initialMetric);
+    if (!model.useMetric) {
+        var impPush = model.getStationCoachCard(1);
+        Test.assert(impPush[1].find("lb") != null);
+    }
+    model.toggleUnits();
+
+    var syncPayload = {
+        "goal" => 4140,
+        "metric" => false,
+        "rox" => 35,
+        "coach" => false,
+        "div" => "PRO W",
+        "fmt" => "halfSim",
+        "segs" => [
+            { "c" => "R1", "n" => "Run 1", "s" => "0.62 mi", "t" => 210 }
+        ]
+    };
+    model.applySyncedPlan(syncPayload);
+    Test.assertEqual(model.useMetric, false);
+    Test.assertEqual(model.roxAlertSeconds, 35);
+    Test.assertEqual(model.coachEnabled, false);
+    Test.assertEqual(model.getDivisionLabel(), "PRO W");
+    Test.assertEqual(model.formatIndex, 1);
     return true;
 }

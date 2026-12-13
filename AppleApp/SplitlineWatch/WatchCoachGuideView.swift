@@ -3,6 +3,7 @@ import SplitlineCore
 
 struct WatchCoachGuideView: View {
     let division: RaceDivision
+    var useMetric: Bool = true
     var initialStation: HybridStation? = nil
     @Environment(\.dismiss) private var dismiss
 
@@ -11,7 +12,7 @@ struct WatchCoachGuideView: View {
     private let ember = Color(red: 1.0, green: 0.341, blue: 0.133)
 
     private var tutorials: [StationTutorial] {
-        BeginnerAcademyEngine.stationTutorials(for: division, useMetric: true)
+        BeginnerAcademyEngine.stationTutorials(for: division, useMetric: useMetric)
     }
 
     var body: some View {
@@ -21,7 +22,7 @@ struct WatchCoachGuideView: View {
                    let matched = tutorials.first(where: { $0.station == initial }) {
                     Section("CURRENT / NEXT STATION") {
                         NavigationLink {
-                            WatchStationDetailView(tutorial: matched, division: division)
+                            WatchStationDetailView(tutorial: matched, division: division, useMetric: useMetric)
                         } label: {
                             stationRow(matched, highlight: true)
                         }
@@ -40,7 +41,7 @@ struct WatchCoachGuideView: View {
                 Section("8 STATIONS · \(division.shortCode)") {
                     ForEach(tutorials) { tutorial in
                         NavigationLink {
-                            WatchStationDetailView(tutorial: tutorial, division: division)
+                            WatchStationDetailView(tutorial: tutorial, division: division, useMetric: useMetric)
                         } label: {
                             stationRow(tutorial, highlight: false)
                         }
@@ -79,7 +80,7 @@ struct WatchCoachGuideView: View {
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(ember)
             }
-            Text(LiveWatchCoachEngine.divisionSpec(for: tutorial.station, division: division))
+            Text(LiveWatchCoachEngine.divisionSpec(for: tutorial.station, division: division, useMetric: useMetric))
                 .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                 .foregroundStyle(cyan)
         }
@@ -89,6 +90,7 @@ struct WatchCoachGuideView: View {
 private struct WatchStationDetailView: View {
     let tutorial: StationTutorial
     let division: RaceDivision
+    let useMetric: Bool
 
     private let volt = Color(red: 0.831, green: 1.0, blue: 0.0)
     private let cyan = Color(red: 0.220, green: 0.741, blue: 0.973)
@@ -98,7 +100,7 @@ private struct WatchStationDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text(LiveWatchCoachEngine.divisionSpec(for: tutorial.station, division: division))
+                Text(LiveWatchCoachEngine.divisionSpec(for: tutorial.station, division: division, useMetric: useMetric))
                     .font(.system(size: 12, weight: .bold, design: .monospaced))
                     .foregroundStyle(volt)
 

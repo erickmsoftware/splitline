@@ -5,27 +5,32 @@ import UniformTypeIdentifiers
 struct SyncAndSettingsView: View {
     @Environment(AppState.self) private var appState
     @State private var showingFITImporter = false
-    @State private var exportedPacketURL: URL?
+    @State private var exportedShareURL: URL?
     @State private var showGeminiKeyField = false
+    @State private var showGarminSyncHelp = false
+
+    private var appVersionLabel: String {
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        return "Splitline v\(short) (\(build))"
+    }
 
     var body: some View {
-        @Bindable var state = appState
-
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    subscriptionCard
-                    appleWatchHealthCard
-                    garminBridgeCard
+                    unitsAndWatchPrefsCard
+                    watchSyncCenterCard
                     trainingCadenceCard
                     athleteCalibrationCard
+                    subscriptionCard
                     advancedAndDataCard
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
             .background(SplitlineTheme.obsidian.ignoresSafeArea())
-            .navigationTitle("Watches & Calibration")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .fileImporter(
                 isPresented: $showingFITImporter,
@@ -37,120 +42,332 @@ struct SyncAndSettingsView: View {
                 }
             }
             .sheet(item: Binding(
-                get: { exportedPacketURL.map { PacketShareItem(url: $0) } },
-                set: { if $0 == nil { exportedPacketURL = nil } }
+                get: { exportedShareURL.map { PacketShareItem(url: $0) } },
+                set: { if $0 == nil { exportedShareURL = nil } }
             )) { item in
                 ActivityShareSheet(items: [item.url])
             }
         }
     }
 
-    private var subscriptionCard: some View {
-        ChronoPanel(elevated: true) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    MicroLabel("MEMBERSHIP", color: SplitlineTheme.volt)
-                    Spacer()
-                    Text(appState.storeKit.effectiveProAccess ? "PRO ACTIVE" : "FREE TIER")
-                        .font(SplitlineTheme.chronoDigits(11, weight: .bold))
-                        .foregroundStyle(appState.storeKit.effectiveProAccess ? SplitlineTheme.mint : SplitlineTheme.amber)
-                }
-                Text(appState.storeKit.effectiveProAccess
-                     ? "Full Race-Day Pacing, Compromised Drift Analytics & Dual-Watch Sync Unlocked"
-                     : "Unlock Unlimited Plans, Compromised Drift Diagnostics & Garmin/Apple Sync")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(SplitlineTheme.chalk)
+    // MARK: - 1. Units & Watch Preferences
 
-                HardwareVoltButton(title: appState.storeKit.effectiveProAccess ? "Manage Pro Tier" : "Upgrade to Splitline Pro") {
-                    appState.showingPaywall = true
-                }
-            }
-        }
-    }
+    private var unitsAndWatchPrefsCard: some View {
+        @Bindable var state = appState
 
-    private var appleWatchHealthCard: some View {
-        ChronoPanel {
+        return ChronoPanel(elevated: true) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    MicroLabel("APPLE WATCH & HEALTHKIT")
+                    MicroLabel("UNITS & WATCH PREFERENCES", color: SplitlineTheme.volt)
                     Spacer()
-                    Circle()
-                        .fill(appState.watchConnectivity.isPaired ? SplitlineTheme.mint : SplitlineTheme.amber)
-                        .frame(width: 8, height: 8)
-                }
-
-                statusRow(label: "WatchConnectivity", value: appState.watchConnectivity.statusMessage)
-                statusRow(label: "Apple Health", value: appState.healthKit.statusLabel)
-
-                HStack(spacing: 10) {
-                    HardwareGhostButton(title: "Connect Health", systemImage: "heart.text.square") {
-                        Task {
-                            await appState.healthKit.requestAuthorizationAndRefresh()
-                            appState.recomputeLoadSnapshot()
-                        }
-                    }
-                    HardwareGhostButton(title: "Push to Watch", systemImage: "applewatch") {
-                        appState.syncPlanToWatches()
-                    }
-                }
-            }
-        }
-    }
-
-    private var garminBridgeCard: some View {
-        ChronoPanel {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    MicroLabel("GARMIN CONNECT IQ ECOSYSTEM")
-                    Spacer()
-                    Text("\(appState.garminBridge.lastSyncPacketSizeBytes) B")
+                    Text(appState.profile.useMetricUnits ? "KM · KG" : "MI · LB")
                         .font(SplitlineTheme.chronoDigits(11, weight: .bold))
                         .foregroundStyle(SplitlineTheme.cyan)
                 }
 
-                statusRow(label: "Companion Bridge", value: appState.garminBridge.statusText)
-
-                Text("Install Splitline from Connect IQ on Forerunner / Fenix / Venu, then transfer the compact plan packet or import your completed .FIT activity file.")
-                    .font(.caption)
-                    .foregroundStyle(SplitlineTheme.slate)
-
-                Text("Tip: On Forerunner 570/970 & Fenix 8, Connect IQ activity apps appear under Activities → + Add → Other (pin Splitline to Favorites).")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(SplitlineTheme.cyan)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 10) {
-                    HardwareGhostButton(title: "Import .FIT", systemImage: "square.and.arrow.down") {
-                        showingFITImporter = true
-                    }
-                    HardwareGhostButton(title: "Export Plan JSON", systemImage: "doc.badge.arrow.up") {
-                        exportedPacketURL = appState.garminBridge.exportSyncPacketFile(for: appState.activePlan)
-                    }
-                }
-
-                HardwareGhostButton(
-                    title: appState.garminBridge.pairedDeviceName.map { "Garmin: \($0)" } ?? "Pair Garmin Watch",
-                    systemImage: "antenna.radiowaves.left.and.right",
-                    tint: appState.garminBridge.isConnectIQSDKLinked ? SplitlineTheme.volt : SplitlineTheme.cyan
+                Picker(
+                    "Units",
+                    selection: Binding(
+                        get: { appState.profile.useMetricUnits },
+                        set: { appState.setUseMetricUnits($0) }
+                    )
                 ) {
-                    if !appState.garminBridge.showDeviceSelection() {
-                        appState.showToast("Run scripts/fetch_garmin_ios_sdk.sh to link ConnectIQ.xcframework for direct BLE push")
+                    Text("Metric (km · kg)").tag(true)
+                    Text("Imperial (mi · lb)").tag(false)
+                }
+                .pickerStyle(.segmented)
+
+                HStack(spacing: 8) {
+                    Text("Pace & station preview:")
+                        .font(.caption)
+                        .foregroundStyle(SplitlineTheme.slate)
+                    Spacer()
+                    Text("\(SplitlineFormatters.formatPace(appState.activePlan.averageRunPaceSecPerKm, useMetric: appState.profile.useMetricUnits)) · \(appState.profile.division.stationSpec(for: .sledPush, useMetric: appState.profile.useMetricUnits))")
+                        .font(SplitlineTheme.chronoDigits(11.5, weight: .semibold))
+                        .foregroundStyle(SplitlineTheme.chalk)
+                }
+
+                HairlineDivider()
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Roxzone Alert Threshold")
+                            .font(.subheadline)
+                            .foregroundStyle(SplitlineTheme.slate)
+                        Spacer()
+                        Text("\(appState.roxAlertSeconds)s vibrate")
+                            .font(SplitlineTheme.chronoDigits(12.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.amber)
+                    }
+                    Picker(
+                        "Roxzone Alert",
+                        selection: Binding(
+                            get: { appState.roxAlertSeconds },
+                            set: { newVal in
+                                appState.roxAlertSeconds = newVal
+                                appState.rebuildPlanAndLoad()
+                            }
+                        )
+                    ) {
+                        ForEach([15, 20, 25, 30, 45], id: \.self) { sec in
+                            Text("\(sec)s").tag(sec)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                HairlineDivider()
+
+                Toggle("On-Watch Coaching Alerts", isOn: $state.watchCoachEnabled)
+                    .font(.subheadline)
+                    .foregroundStyle(SplitlineTheme.chalk)
+                    .tint(SplitlineTheme.volt)
+                    .onChange(of: appState.watchCoachEnabled) { _, _ in
+                        appState.rebuildPlanAndLoad()
+                    }
+
+                HairlineDivider()
+
+                Toggle("Auto-Sync Plan Changes", isOn: $state.autoSyncWatches)
+                    .font(.subheadline)
+                    .foregroundStyle(SplitlineTheme.chalk)
+                    .tint(SplitlineTheme.cyan)
+                    .onChange(of: appState.autoSyncWatches) { _, _ in
+                        appState.persist()
+                    }
+            }
+        }
+    }
+
+    // MARK: - 2. Watch Sync Center
+
+    private var watchSyncCenterCard: some View {
+        @Bindable var state = appState
+        let plan = appState.activePlan
+
+        return ChronoPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    MicroLabel("WATCH SYNC HUB", color: SplitlineTheme.cyan)
+                    Spacer()
+                    Text(appState.profile.watchEcosystem.shortLabel)
+                        .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.volt)
+                }
+
+                Picker("Primary Watch", selection: $state.profile.watchEcosystem) {
+                    ForEach(WatchEcosystemPreference.allCases) { eco in
+                        Text(eco.displayName).tag(eco)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(SplitlineTheme.volt)
+                .onChange(of: appState.profile.watchEcosystem) { _, _ in
+                    appState.persist()
+                }
+
+                // Active Plan Sync Strip
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("\(plan.format.shortLabel) · \(plan.division.shortCode)")
+                            .font(SplitlineTheme.chronoDigits(11.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.volt)
+                        Spacer()
+                        Text("\(SplitlineFormatters.formatClock(plan.goalSeconds, alwaysIncludeHours: plan.goalSeconds >= 3600)) · \(plan.segments.count) STG")
+                            .font(SplitlineTheme.chronoDigits(11.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                    }
+                    HStack {
+                        Text("Includes \(appState.profile.useMetricUnits ? "Metric" : "Imperial") · \(appState.roxAlertSeconds)s Rox · Coach \(appState.watchCoachEnabled ? "ON" : "OFF")")
+                            .font(.caption2)
+                            .foregroundStyle(SplitlineTheme.slate)
+                        Spacer()
+                        Text(syncTimestampLabel)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(SplitlineTheme.mint)
+                    }
+                }
+                .padding(10)
+                .background(SplitlineTheme.surfaceElevated)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                HardwareVoltButton(
+                    title: appState.garminBridge.isPushing ? "Syncing to Watches..." : "Sync Active Plan to Watch",
+                    systemImage: "arrow.triangle.2.circlepath"
+                ) {
+                    appState.syncPlanToWatches()
+                }
+
+                HairlineDivider()
+
+                // Garmin Connect IQ block
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Circle()
+                            .fill(appState.garminBridge.isDeviceReadyForMessaging ? SplitlineTheme.mint : (appState.garminBridge.pairedDeviceName != nil ? SplitlineTheme.cyan : SplitlineTheme.amber))
+                            .frame(width: 8, height: 8)
+                        Text("Garmin Connect IQ")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                        Spacer()
+                        Text("\(appState.garminBridge.lastSyncPacketSizeBytes) B")
+                            .font(SplitlineTheme.chronoDigits(11, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                    }
+
+                    statusRow(label: "Status", value: appState.garminBridge.statusText)
+
+                    HStack(spacing: 8) {
+                        HardwareGhostButton(
+                            title: appState.garminBridge.pairedDeviceName.map { "Switch: \($0)" } ?? "Pair Garmin",
+                            systemImage: "antenna.radiowaves.left.and.right",
+                            tint: appState.garminBridge.isConnectIQSDKLinked ? SplitlineTheme.volt : SplitlineTheme.cyan
+                        ) {
+                            if !appState.garminBridge.showDeviceSelection() {
+                                appState.showToast("Run scripts/fetch_garmin_ios_sdk.sh to link ConnectIQ.xcframework")
+                            }
+                        }
+
+                        if appState.garminBridge.pairedDeviceName != nil {
+                            HardwareGhostButton(title: "Push CIQ", systemImage: "paperplane", tint: SplitlineTheme.mint) {
+                                appState.garminBridge.sendPlanWirelessly(
+                                    for: appState.activePlan,
+                                    useMetric: appState.profile.useMetricUnits,
+                                    roxAlertSeconds: appState.roxAlertSeconds,
+                                    coachEnabled: appState.watchCoachEnabled
+                                )
+                            }
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        HardwareGhostButton(title: "Import .FIT", systemImage: "square.and.arrow.down") {
+                            showingFITImporter = true
+                        }
+                        HardwareGhostButton(title: "Export Packet", systemImage: "doc.badge.arrow.up") {
+                            exportedShareURL = appState.garminBridge.exportSyncPacketFile(
+                                for: appState.activePlan,
+                                useMetric: appState.profile.useMetricUnits,
+                                roxAlertSeconds: appState.roxAlertSeconds,
+                                coachEnabled: appState.watchCoachEnabled
+                            )
+                        }
+                    }
+
+                    if appState.garminBridge.pairedDeviceName != nil {
+                        HardwareGhostButton(
+                            title: "Unpair Garmin Watch",
+                            systemImage: "xmark.circle",
+                            tint: SplitlineTheme.ember
+                        ) {
+                            appState.garminBridge.disconnectDevice()
+                            appState.showToast("Garmin watch unpaired")
+                        }
+                    }
+
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            showGarminSyncHelp.toggle()
+                        }
+                    } label: {
+                        HStack {
+                            Text("Troubleshooting Garmin BLE Sync?")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(SplitlineTheme.cyan)
+                            Spacer()
+                            Image(systemName: showGarminSyncHelp ? "chevron.up" : "chevron.down")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(SplitlineTheme.cyan)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    if showGarminSyncHelp {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("1. Open Garmin Connect app in the background with Bluetooth on.")
+                            Text("2. Launch Splitline on your watch (Activities → + Add → Other to pin).")
+                            Text("3. Tap Sync Active Plan above — watch confirms reception automatically.")
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(SplitlineTheme.slate)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(SplitlineTheme.surfaceElevated)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
 
-                if appState.garminBridge.pairedDeviceName != nil {
-                    HardwareGhostButton(
-                        title: "Unpair Garmin Watch",
-                        systemImage: "xmark.circle",
-                        tint: SplitlineTheme.ember
-                    ) {
-                        appState.garminBridge.disconnectDevice()
-                        appState.showToast("Garmin watch unpaired")
+                HairlineDivider()
+
+                // Apple Watch & HealthKit block
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Circle()
+                            .fill(appState.watchConnectivity.isReachable ? SplitlineTheme.mint : (appState.watchConnectivity.isPaired ? SplitlineTheme.cyan : SplitlineTheme.amber))
+                            .frame(width: 8, height: 8)
+                        Text("Apple Watch & HealthKit")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                        Spacer()
+                        Text(appState.watchConnectivity.lastSyncSummary)
+                            .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.mint)
+                    }
+
+                    HStack(spacing: 6) {
+                        syncStatusPill("Paired", active: appState.watchConnectivity.isPaired)
+                        syncStatusPill("App Installed", active: appState.watchConnectivity.isWatchAppInstalled)
+                        syncStatusPill("Live Reachable", active: appState.watchConnectivity.isReachable)
+                    }
+
+                    statusRow(label: "Apple Health", value: appState.healthKit.statusLabel)
+
+                    HStack(spacing: 8) {
+                        HardwareGhostButton(title: "Connect Health", systemImage: "heart.text.square") {
+                            Task {
+                                await appState.healthKit.requestAuthorizationAndRefresh()
+                                appState.recomputeLoadSnapshot()
+                            }
+                        }
+                        HardwareGhostButton(title: "Push Apple Watch", systemImage: "applewatch") {
+                            if appState.watchConnectivity.pushPlan(
+                                appState.activePlan,
+                                useMetric: appState.profile.useMetricUnits,
+                                roxAlertSeconds: appState.roxAlertSeconds,
+                                coachEnabled: appState.watchCoachEnabled
+                            ) {
+                                appState.showToast("Plan & units pushed to Apple Watch")
+                            } else {
+                                appState.showToast("Open Splitline on Apple Watch & retry")
+                            }
+                        }
                     }
                 }
             }
         }
     }
+
+    private var syncTimestampLabel: String {
+        if let pushed = appState.garminBridge.lastPushSucceededAt {
+            return pushed.formatted(date: .omitted, time: .shortened)
+        }
+        if let apple = appState.watchConnectivity.lastSyncDate {
+            return apple.formatted(date: .omitted, time: .shortened)
+        }
+        return "Ready"
+    }
+
+    private func syncStatusPill(_ title: String, active: Bool) -> some View {
+        Text(title)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(active ? SplitlineTheme.obsidian : SplitlineTheme.slate)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(active ? SplitlineTheme.mint : SplitlineTheme.surfaceElevated)
+            .clipShape(Capsule())
+    }
+
+    // MARK: - 3. Coaching, Guided Mode & Reminders
 
     private var trainingCadenceCard: some View {
         @Bindable var state = appState
@@ -260,6 +477,8 @@ struct SyncAndSettingsView: View {
         }
     }
 
+    // MARK: - 4. Athlete Calibration
+
     private var athleteCalibrationCard: some View {
         @Bindable var state = appState
 
@@ -286,6 +505,54 @@ struct SyncAndSettingsView: View {
                     .onChange(of: appState.profile.targetRaceDate) { _, _ in
                         appState.rebuildPlanAndLoad()
                     }
+
+                HairlineDivider()
+
+                Menu {
+                    ForEach(RaceDivision.allCases) { division in
+                        Button(division.displayName) {
+                            appState.profile.division = division
+                            appState.rebuildPlanAndLoad()
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Text("Race Division")
+                            .font(.subheadline)
+                            .foregroundStyle(SplitlineTheme.slate)
+                        Spacer()
+                        Text(appState.profile.division.displayName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(SplitlineTheme.volt)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.slate)
+                    }
+                }
+
+                HairlineDivider()
+
+                Menu {
+                    ForEach(AthleteArchetype.allCases) { arch in
+                        Button(arch.displayName) {
+                            appState.profile.archetype = arch
+                            appState.rebuildPlanAndLoad()
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Text("Pacing Archetype")
+                            .font(.subheadline)
+                            .foregroundStyle(SplitlineTheme.slate)
+                        Spacer()
+                        Text(appState.profile.archetype.displayName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.slate)
+                    }
+                }
 
                 HairlineDivider()
 
@@ -336,26 +603,53 @@ struct SyncAndSettingsView: View {
                 .onChange(of: appState.profile.threshold10kPaceSecPerKm) { _, _ in
                     appState.rebuildPlanAndLoad()
                 }
-
-                HairlineDivider()
-
-                Toggle("Metric Units (kg / km)", isOn: $state.profile.useMetricUnits)
-                    .font(.subheadline)
-                    .foregroundStyle(SplitlineTheme.slate)
-                    .tint(SplitlineTheme.volt)
-                    .onChange(of: appState.profile.useMetricUnits) { _, _ in
-                        appState.rebuildPlanAndLoad()
-                    }
             }
         }
     }
+
+    // MARK: - 5. Membership
+
+    private var subscriptionCard: some View {
+        ChronoPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    MicroLabel("MEMBERSHIP", color: SplitlineTheme.volt)
+                    Spacer()
+                    Text(appState.storeKit.effectiveProAccess ? "PRO ACTIVE" : "FREE TIER")
+                        .font(SplitlineTheme.chronoDigits(11, weight: .bold))
+                        .foregroundStyle(appState.storeKit.effectiveProAccess ? SplitlineTheme.mint : SplitlineTheme.amber)
+                }
+                Text(appState.storeKit.effectiveProAccess
+                     ? "Full Race-Day Pacing, Compromised Drift Analytics & Dual-Watch Sync Unlocked"
+                     : "Unlock Unlimited Plans, Compromised Drift Diagnostics & Garmin/Apple Sync")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(SplitlineTheme.chalk)
+
+                HardwareVoltButton(title: appState.storeKit.effectiveProAccess ? "Manage Pro Tier" : "Upgrade to Splitline Pro") {
+                    appState.showingPaywall = true
+                }
+            }
+        }
+    }
+
+    // MARK: - 6. Data, Backup & App Info
 
     private var advancedAndDataCard: some View {
         @Bindable var state = appState
 
         return ChronoPanel {
             VStack(alignment: .leading, spacing: 12) {
-                MicroLabel("DATA & OPTIONAL GEMINI DEEP PASS")
+                MicroLabel("DATA, BACKUP & OPTIONAL GEMINI PASS")
+
+                HardwareGhostButton(title: "Export Workout History (JSON)", systemImage: "square.and.arrow.up", tint: SplitlineTheme.mint) {
+                    if let backupURL = appState.exportAllDataJSON() {
+                        exportedShareURL = backupURL
+                    } else {
+                        appState.showToast("Could not create backup file")
+                    }
+                }
+
+                HairlineDivider()
 
                 Button {
                     showGeminiKeyField.toggle()
@@ -391,6 +685,14 @@ struct SyncAndSettingsView: View {
                 HardwareGhostButton(title: "Re-run Calibration Onboarding", systemImage: "slider.horizontal.3") {
                     appState.reopenOnboarding()
                 }
+
+                HStack {
+                    Text(appVersionLabel)
+                    Spacer()
+                    Text("\(appState.sessions.count) logged sessions")
+                }
+                .font(.caption2.monospaced())
+                .foregroundStyle(SplitlineTheme.slate)
             }
         }
     }

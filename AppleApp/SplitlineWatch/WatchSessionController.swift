@@ -12,6 +12,8 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
     nonisolated private static let cachedPlanKey = "splitline_cached_watch_plan_v1"
     nonisolated private static let coachAlertsKey = "splitline_watch_coach_alerts_v1"
     nonisolated private static let voiceCoachKey = "splitline_watch_voice_coach_v1"
+    nonisolated private static let useMetricKey = "splitline_watch_use_metric_v1"
+    nonisolated private static let roxAlertKey = "splitline_watch_rox_alert_v1"
 
     var selectedFormat: RaceFormat = .fullRace
     var syncedPlan: RacePlan
@@ -34,6 +36,8 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
 
     var coachAlertsEnabled: Bool = true
     var voiceCoachEnabled: Bool = false
+    var useMetricUnits: Bool = true
+    var roxAlertSeconds: TimeInterval = 25
     var activeCoachAlert: WatchCoachAlert?
     var activeCoachAlertExpiry: Date?
 
@@ -50,26 +54,49 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
     private var workoutBuilder: HKLiveWorkoutBuilder?
 
     override init() {
+        var initialMetric = true
+        if UserDefaults.standard.object(forKey: Self.useMetricKey) != nil {
+            initialMetric = UserDefaults.standard.bool(forKey: Self.useMetricKey)
+        }
+        self.useMetricUnits = initialMetric
+
+        var initialRox = 25.0
+        if UserDefaults.standard.object(forKey: Self.roxAlertKey) != nil {
+            let stored = UserDefaults.standard.double(forKey: Self.roxAlertKey)
+            if stored >= 10 && stored <= 90 { initialRox = stored }
+        }
+        self.roxAlertSeconds = initialRox
+
         if let data = UserDefaults.standard.data(forKey: Self.cachedPlanKey),
            let decoded = try? WatchSyncCodec.decodePlan(from: data) {
             let division = RaceDivision.allCases.first { $0.shortCode == decoded.div } ?? .openMen
             let format = RaceFormat(rawValue: decoded.fmt) ?? .fullRace
+            let resolvedMetric = decoded.metric ?? initialMetric
+            self.useMetricUnits = resolvedMetric
+            if let rox = decoded.rox, rox >= 10, rox <= 90 {
+                self.roxAlertSeconds = TimeInterval(rox)
+            }
+            if let coach = decoded.coach {
+                self.coachAlertsEnabled = coach
+            }
             self.selectedFormat = format
             self.syncedPlan = PacingEngine.generatePlan(
                 name: "Synced Plan",
                 goalSeconds: TimeInterval(decoded.goal),
                 division: division,
                 format: format,
-                archetype: .balancedHybrid
+                archetype: .balancedHybrid,
+                useMetricUnits: resolvedMetric
             )
-            self.lastSyncMessage = "Synced \(division.shortCode)"
+            self.lastSyncMessage = "Synced · \(division.shortCode) · \(resolvedMetric ? "KM" : "MI")"
         } else {
             self.syncedPlan = PacingEngine.generatePlan(
                 name: "Default Plan",
                 goalSeconds: 4380,
                 division: .openMen,
                 format: .fullRace,
-                archetype: .balancedHybrid
+                archetype: .balancedHybrid,
+                useMetricUnits: initialMetric
             )
         }
 
@@ -102,7 +129,8 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             goalSeconds: goal,
             division: syncedPlan.division,
             format: format,
-            archetype: syncedPlan.archetype
+            archetype: syncedPlan.archetype,
+            useMetricUnits: useMetricUnits
         )
     }
 
@@ -117,7 +145,8 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             goalSeconds: nextGoal,
             division: syncedPlan.division,
             format: selectedFormat,
-            archetype: syncedPlan.archetype
+            archetype: syncedPlan.archetype,
+            useMetricUnits: useMetricUnits
         )
     }
 
@@ -130,7 +159,22 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             goalSeconds: syncedPlan.goalSeconds,
             division: nextDiv,
             format: selectedFormat,
-            archetype: syncedPlan.archetype
+            archetype: syncedPlan.archetype,
+            useMetricUnits: useMetricUnits
+        )
+        WKInterfaceDevice.current().play(.click)
+    }
+
+    func toggleUnits() {
+        useMetricUnits.toggle()
+        UserDefaults.standard.set(useMetricUnits, forKey: Self.useMetricKey)
+        syncedPlan = PacingEngine.generatePlan(
+            name: syncedPlan.name,
+            goalSeconds: syncedPlan.goalSeconds,
+            division: syncedPlan.division,
+            format: selectedFormat,
+            archetype: syncedPlan.archetype,
+            useMetricUnits: useMetricUnits
         )
         WKInterfaceDevice.current().play(.click)
     }
@@ -193,7 +237,8 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             segmentElapsed: segmentElapsed(at: now),
             cumulativeDelta: cumulativeDelta,
             heartRate: liveHeartRate,
-            driftSecPerKm: currentDriftSecPerKm
+            driftSecPerKm: currentDriftSecPerKm,
+            roxAlertSeconds: roxAlertSeconds
         )
     }
 
@@ -210,14 +255,15 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         lastCoachEvalSecond = wholeSec
 
         let seg = currentSegment
-        if seg.kind.isRoxzone, !firedRoxAlert, segElapsed >= 25 {
+        if seg.kind.isRoxzone, !firedRoxAlert, segElapsed >= roxAlertSeconds {
             firedRoxAlert = true
+            let roxSecInt = Int(roxAlertSeconds.rounded())
             if coachAlertsEnabled {
                 triggerCoachAlert(
                     WatchCoachAlert(
-                        title: "ROXZONE OVER 25S",
+                        title: "ROXZONE OVER \(roxSecInt)S",
                         detail: "Jog now — spot your lane early",
-                        spokenText: "Roxzone over 25 seconds. Jog in smoothly.",
+                        spokenText: "Roxzone over \(roxSecInt) seconds. Jog in smoothly.",
                         tone: .alert
                     ),
                     haptic: .notification
@@ -571,17 +617,35 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         UserDefaults.standard.set(data, forKey: Self.cachedPlanKey)
         let division = RaceDivision.allCases.first { $0.shortCode == decoded.div } ?? .openMen
         let format = RaceFormat(rawValue: decoded.fmt) ?? .fullRace
-        let rebuilt = PacingEngine.generatePlan(
-            name: "Synced Plan",
-            goalSeconds: TimeInterval(decoded.goal),
-            division: division,
-            format: format,
-            archetype: .balancedHybrid
-        )
+        let syncedMetric = decoded.metric
+        let syncedRox = decoded.rox
+        let syncedCoach = decoded.coach
+
         Task { @MainActor in
+            if let syncedMetric {
+                self.useMetricUnits = syncedMetric
+                UserDefaults.standard.set(syncedMetric, forKey: Self.useMetricKey)
+            }
+            if let syncedRox, syncedRox >= 10, syncedRox <= 90 {
+                self.roxAlertSeconds = TimeInterval(syncedRox)
+                UserDefaults.standard.set(self.roxAlertSeconds, forKey: Self.roxAlertKey)
+            }
+            if let syncedCoach {
+                self.coachAlertsEnabled = syncedCoach
+                UserDefaults.standard.set(syncedCoach, forKey: Self.coachAlertsKey)
+            }
+            let effectiveMetric = self.useMetricUnits
             self.selectedFormat = format
-            self.syncedPlan = rebuilt
-            self.lastSyncMessage = "Synced \(division.shortCode)"
+            self.syncedPlan = PacingEngine.generatePlan(
+                name: "Synced Plan",
+                goalSeconds: TimeInterval(decoded.goal),
+                division: division,
+                format: format,
+                archetype: .balancedHybrid,
+                useMetricUnits: effectiveMetric
+            )
+            self.lastSyncMessage = "Synced · \(division.shortCode) · \(effectiveMetric ? "KM" : "MI")"
+            WKInterfaceDevice.current().play(.notification)
         }
     }
 }

@@ -59,6 +59,7 @@ class SplitRecord {
 class RaceModel {
     private const KEY_SYNCED_PLAN = "splitline_synced_plan_v1";
     private const KEY_COACH_ENABLED = "splitline_coach_enabled_v1";
+    private const KEY_USE_METRIC = "splitline_use_metric_v1";
 
     public var formatIndex as Number = 0; // 0 = Full, 1 = Half, 2 = Doubles, 3 = Brick 4x1
     public var divisionIndex as Number = 0; // 0 = Open M, 1 = Open W, 2 = Pro M, 3 = Pro W, 4 = Doubles
@@ -66,6 +67,7 @@ class RaceModel {
     public var roxAlertSeconds as Number = 25;
     public var hasSyncedPlan as Boolean = false;
     public var coachEnabled as Boolean = true;
+    public var useMetric as Boolean = true;
 
     public var coachBannerTitle as String = "";
     public var coachBannerSub as String = "";
@@ -123,6 +125,27 @@ class RaceModel {
         if (savedCoach instanceof Boolean) {
             coachEnabled = savedCoach as Boolean;
         }
+        var savedMetric = Storage.getValue(KEY_USE_METRIC);
+        if (savedMetric instanceof Boolean) {
+            useMetric = savedMetric as Boolean;
+            if (!hasSyncedPlan) {
+                rebuildDefaultStages();
+            }
+        }
+    }
+
+    public function toggleUnits() as Void {
+        useMetric = !useMetric;
+        Storage.setValue(KEY_USE_METRIC, useMetric);
+        if (!hasSyncedPlan) {
+            rebuildDefaultStages();
+        }
+        vibrateClick();
+        WatchUi.requestUpdate();
+    }
+
+    public function notifySyncReceived() as Void {
+        vibrateClick();
     }
 
     public function toggleCoach() as Void {
@@ -191,7 +214,41 @@ class RaceModel {
         Storage.setValue(KEY_SYNCED_PLAN, dict);
         var goalVal = dict["goal"];
         if (goalVal instanceof Number) {
-            goalSeconds = goalVal;
+            goalSeconds = goalVal as Number;
+        }
+        var metricVal = dict["metric"];
+        if (metricVal instanceof Boolean) {
+            useMetric = metricVal as Boolean;
+            Storage.setValue(KEY_USE_METRIC, useMetric);
+        }
+        var roxVal = dict["rox"];
+        if (roxVal instanceof Number) {
+            var rx = roxVal as Number;
+            if (rx >= 10 && rx <= 90) {
+                roxAlertSeconds = rx;
+            }
+        }
+        var coachVal = dict["coach"];
+        if (coachVal instanceof Boolean) {
+            coachEnabled = coachVal as Boolean;
+            Storage.setValue(KEY_COACH_ENABLED, coachEnabled);
+        }
+        var divVal = dict["div"];
+        if (divVal instanceof String) {
+            var ds = divVal as String;
+            if (ds.equals("OPEN M")) { divisionIndex = 0; }
+            else if (ds.equals("OPEN W")) { divisionIndex = 1; }
+            else if (ds.equals("PRO M")) { divisionIndex = 2; }
+            else if (ds.equals("PRO W")) { divisionIndex = 3; }
+            else if (ds.find("DBL") == 0 || ds.equals("RELAY")) { divisionIndex = 4; }
+        }
+        var fmtVal = dict["fmt"];
+        if (fmtVal instanceof String) {
+            var fs = fmtVal as String;
+            if (fs.equals("fullRace")) { formatIndex = 0; }
+            else if (fs.equals("halfSim")) { formatIndex = 1; }
+            else if (fs.equals("doubles")) { formatIndex = 2; }
+            else if (fs.equals("compromisedIntervals")) { formatIndex = 3; }
         }
         var segs = dict["segs"];
         if (segs instanceof Array && segs.size() > 0) {
@@ -303,9 +360,10 @@ class RaceModel {
             "Row", "Farmers", "Lunges", "Wall Balls"
         ] as Array<String>;
         var stationCodes = ["SK", "SP", "SL", "BJ", "RW", "FC", "SB", "WB"] as Array<String>;
+        var runSpec = useMetric ? "1000m" : "0.62mi";
         var stationSpecs = [
-            "1000m", getSledPushSpec(), getSledPullSpec(), "80m",
-            "1000m", getFarmersSpec(), getLungesSpec(), getWallBallsSpec()
+            useMetric ? "1000m" : "0.62mi", getSledPushSpec(), getSledPullSpec(), useMetric ? "80m" : "87yd",
+            useMetric ? "1000m" : "0.62mi", getFarmersSpec(), getLungesSpec(), getWallBallsSpec()
         ] as Array<String>;
 
         var count = (formatIndex == 1 || formatIndex == 3) ? 4 : 8;
@@ -328,7 +386,7 @@ class RaceModel {
                 if (runTargetB < 150) { runTargetB = 150; }
                 stages.add(new StagePlanItem(stationCodes[stIdxB], stationNames[stIdxB], stationSpecs[stIdxB], CAT_STATION, avgSt));
                 stages.add(new StagePlanItem("TZ" + runNumB.toString(), "Roxzone", "Transition", CAT_ROXZONE, roxSec));
-                stages.add(new StagePlanItem("R" + runNumB.toString(), "Run " + runNumB.toString(), "1,000 m", CAT_RUN, runTargetB));
+                stages.add(new StagePlanItem("R" + runNumB.toString(), "Run " + runNumB.toString(), runSpec, CAT_RUN, runTargetB));
             }
             return;
         }
@@ -345,40 +403,40 @@ class RaceModel {
             var runTarget = avgRun + driftAdd;
             if (runTarget < 150) { runTarget = 150; }
 
-            stages.add(new StagePlanItem("R" + runNum.toString(), "Run " + runNum.toString(), "1,000 m", CAT_RUN, runTarget));
+            stages.add(new StagePlanItem("R" + runNum.toString(), "Run " + runNum.toString(), runSpec, CAT_RUN, runTarget));
             stages.add(new StagePlanItem("TZ" + runNum.toString(), "Roxzone", "Transition", CAT_ROXZONE, roxSec));
             stages.add(new StagePlanItem(stationCodes[stIdx], stationNames[stIdx], stationSpecs[stIdx], CAT_STATION, avgSt));
         }
     }
 
     private function getSledPushSpec() as String {
-        if (divisionIndex == 2) { return "50m · 202kg"; }
-        if (divisionIndex == 1) { return "50m · 102kg"; }
-        return "50m · 152kg";
+        if (divisionIndex == 2) { return useMetric ? "50m · 202kg" : "50m · 445lb"; }
+        if (divisionIndex == 1) { return useMetric ? "50m · 102kg" : "50m · 225lb"; }
+        return useMetric ? "50m · 152kg" : "50m · 335lb";
     }
 
     private function getSledPullSpec() as String {
-        if (divisionIndex == 2) { return "50m · 153kg"; }
-        if (divisionIndex == 1) { return "50m · 78kg"; }
-        return "50m · 103kg";
+        if (divisionIndex == 2) { return useMetric ? "50m · 153kg" : "50m · 337lb"; }
+        if (divisionIndex == 1) { return useMetric ? "50m · 78kg" : "50m · 172lb"; }
+        return useMetric ? "50m · 103kg" : "50m · 227lb";
     }
 
     private function getFarmersSpec() as String {
-        if (divisionIndex == 2) { return "200m · 2x32kg"; }
-        if (divisionIndex == 1) { return "200m · 2x16kg"; }
-        return "200m · 2x24kg";
+        if (divisionIndex == 2) { return useMetric ? "200m · 2x32kg" : "200m · 2x70lb"; }
+        if (divisionIndex == 1) { return useMetric ? "200m · 2x16kg" : "200m · 2x35lb"; }
+        return useMetric ? "200m · 2x24kg" : "200m · 2x53lb";
     }
 
     private function getLungesSpec() as String {
-        if (divisionIndex == 2) { return "100m · 30kg"; }
-        if (divisionIndex == 1) { return "100m · 10kg"; }
-        return "100m · 20kg";
+        if (divisionIndex == 2) { return useMetric ? "100m · 30kg" : "100m · 66lb"; }
+        if (divisionIndex == 1) { return useMetric ? "100m · 10kg" : "100m · 22lb"; }
+        return useMetric ? "100m · 20kg" : "100m · 44lb";
     }
 
     private function getWallBallsSpec() as String {
-        if (divisionIndex == 2) { return "100 · 9kg"; }
-        if (divisionIndex == 1) { return "75 · 4kg"; }
-        return "100 · 6kg";
+        if (divisionIndex == 2) { return useMetric ? "100 · 9kg" : "100 · 20lb"; }
+        if (divisionIndex == 1) { return useMetric ? "75 · 4kg" : "75 · 9lb"; }
+        return useMetric ? "100 · 6kg" : "100 · 13lb";
     }
 
     // MARK: - Live Session Lifecycle
@@ -669,6 +727,15 @@ class RaceModel {
         return "WB: Hip below knee + hit";
     }
 
+    public function getShortStageTitle(stage as StagePlanItem) as String {
+        if (stage.category == CAT_ROXZONE) { return "ROXZONE"; }
+        if (stage.code.equals("BJ")) { return "BURPEE BJ"; }
+        if (stage.code.equals("FC")) { return "FARMERS"; }
+        if (stage.code.equals("SB")) { return "LUNGES"; }
+        if (stage.code.equals("WB")) { return "WALL BALLS"; }
+        return stage.title.toUpper();
+    }
+
     public function getStationCoachCard(idx as Number) as Array<String> {
         var norm = idx % 8;
         if (norm < 0) { norm += 8; }
@@ -676,32 +743,32 @@ class RaceModel {
         var isProMen = (divisionIndex == 2);
 
         if (norm == 0) {
-            return ["SKIERG", "1000m · Erg Damper 5-6", "Tall hinge 36-40 spm", "Save 5s/500m for Run 2", "Wait 0m before exit"];
+            return ["SKIERG", "1000m · Damper 5-6", "Tall hinge 36-40 spm", "Save 5s/500m for R2", "Wait 0m before exit"];
         }
         if (norm == 1) {
-            var spWt = isProMen ? "202kg" : (isWomenOpen ? "102kg" : "152kg");
-            return ["SLED PUSH", "50m (4x12.5m) · " + spWt, "Lock arms, 45 deg lean", "Short rests at lines only", "Front must cross line"];
+            var spWt = isProMen ? (useMetric ? "202kg" : "445lb") : (isWomenOpen ? (useMetric ? "102kg" : "225lb") : (useMetric ? "152kg" : "335lb"));
+            return ["SLED PUSH", "50m (4x12.5m) · " + spWt, "Lock arms, 45 deg", "Rest at turns only", "Front must clear"];
         }
         if (norm == 2) {
-            var slWt = isProMen ? "153kg" : (isWomenOpen ? "78kg" : "103kg");
-            return ["SLED PULL", "50m (4x12.5m) · " + slWt, "Walk low then hand-pull", "Use legs, save grip", "Keep feet inside box"];
+            var slWt = isProMen ? (useMetric ? "153kg" : "337lb") : (isWomenOpen ? (useMetric ? "78kg" : "172lb") : (useMetric ? "103kg" : "227lb"));
+            return ["SLED PULL", "50m (4x12.5m) · " + slWt, "Walk low, then pull", "Use legs, save grip", "Keep feet in box"];
         }
         if (norm == 3) {
-            return ["BURPEE BJ", "80m Chest-to-Floor", "Step-up + steady 2-ft hop", "Rhythm over max leap", "No step past hand line"];
+            return ["BURPEE BJ", "80m Chest-to-Floor", "Step-up + 2-ft hop", "Rhythm over big leap", "No step before hop"];
         }
         if (norm == 4) {
-            return ["ROWERG", "1000m · Erg Damper 5-6", "Heels first 26-28 spm", "Breathe & reset for 6th 1K", "Wait 0m to unstrap"];
+            return ["ROWERG", "1000m · Damper 5-6", "Heels 26-28 spm", "Breathe for Run 6", "Wait 0m to unstrap"];
         }
         if (norm == 5) {
-            var fcWt = isProMen ? "2x32kg" : (isWomenOpen ? "2x16kg" : "2x24kg");
-            return ["FARMERS", "200m · " + fcWt, "Pack shoulders, quick steps", "Plan 1 short 5s reset", "Never toss bells ahead"];
+            var fcWt = isProMen ? (useMetric ? "2x32kg" : "2x70lb") : (isWomenOpen ? (useMetric ? "2x16kg" : "2x35lb") : (useMetric ? "2x24kg" : "2x53lb"));
+            return ["FARMERS", "200m · " + fcWt, "Pack shoulders down", "Plan 1 short 5s rest", "Never toss bells"];
         }
         if (norm == 6) {
-            var sbWt = isProMen ? "30kg" : (isWomenOpen ? "10kg" : "20kg");
-            return ["LUNGES", "100m · " + sbWt, "Bag high, tall chest", "Steady 1 step every 2s", "Back knee must touch"];
+            var sbWt = isProMen ? (useMetric ? "30kg" : "66lb") : (isWomenOpen ? (useMetric ? "10kg" : "22lb") : (useMetric ? "20kg" : "44lb"));
+            return ["LUNGES", "100m · " + sbWt, "Bag high, tall chest", "1 step per 2 sec", "Back knee touches"];
         }
-        var wbSpec = isProMen ? "100 reps · 9kg" : (isWomenOpen ? "75 reps · 4kg" : "100 reps · 6kg");
-        return ["WALL BALLS", wbSpec, "Below knee, hit target", "5s breaks before fail", "Both depth & line hit"];
+        var wbSpec = isProMen ? (useMetric ? "100 · 9kg" : "100 · 20lb") : (isWomenOpen ? (useMetric ? "75 · 4kg" : "75 · 9lb") : (useMetric ? "100 · 6kg" : "100 · 13lb"));
+        return ["WALL BALLS", wbSpec, "Squat below knee", "5s breaks early", "Depth + target hit"];
     }
 
     public function getRelevantStationIndex() as Number {

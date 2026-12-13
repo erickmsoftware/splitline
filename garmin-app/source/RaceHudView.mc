@@ -45,13 +45,11 @@ class RaceHudView extends WatchUi.View {
             dc.drawCircle(cx, cy, (w / 2) - 7);
         } else {
             var endDeg = 90 - progressDeg;
-            if (endDeg < 0) {
-                endDeg += 360;
-            }
+            if (endDeg < 0) { endDeg += 360; }
             dc.drawArc(cx, cy, (w / 2) - 7, Graphics.ARC_CLOCKWISE, 90, endDeg);
         }
 
-        // Subtle inner stage-target elapsed arc on Chrono page
+        // Inner stage-target elapsed arc on Chrono page
         if (pageIndex == 0 && cur.targetSec > 0) {
             var segSec = _model.getCurrentStageSeconds();
             var stageDeg = (segSec * 360) / cur.targetSec;
@@ -79,146 +77,166 @@ class RaceHudView extends WatchUi.View {
             drawSplitLedger(dc, w, h, cx);
         }
 
-        // Bottom 4-dot page indicator
-        for (var p = 0; p < 4; p++) {
-            var px = cx + ((p * 12) - 18);
-            var py = h - 15;
-            dc.setColor(p == pageIndex ? 0xD4FF00 : 0x3A404D, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(px, py, p == pageIndex ? 3 : 2);
-        }
+        WatchLayout.drawPageDots(dc, cx, h, 4, pageIndex);
     }
 
     private function drawPrimaryChrono(dc as Graphics.Dc, w as Number, h as Number, cx as Number, cur as StagePlanItem, accent as Number) as Void {
-        // Stage index & code (or PAUSED state badge)
+        // Stage index & code pill (or PAUSED state badge)
+        var yStage = (h * 0.11).toNumber();
         var stageStr = _model.isPaused
             ? ("PAUSED · " + cur.code)
             : (cur.code + " · " + (_model.currentStageIdx + 1).toString() + "/" + _model.stages.size().toString());
         dc.setColor(_model.isPaused ? 0xF5B700 : accent, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.11).toNumber(), Graphics.FONT_XTINY, stageStr, Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yStage, Graphics.FONT_XTINY, Graphics.FONT_XTINY, stageStr, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yStage + 8, 22));
 
-        // Stage title
+        // Short crisp stage title fitted inside upper chord
+        var yTitle = (h * 0.19).toNumber();
         dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.19).toNumber(), Graphics.FONT_SMALL, cur.title.toUpper(), Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(
+            dc,
+            cx,
+            yTitle,
+            Graphics.FONT_SMALL,
+            Graphics.FONT_XTINY,
+            _model.getShortStageTitle(cur),
+            Graphics.TEXT_JUSTIFY_CENTER,
+            WatchLayout.safeChordWidth(w, h, yTitle + 10, 22)
+        );
 
         // Target + Remaining / Over readout
         var segSec = _model.getCurrentStageSeconds();
-        var tgtLabel = "TGT " + formatClock(cur.targetSec);
+        var tgtLabel = "TGT " + WatchLayout.formatClock(cur.targetSec);
         var diffLabel = segSec > cur.targetSec
             ? ("+" + (segSec - cur.targetSec).toString() + "s")
-            : ("REM " + formatClock(cur.targetSec - segSec));
+            : ("REM " + WatchLayout.formatClock(cur.targetSec - segSec));
+        var ySub = (h * 0.28).toNumber();
         dc.setColor(0x8A93A4, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.28).toNumber(), Graphics.FONT_XTINY, tgtLabel + " · " + diffLabel, Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, ySub, Graphics.FONT_XTINY, Graphics.FONT_XTINY, tgtLabel + " · " + diffLabel, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, ySub + 8, 20));
 
-        // Massive monospaced segment timer scaled per circular AMOLED diameter
+        // Massive monospaced segment timer at widest equatorial diameter
         var timerFont = (w < 420) ? Graphics.FONT_NUMBER_HOT : Graphics.FONT_NUMBER_THAI_HOT;
         dc.setColor(_model.isPaused ? 0xF5B700 : 0xFFFFFF, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.48).toNumber(), timerFont, formatClock(segSec), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(cx, (h * 0.47).toNumber(), timerFont, WatchLayout.formatClock(segSec), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        // Total & Target Delta row (inset safely inside circular bezel)
-        var totalStr = "TOT " + formatClock(_model.getTotalElapsedSeconds());
+        // Total & Target Delta row positioned strictly inside circular chord
+        var yTot = (h * 0.63).toNumber();
+        var chordTot = WatchLayout.safeChordWidth(w, h, yTot + 8, 22);
+        var leftX = cx - (chordTot / 2);
+        var rightX = cx + (chordTot / 2);
+
+        var totalStr = "TOT " + WatchLayout.formatClock(_model.getTotalElapsedSeconds());
         var delta = _model.getCumulativeDeltaSeconds();
-        var deltaStr = formatDelta(delta);
+        var deltaStr = WatchLayout.formatDelta(delta);
         var deltaColor = delta <= 0 ? 0x2EE59D : 0xFF5722;
 
         dc.setColor(0x8A93A4, Graphics.COLOR_TRANSPARENT);
-        dc.drawText((w * 0.20).toNumber(), (h * 0.64).toNumber(), Graphics.FONT_XTINY, totalStr, Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(leftX, yTot, Graphics.FONT_XTINY, totalStr, Graphics.TEXT_JUSTIFY_LEFT);
         dc.setColor(deltaColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText((w * 0.80).toNumber(), (h * 0.64).toNumber(), Graphics.FONT_XTINY, deltaStr, Graphics.TEXT_JUSTIFY_RIGHT);
+        dc.drawText(rightX, yTot, Graphics.FONT_XTINY, deltaStr, Graphics.TEXT_JUSTIFY_RIGHT);
 
-        // Live HR
-        var hrText = _model.liveHeartRate > 0 ? (_model.liveHeartRate.toString() + " BPM") : "-- BPM";
-        dc.setColor(0xFF5722, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.73).toNumber(), Graphics.FONT_XTINY, hrText, Graphics.TEXT_JUSTIFY_CENTER);
-
-        // Bottom area: Live Coach Alert Banner (when active) OR LAP -> NEXT cue
+        // Lower curve slot: Active Coach Alert Banner OR HR + LAP -> NEXT cue
         if (_model.hasActiveCoachBanner()) {
-            var bW = (w * 0.72).toNumber();
-            var bH = (h * 0.13).toNumber();
+            var bY = (h * 0.72).toNumber();
+            var bH = (h * 0.14).toNumber();
+            var maxBannerChord = WatchLayout.safeChordWidth(w, h, bY + bH, 22);
+            var bW = (w * 0.74).toNumber();
+            if (bW > maxBannerChord) { bW = maxBannerChord; }
             var bX = cx - (bW / 2);
-            var bY = (h * 0.78).toNumber();
+
             dc.setColor(0x131519, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(bX, bY, bW, bH, 8);
+            dc.fillRoundedRectangle(bX, bY, bW, bH, 10);
             dc.setPenWidth(1);
             dc.setColor(_model.coachBannerColor, Graphics.COLOR_TRANSPARENT);
-            dc.drawRoundedRectangle(bX, bY, bW, bH, 8);
+            dc.drawRoundedRectangle(bX, bY, bW, bH, 10);
 
-            dc.drawText(cx, bY + (bH * 0.30).toNumber(), Graphics.FONT_XTINY, _model.coachBannerTitle, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            WatchLayout.drawFittedText(dc, cx, bY + (bH * 0.30).toNumber(), Graphics.FONT_XTINY, Graphics.FONT_XTINY, _model.coachBannerTitle, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER, bW - 14);
             dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, bY + (bH * 0.72).toNumber(), Graphics.FONT_XTINY, _model.coachBannerSub, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            WatchLayout.drawFittedText(dc, cx, bY + (bH * 0.72).toNumber(), Graphics.FONT_XTINY, Graphics.FONT_XTINY, _model.coachBannerSub, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER, bW - 14);
         } else {
+            var yHr = (h * 0.72).toNumber();
+            var hrText = _model.liveHeartRate > 0 ? (_model.liveHeartRate.toString() + " BPM") : "-- BPM";
+            dc.setColor(0xFF5722, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, yHr, Graphics.FONT_XTINY, hrText, Graphics.TEXT_JUSTIFY_CENTER);
+
             var next = _model.getNextStage();
-            var nextText = "LAP · FINISH RACE";
+            var nextText = "LAP · FINISH";
             if (next != null) {
                 var n = next as StagePlanItem;
-                if (w < 420) {
-                    nextText = "LAP -> " + n.code + " " + formatClock(n.targetSec);
-                } else {
-                    nextText = "LAP -> NEXT: " + n.title + " (" + formatClock(n.targetSec) + ")";
-                }
+                nextText = "LAP · " + _model.getShortStageTitle(n) + " " + WatchLayout.formatClock(n.targetSec);
             }
+            var yNext = (h * 0.81).toNumber();
             dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, (h * 0.82).toNumber(), Graphics.FONT_XTINY, nextText, Graphics.TEXT_JUSTIFY_CENTER);
+            WatchLayout.drawFittedText(dc, cx, yNext, Graphics.FONT_XTINY, Graphics.FONT_XTINY, nextText, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yNext + 8, 22));
         }
     }
 
     private function drawPaceAndZones(dc as Graphics.Dc, w as Number, h as Number, cx as Number, cur as StagePlanItem, accent as Number) as Void {
+        var yHdr = (h * 0.11).toNumber();
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.11).toNumber(), Graphics.FONT_XTINY, "PROJECTED FINISH", Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yHdr, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "PROJECTED FINISH", Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yHdr + 8, 20));
 
         var projSec = _model.getProjectedFinishSeconds();
         var projColor = projSec <= _model.goalSeconds ? 0x2EE59D : 0xFF5722;
         dc.setColor(projColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.20).toNumber(), Graphics.FONT_MEDIUM, formatClock(projSec), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.20).toNumber(), Graphics.FONT_MEDIUM, WatchLayout.formatClock(projSec), Graphics.TEXT_JUSTIFY_CENTER);
 
-        // Live pace from GPS speed + Stage distance
-        var paceStr = "--:--/km";
-        if (_model.liveSpeedMps > 0.5f) {
-            var secPerKm = (1000.0f / _model.liveSpeedMps).toNumber();
-            paceStr = formatClock(secPerKm) + "/km";
-        }
+        // Live unit-calibrated pace + stage distance
+        var yPace = (h * 0.36).toNumber();
+        var paceStr = WatchLayout.formatPace(_model.liveSpeedMps, _model.useMetric);
+        var distStr = WatchLayout.formatDist(_model.getStageDistanceMeters(), _model.useMetric);
         dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.36).toNumber(), Graphics.FONT_XTINY, paceStr + " · DIST " + _model.getStageDistanceMeters().toString() + "m", Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yPace, Graphics.FONT_XTINY, Graphics.FONT_XTINY, paceStr + " · " + distStr, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yPace + 8, 18));
 
-        var driftStr = "RUN1 DRIFT: " + (_model.latestDriftSecPerKm >= 0 ? "+" : "") + _model.latestDriftSecPerKm.toString() + "s/km";
+        var yDrift = (h * 0.46).toNumber();
+        var driftStr = "RUN1 DRIFT " + WatchLayout.formatDrift(_model.latestDriftSecPerKm, _model.useMetric);
         dc.setColor(_model.latestDriftSecPerKm > 10 ? 0xFF5722 : 0x2EE59D, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.46).toNumber(), Graphics.FONT_XTINY, driftStr, Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yDrift, Graphics.FONT_XTINY, Graphics.FONT_XTINY, driftStr, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yDrift + 8, 18));
 
-        // 5-Zone Heart Rate Bar
+        // 5-Zone Heart Rate Bar fitted strictly inside circular chord
         var zone = _model.getCurrentHrZone();
-        var barW = (w * 0.70).toNumber();
+        var barY = (h * 0.59).toNumber();
+        var maxBarW = WatchLayout.safeChordWidth(w, h, barY + 12, 24);
+        var barW = (w * 0.72).toNumber();
+        if (barW > maxBarW) { barW = maxBarW; }
         var segW = (barW - 16) / 5;
         var startX = cx - (barW / 2);
-        var barY = (h * 0.59).toNumber();
 
         for (var z = 1; z <= 5; z++) {
             var x = startX + ((z - 1) * (segW + 4));
             dc.setColor(z <= zone ? zoneColor(z) : 0x252932, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(x, barY, segW, 12, 3);
+            dc.fillRoundedRectangle(x, barY, segW, 12, 4);
         }
 
+        var yZ = (h * 0.71).toNumber();
         var zLabel = "Z" + zone.toString() + " · " + (_model.liveHeartRate > 0 ? _model.liveHeartRate.toString() + " BPM" : "HR READY");
         dc.setColor(zoneColor(zone), Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.70).toNumber(), Graphics.FONT_SMALL, zLabel, Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yZ, Graphics.FONT_SMALL, Graphics.FONT_XTINY, zLabel, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yZ + 10, 22));
     }
 
     private function drawFormCoach(dc as Graphics.Dc, w as Number, h as Number, cx as Number, cur as StagePlanItem, accent as Number) as Void {
         var lines = _model.getLiveCoachLines();
         var statusColor = _model.getLiveCoachColor();
 
+        var yBadge = (h * 0.11).toNumber();
         dc.setColor(statusColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.11).toNumber(), Graphics.FONT_XTINY, lines[0], Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yBadge, Graphics.FONT_XTINY, Graphics.FONT_XTINY, lines[0], Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yBadge + 8, 22));
 
+        var yTitle = (h * 0.20).toNumber();
         dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.20).toNumber(), Graphics.FONT_SMALL, cur.title.toUpper(), Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yTitle, Graphics.FONT_SMALL, Graphics.FONT_XTINY, _model.getShortStageTitle(cur), Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yTitle + 10, 20));
 
+        var ySpec = (h * 0.30).toNumber();
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.30).toNumber(), Graphics.FONT_XTINY, cur.spec + " · TGT " + formatClock(cur.targetSec), Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, ySpec, Graphics.FONT_XTINY, Graphics.FONT_XTINY, cur.spec + " · TGT " + WatchLayout.formatClock(cur.targetSec), Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, ySpec + 8, 18));
 
-        // 2-line adaptive directive box
-        var boxW = (w * 0.78).toNumber();
-        var boxH = (h * 0.25).toNumber();
-        var boxX = cx - (boxW / 2);
+        // 2-line adaptive directive box sized cleanly for circular walls
         var boxY = (h * 0.40).toNumber();
+        var boxH = (h * 0.24).toNumber();
+        var boxChord = WatchLayout.safeChordWidth(w, h, boxY + boxH, 20);
+        var boxW = (w * 0.78).toNumber();
+        if (boxW > boxChord) { boxW = boxChord; }
+        var boxX = cx - (boxW / 2);
+
         dc.setColor(0x131519, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(boxX, boxY, boxW, boxH, 10);
         dc.setPenWidth(1);
@@ -226,25 +244,29 @@ class RaceHudView extends WatchUi.View {
         dc.drawRoundedRectangle(boxX, boxY, boxW, boxH, 10);
 
         dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, boxY + (boxH * 0.30).toNumber(), Graphics.FONT_XTINY, lines[1], Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.drawText(cx, boxY + (boxH * 0.70).toNumber(), Graphics.FONT_XTINY, lines[2], Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        WatchLayout.drawFittedText(dc, cx, boxY + (boxH * 0.30).toNumber(), Graphics.FONT_XTINY, Graphics.FONT_XTINY, lines[1], Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER, boxW - 14);
+        WatchLayout.drawFittedText(dc, cx, boxY + (boxH * 0.70).toNumber(), Graphics.FONT_XTINY, Graphics.FONT_XTINY, lines[2], Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER, boxW - 14);
 
         // Judge No-Rep / Rule guard
+        var yRule = (h * 0.69).toNumber();
         dc.setColor(0xF5B700, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.70).toNumber(), Graphics.FONT_XTINY, _model.getStageNoRepTrap(cur), Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yRule, Graphics.FONT_XTINY, Graphics.FONT_XTINY, _model.getStageNoRepTrap(cur), Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yRule + 8, 22));
 
         var next = _model.getNextStage();
-        var footer = next != null ? ("NEXT: " + (next as StagePlanItem).title) : "FINAL STAGE";
+        var footer = next != null ? ("NEXT: " + _model.getShortStageTitle(next as StagePlanItem)) : "FINAL STAGE";
+        var yFooter = (h * 0.79).toNumber();
         dc.setColor(0x8A93A4, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.80).toNumber(), Graphics.FONT_XTINY, footer, Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yFooter, Graphics.FONT_XTINY, Graphics.FONT_XTINY, footer, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yFooter + 8, 24));
     }
 
     private function drawSplitLedger(dc as Graphics.Dc, w as Number, h as Number, cx as Number) as Void {
+        var yHdr = (h * 0.11).toNumber();
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.11).toNumber(), Graphics.FONT_XTINY, "SPLIT LEDGER · " + _model.splits.size().toString() + "/" + _model.stages.size().toString(), Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yHdr, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "SPLITS · " + _model.splits.size().toString() + "/" + _model.stages.size().toString(), Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yHdr + 8, 20));
 
+        var yRox = (h * 0.20).toNumber();
         dc.setColor(0xF5B700, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.20).toNumber(), Graphics.FONT_XTINY, "ROXZONE TOTAL " + formatClock(_model.totalRoxzoneSeconds), Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yRox, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "ROXZONE " + WatchLayout.formatClock(_model.totalRoxzoneSeconds), Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yRox + 8, 20));
 
         var total = _model.splits.size();
         if (total == 0) {
@@ -259,14 +281,18 @@ class RaceHudView extends WatchUi.View {
 
         for (var i = total - 1; i >= startIdx; i--) {
             var sp = _model.splits[i];
+            var chord = WatchLayout.safeChordWidth(w, h, rowY + 8, 22);
+            var rowLeft = cx - (chord / 2);
+            var rowRight = cx + (chord / 2);
+
             dc.setColor(categoryColor(sp.category), Graphics.COLOR_TRANSPARENT);
-            dc.drawText((w * 0.16).toNumber(), rowY, Graphics.FONT_XTINY, sp.code, Graphics.TEXT_JUSTIFY_LEFT);
+            dc.drawText(rowLeft, rowY, Graphics.FONT_XTINY, sp.code, Graphics.TEXT_JUSTIFY_LEFT);
 
             dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
-            dc.drawText((w * 0.33).toNumber(), rowY, Graphics.FONT_XTINY, formatClock(sp.actualSec), Graphics.TEXT_JUSTIFY_LEFT);
+            dc.drawText(cx, rowY, Graphics.FONT_XTINY, WatchLayout.formatClock(sp.actualSec), Graphics.TEXT_JUSTIFY_CENTER);
 
             dc.setColor(sp.deltaSec <= 0 ? 0x2EE59D : 0xFF5722, Graphics.COLOR_TRANSPARENT);
-            dc.drawText((w * 0.84).toNumber(), rowY, Graphics.FONT_XTINY, formatDelta(sp.deltaSec), Graphics.TEXT_JUSTIFY_RIGHT);
+            dc.drawText(rowRight, rowY, Graphics.FONT_XTINY, WatchLayout.formatDelta(sp.deltaSec), Graphics.TEXT_JUSTIFY_RIGHT);
 
             rowY += stepY;
         }
@@ -284,25 +310,5 @@ class RaceHudView extends WatchUi.View {
         if (z == 3) { return 0x2EE59D; }
         if (z == 4) { return 0xF5B700; }
         return 0xFF5722;
-    }
-
-    private function formatClock(seconds as Number) as String {
-        if (seconds < 0) { seconds = 0; }
-        var h = seconds / 3600;
-        var m = (seconds % 3600) / 60;
-        var s = seconds % 60;
-        if (h > 0) {
-            return h.toString() + ":" + m.format("%02d") + ":" + s.format("%02d");
-        }
-        return m.format("%02d") + ":" + s.format("%02d");
-    }
-
-    private function formatDelta(delta as Number) as String {
-        if (delta == 0) { return "EVEN"; }
-        var sign = delta > 0 ? "+" : "-";
-        var absSec = delta < 0 ? -delta : delta;
-        var m = absSec / 60;
-        var s = absSec % 60;
-        return sign + m.toString() + ":" + s.format("%02d");
     }
 }

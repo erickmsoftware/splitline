@@ -152,8 +152,8 @@ public enum LiveWatchCoachEngine: Sendable {
         }
     }
 
-    public static func divisionSpec(for station: HybridStation, division: RaceDivision) -> String {
-        division.stationSpec(for: station, useMetric: true)
+    public static func divisionSpec(for station: HybridStation, division: RaceDivision, useMetric: Bool = true) -> String {
+        division.stationSpec(for: station, useMetric: useMetric)
     }
 
     public static func postRaceTakeaway(completedSegments: [RecordedSegment], totalDelta: TimeInterval) -> String {

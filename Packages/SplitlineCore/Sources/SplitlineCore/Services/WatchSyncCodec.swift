@@ -27,6 +27,9 @@ public struct WatchPlanPayload: Codable, Hashable, Sendable {
     public let fmt: String
     public let goal: Int
     public let pace: Int
+    public let metric: Bool?
+    public let rox: Int?
+    public let coach: Bool?
     public let segs: [WatchPlanSegmentWire]
 
     public init(
@@ -36,6 +39,9 @@ public struct WatchPlanPayload: Codable, Hashable, Sendable {
         fmt: String,
         goal: Int,
         pace: Int,
+        metric: Bool? = nil,
+        rox: Int? = nil,
+        coach: Bool? = nil,
         segs: [WatchPlanSegmentWire]
     ) {
         self.v = v
@@ -44,16 +50,22 @@ public struct WatchPlanPayload: Codable, Hashable, Sendable {
         self.fmt = fmt
         self.goal = goal
         self.pace = pace
+        self.metric = metric
+        self.rox = rox
+        self.coach = coach
         self.segs = segs
     }
 
-    public init(plan: RacePlan) {
+    public init(plan: RacePlan, useMetric: Bool = true, roxAlertSeconds: Int = 25, coachEnabled: Bool = true) {
         self.v = 1
         self.id = plan.id.uuidString
         self.div = plan.division.shortCode
         self.fmt = plan.format.rawValue
         self.goal = Int(plan.goalSeconds.rounded())
         self.pace = Int(plan.averageRunPaceSecPerKm.rounded())
+        self.metric = useMetric
+        self.rox = roxAlertSeconds
+        self.coach = coachEnabled
         self.segs = plan.segments.map { seg in
             WatchPlanSegmentWire(
                 c: seg.kind.code,
@@ -109,13 +121,33 @@ public struct WatchCompletedSessionPayload: Codable, Hashable, Sendable {
 }
 
 public enum WatchSyncCodec {
-    public static func encodePlan(_ plan: RacePlan) throws -> Data {
-        let payload = WatchPlanPayload(plan: plan)
+    public static func encodePlan(
+        _ plan: RacePlan,
+        useMetric: Bool = true,
+        roxAlertSeconds: Int = 25,
+        coachEnabled: Bool = true
+    ) throws -> Data {
+        let payload = WatchPlanPayload(
+            plan: plan,
+            useMetric: useMetric,
+            roxAlertSeconds: roxAlertSeconds,
+            coachEnabled: coachEnabled
+        )
         return try JSONEncoder().encode(payload)
     }
 
-    public static func encodePlanJSON(_ plan: RacePlan) throws -> String {
-        let data = try encodePlan(plan)
+    public static func encodePlanJSON(
+        _ plan: RacePlan,
+        useMetric: Bool = true,
+        roxAlertSeconds: Int = 25,
+        coachEnabled: Bool = true
+    ) throws -> String {
+        let data = try encodePlan(
+            plan,
+            useMetric: useMetric,
+            roxAlertSeconds: roxAlertSeconds,
+            coachEnabled: coachEnabled
+        )
         return String(decoding: data, as: UTF8.self)
     }
 

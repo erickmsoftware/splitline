@@ -35,9 +35,9 @@ struct RootTabView: View {
 
                 SyncAndSettingsView()
                     .tabItem {
-                        Label(MainTab.gear.title, systemImage: MainTab.gear.systemImage)
+                        Label(MainTab.settings.title, systemImage: MainTab.settings.systemImage)
                     }
-                    .tag(MainTab.gear)
+                    .tag(MainTab.settings)
             }
             .toolbarBackground(SplitlineTheme.obsidian, for: .tabBar)
             .toolbarBackground(.visible, for: .tabBar)

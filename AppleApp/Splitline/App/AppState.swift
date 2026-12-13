@@ -8,7 +8,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
     case coach = 1
     case plan = 2
     case splits = 3
-    case gear = 4
+    case settings = 4
 
     var id: Int { rawValue }
 
@@ -18,7 +18,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
         case .coach: "Coach"
         case .plan: "Race Plan"
         case .splits: "Splits"
-        case .gear: "Watches"
+        case .settings: "Settings"
         }
     }
 
@@ -28,7 +28,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
         case .coach: "figure.strengthtraining.traditional"
         case .plan: "stopwatch"
         case .splits: "chart.xyaxis.line"
-        case .gear: "applewatch.radiowaves.left.and.right"
+        case .settings: "gearshape"
         }
     }
 }
@@ -53,6 +53,9 @@ final class AppState {
     var trainingReminderHour: Int
     var guidedModeEnabled: Bool
     var dismissedStarterCard: Bool
+    var roxAlertSeconds: Int
+    var watchCoachEnabled: Bool
+    var autoSyncWatches: Bool
     var coachSelectedSectionIndex: Int = 0
 
     // Modal & navigation presentations
@@ -105,6 +108,9 @@ final class AppState {
         self.trainingReminderHour = loaded?.trainingReminderHour ?? 7
         self.guidedModeEnabled = loaded?.guidedModeEnabled ?? (initialProfile.experienceLevel == .firstTimer)
         self.dismissedStarterCard = loaded?.dismissedStarterCard ?? false
+        self.roxAlertSeconds = loaded?.roxAlertSeconds ?? 25
+        self.watchCoachEnabled = loaded?.watchCoachEnabled ?? true
+        self.autoSyncWatches = loaded?.autoSyncWatches ?? true
         self.geminiApiKey = KeychainHelper.loadGeminiKey()
 
         self.activePlan = PacingEngine.generatePlan(
@@ -128,7 +134,12 @@ final class AppState {
         garminBridge.onSessionReceived = { [weak self] payload in
             self?.ingestWatchCompletedPayload(payload)
         }
-        garminBridge.prepareSyncPayload(for: activePlan)
+        garminBridge.prepareSyncPayload(
+            for: activePlan,
+            useMetric: initialProfile.useMetricUnits,
+            roxAlertSeconds: self.roxAlertSeconds,
+            coachEnabled: self.watchCoachEnabled
+        )
         #if DEBUG
         applyDebugLaunchArgumentsIfPresent()
         #endif
@@ -163,8 +174,8 @@ final class AppState {
                 selectedTab = .plan
             case "splits":
                 selectedTab = .splits
-            case "gear":
-                selectedTab = .gear
+            case "gear", "settings":
+                selectedTab = .settings
             case "live":
                 launchLiveSession(format: .fullRace)
             case "paywall":
@@ -224,7 +235,15 @@ final class AppState {
             customOverrides: customOverrides
         )
         recomputeLoadSnapshot()
-        garminBridge.prepareSyncPayload(for: activePlan)
+        garminBridge.prepareSyncPayload(
+            for: activePlan,
+            useMetric: profile.useMetricUnits,
+            roxAlertSeconds: roxAlertSeconds,
+            coachEnabled: watchCoachEnabled
+        )
+        if autoSyncWatches {
+            autoSyncIfConnected()
+        }
         persist()
     }
 
@@ -252,8 +271,42 @@ final class AppState {
             useMetricUnits: profile.useMetricUnits,
             customOverrides: customOverrides
         )
-        garminBridge.prepareSyncPayload(for: activePlan)
+        garminBridge.prepareSyncPayload(
+            for: activePlan,
+            useMetric: profile.useMetricUnits,
+            roxAlertSeconds: roxAlertSeconds,
+            coachEnabled: watchCoachEnabled
+        )
+        if autoSyncWatches {
+            autoSyncIfConnected()
+        }
         persist()
+    }
+
+    func setUseMetricUnits(_ useMetric: Bool) {
+        guard profile.useMetricUnits != useMetric else { return }
+        profile.useMetricUnits = useMetric
+        rebuildPlanAndLoad()
+        showToast(useMetric ? "Units set to Metric (km · kg)" : "Units set to Imperial (mi · lb)")
+    }
+
+    private func autoSyncIfConnected() {
+        if watchConnectivity.isPaired {
+            _ = watchConnectivity.pushPlan(
+                activePlan,
+                useMetric: profile.useMetricUnits,
+                roxAlertSeconds: roxAlertSeconds,
+                coachEnabled: watchCoachEnabled
+            )
+        }
+        if garminBridge.isDeviceReadyForMessaging {
+            garminBridge.sendPlanWirelessly(
+                for: activePlan,
+                useMetric: profile.useMetricUnits,
+                roxAlertSeconds: roxAlertSeconds,
+                coachEnabled: watchCoachEnabled
+            )
+        }
     }
 
     func setOverride(segmentID: String, duration: TimeInterval?) {
@@ -302,13 +355,60 @@ final class AppState {
         }
     }
 
-    func syncPlanToWatches() {
-        let appleSent = watchConnectivity.pushPlan(activePlan)
-        garminBridge.sendPlanWirelessly(for: activePlan)
-        if appleSent {
-            showToast("Plan synced to Apple Watch & Garmin packet ready (\(garminBridge.lastSyncPacketSizeBytes) B)")
+    func syncPlanToWatches(silent: Bool = false) {
+        let appleSent = watchConnectivity.pushPlan(
+            activePlan,
+            useMetric: profile.useMetricUnits,
+            roxAlertSeconds: roxAlertSeconds,
+            coachEnabled: watchCoachEnabled
+        )
+        garminBridge.sendPlanWirelessly(
+            for: activePlan,
+            useMetric: profile.useMetricUnits,
+            roxAlertSeconds: roxAlertSeconds,
+            coachEnabled: watchCoachEnabled
+        )
+        guard !silent else { return }
+        if garminBridge.pairedDeviceName != nil && appleSent {
+            showToast("Syncing \(profile.useMetricUnits ? "KM" : "MI") plan to Garmin & Apple Watch")
+        } else if appleSent {
+            showToast("Synced to Apple Watch · Garmin packet ready (\(garminBridge.lastSyncPacketSizeBytes) B)")
         } else {
             showToast("Garmin CIQ packet ready (\(garminBridge.lastSyncPacketSizeBytes) B) · Apple Watch queued")
+        }
+    }
+
+    func exportAllDataJSON() -> URL? {
+        let backup = PersistedState(
+            profile: profile,
+            sessions: sessions,
+            customOverrides: customOverrides,
+            selectedFormat: selectedFormat,
+            hasCompletedOnboarding: hasCompletedOnboarding,
+            checklistCompletedIDs: checklistCompletedIDs,
+            manualStationPRs: manualStationPRs,
+            completedLessonIDs: completedLessonIDs,
+            completedPlanWorkoutIDs: completedPlanWorkoutIDs,
+            completedQuizIDs: completedQuizIDs,
+            weeklyWorkoutTarget: weeklyWorkoutTarget,
+            trainingReminderEnabled: trainingReminderEnabled,
+            trainingReminderHour: trainingReminderHour,
+            guidedModeEnabled: guidedModeEnabled,
+            dismissedStarterCard: dismissedStarterCard,
+            roxAlertSeconds: roxAlertSeconds,
+            watchCoachEnabled: watchCoachEnabled,
+            autoSyncWatches: autoSyncWatches
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(backup) else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("splitline_workout_backup.json")
+        do {
+            try data.write(to: url, options: [.atomic])
+            return url
+        } catch {
+            return nil
         }
     }
 
@@ -609,7 +709,10 @@ final class AppState {
                 trainingReminderEnabled: trainingReminderEnabled,
                 trainingReminderHour: trainingReminderHour,
                 guidedModeEnabled: guidedModeEnabled,
-                dismissedStarterCard: dismissedStarterCard
+                dismissedStarterCard: dismissedStarterCard,
+                roxAlertSeconds: roxAlertSeconds,
+                watchCoachEnabled: watchCoachEnabled,
+                autoSyncWatches: autoSyncWatches
             )
         )
         publishWidgetSnapshot()

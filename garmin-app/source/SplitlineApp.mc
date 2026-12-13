@@ -30,7 +30,9 @@ class SplitlineApp extends Application.AppBase {
 
     function onPhoneMessage(msg as Communications.PhoneAppMessage) as Void {
         if (_raceModel != null && msg.data != null) {
-            (_raceModel as RaceModel).applySyncedPlan(msg.data as Object);
+            var model = _raceModel as RaceModel;
+            model.applySyncedPlan(msg.data as Object);
+            model.notifySyncReceived();
             WatchUi.requestUpdate();
         }
     }

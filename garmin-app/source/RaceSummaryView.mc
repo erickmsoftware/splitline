@@ -24,74 +24,62 @@ class RaceSummaryView extends WatchUi.View {
         dc.drawCircle(cx, h / 2, (w / 2) - 8);
 
         // Header eyebrow
+        var yEye = (h * 0.12).toNumber();
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.12).toNumber(), Graphics.FONT_XTINY, "RACE COMPLETE", Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yEye, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "RACE COMPLETE", Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yEye + 8, 20));
 
+        var ySplits = (h * 0.20).toNumber();
         dc.setColor(0x2EE59D, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.20).toNumber(), Graphics.FONT_XTINY, "SAVED · " + _model.lastFinishStageCount.toString() + " SPLITS", Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, ySplits, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "SAVED · " + _model.lastFinishStageCount.toString() + " SPLITS", Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, ySplits + 8, 20));
 
         // Hero total clock
         dc.setColor(0xFFFFFF, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.34).toNumber(), Graphics.FONT_NUMBER_MILD, formatClock(_model.lastFinishTotalSec), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(cx, (h * 0.34).toNumber(), Graphics.FONT_NUMBER_MILD, WatchLayout.formatClock(_model.lastFinishTotalSec), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // Delta vs Target
         var deltaColor = _model.lastFinishDeltaSec <= 0 ? 0x2EE59D : 0xFF5722;
+        var yDelta = (h * 0.45).toNumber();
         dc.setColor(deltaColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.45).toNumber(), Graphics.FONT_XTINY, formatDelta(_model.lastFinishDeltaSec) + " VS PLAN", Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yDelta, Graphics.FONT_XTINY, Graphics.FONT_XTINY, WatchLayout.formatDelta(_model.lastFinishDeltaSec) + " VS PLAN", Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yDelta + 8, 18));
 
-        // 3-column breakdown: RUN / STN / ROX
-        var colYLabel = (h * 0.56).toNumber();
-        var colYVal = (h * 0.63).toNumber();
+        // 3-column chord-safe breakdown: RUN / STN / ROX
+        var colYLabel = (h * 0.55).toNumber();
+        var colYVal = (h * 0.62).toNumber();
+        var colChord = WatchLayout.safeChordWidth(w, h, colYVal + 8, 22);
+        var leftColX = cx - (colChord / 3);
+        var rightColX = cx + (colChord / 3);
 
         dc.setColor(0x38BDF8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText((w * 0.23).toNumber(), colYLabel, Graphics.FONT_XTINY, "RUN", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(leftColX, colYLabel, Graphics.FONT_XTINY, "RUN", Graphics.TEXT_JUSTIFY_CENTER);
         dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText((w * 0.23).toNumber(), colYVal, Graphics.FONT_XTINY, formatClock(_model.lastFinishRunSec), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(leftColX, colYVal, Graphics.FONT_XTINY, WatchLayout.formatClock(_model.lastFinishRunSec), Graphics.TEXT_JUSTIFY_CENTER);
 
         dc.setColor(0xFF5722, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, colYLabel, Graphics.FONT_XTINY, "STN", Graphics.TEXT_JUSTIFY_CENTER);
         dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, colYVal, Graphics.FONT_XTINY, formatClock(_model.lastFinishStationSec), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, colYVal, Graphics.FONT_XTINY, WatchLayout.formatClock(_model.lastFinishStationSec), Graphics.TEXT_JUSTIFY_CENTER);
 
         dc.setColor(0xF5B700, Graphics.COLOR_TRANSPARENT);
-        dc.drawText((w * 0.77).toNumber(), colYLabel, Graphics.FONT_XTINY, "ROX", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(rightColX, colYLabel, Graphics.FONT_XTINY, "ROX", Graphics.TEXT_JUSTIFY_CENTER);
         dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText((w * 0.77).toNumber(), colYVal, Graphics.FONT_XTINY, formatClock(_model.lastFinishRoxSec), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(rightColX, colYVal, Graphics.FONT_XTINY, WatchLayout.formatClock(_model.lastFinishRoxSec), Graphics.TEXT_JUSTIFY_CENTER);
 
-        // HR & Drift summary
+        // HR & Unit-Aware Drift summary
+        var yHr = (h * 0.71).toNumber();
         var hrStr = _model.lastFinishAvgHr > 0 ? (_model.lastFinishAvgHr.toString() + " BPM") : "-- BPM";
-        var driftSign = _model.lastFinishDriftSec >= 0 ? "+" : "";
-        var driftStr = "DRIFT " + driftSign + _model.lastFinishDriftSec.toString() + "s";
+        var driftStr = "DRIFT " + WatchLayout.formatDrift(_model.lastFinishDriftSec, _model.useMetric);
         dc.setColor(0x8A93A4, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.71).toNumber(), Graphics.FONT_XTINY, hrStr + " · " + driftStr, Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yHr, Graphics.FONT_XTINY, Graphics.FONT_XTINY, hrStr + " · " + driftStr, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yHr + 8, 22));
 
         // Personalized coach takeaway
+        var yCoach = (h * 0.79).toNumber();
         dc.setColor(0x38BDF8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.79).toNumber(), Graphics.FONT_XTINY, _model.getPostRaceCoachTakeaway(), Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yCoach, Graphics.FONT_XTINY, Graphics.FONT_XTINY, _model.getPostRaceCoachTakeaway(), Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yCoach + 8, 22));
 
         // Dismiss cue
+        var yDone = (h * 0.87).toNumber();
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.87).toNumber(), Graphics.FONT_XTINY, "KEY · DONE", Graphics.TEXT_JUSTIFY_CENTER);
-    }
-
-    private function formatClock(seconds as Number) as String {
-        if (seconds < 0) { seconds = 0; }
-        var h = seconds / 3600;
-        var m = (seconds % 3600) / 60;
-        var s = seconds % 60;
-        if (h > 0) {
-            return h.toString() + ":" + m.format("%02d") + ":" + s.format("%02d");
-        }
-        return m.format("%02d") + ":" + s.format("%02d");
-    }
-
-    private function formatDelta(delta as Number) as String {
-        if (delta == 0) { return "EVEN"; }
-        var sign = delta > 0 ? "+" : "-";
-        var absSec = delta < 0 ? -delta : delta;
-        var m = absSec / 60;
-        var s = absSec % 60;
-        return sign + m.toString() + ":" + s.format("%02d");
+        WatchLayout.drawFittedText(dc, cx, yDone, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "KEY · DONE", Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yDone + 8, 24));
     }
 }
 

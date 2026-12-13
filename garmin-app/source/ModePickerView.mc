@@ -26,58 +26,65 @@ class ModePickerView extends WatchUi.View {
         dc.drawArc(cx, h / 2, (w / 2) - 8, Graphics.ARC_CLOCKWISE, 125, 55);
 
         // Brand eyebrow
+        var yBrand = (h * 0.11).toNumber();
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.13).toNumber(), Graphics.FONT_XTINY, "SPLITLINE", Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yBrand, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "SPLITLINE", Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yBrand, 18));
 
-        // Division + Stage Count / Sync badge
+        // Division · Unit · Stage Count / Sync badge
+        var unitTag = _model.useMetric ? "KM" : "MI";
         var statusTag = _model.hasSyncedPlan ? "SYNCED" : (_model.stages.size().toString() + " STG");
-        var subBadge = _model.getDivisionLabel() + " · " + statusTag;
-        dc.setColor(_model.hasSyncedPlan ? 0x2EE59D : 0x8A93A4, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.22).toNumber(), Graphics.FONT_XTINY, subBadge, Graphics.TEXT_JUSTIFY_CENTER);
+        var subBadge = _model.getDivisionLabel() + " · " + unitTag + " · " + statusTag;
+        var ySub = (h * 0.20).toNumber();
+        dc.setColor(_model.hasSyncedPlan ? 0x2EE59D : 0x38BDF8, Graphics.COLOR_TRANSPARENT);
+        WatchLayout.drawFittedText(dc, cx, ySub, Graphics.FONT_XTINY, Graphics.FONT_XTINY, subBadge, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, ySub, 18));
 
         // Target finish time
-        var goalClock = formatClock(_model.goalSeconds);
+        var goalClock = WatchLayout.formatClock(_model.goalSeconds);
         dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.34).toNumber(), Graphics.FONT_NUMBER_MILD, goalClock, Graphics.TEXT_JUSTIFY_CENTER);
 
-        // Selectable Format Pill
-        var boxW = (w * 0.64).toNumber();
-        var boxH = (h * 0.14).toNumber();
+        // Sculpted Circular-Safe Format Pill (< FORMAT >)
+        var pillY = (h * 0.51).toNumber();
+        var pillChord = WatchLayout.safeChordWidth(w, h, pillY + 18, 22);
+        var boxW = (w * 0.68).toNumber();
+        if (boxW > pillChord) { boxW = pillChord; }
+        var boxH = (h * 0.13).toNumber();
         var boxX = cx - (boxW / 2);
-        var boxY = (h * 0.54).toNumber();
-        dc.setColor(0x1B1E24, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(boxX, boxY, boxW, boxH, 10);
+
+        dc.setColor(0x161A22, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(boxX, pillY, boxW, boxH, boxH / 2);
         dc.setPenWidth(1);
         dc.setColor(0x38BDF8, Graphics.COLOR_TRANSPARENT);
-        dc.drawRoundedRectangle(boxX, boxY, boxW, boxH, 10);
+        dc.drawRoundedRectangle(boxX, pillY, boxW, boxH, boxH / 2);
 
         dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, boxY + (boxH / 2), Graphics.FONT_SMALL, _model.getFormatLabel(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        WatchLayout.drawFittedText(
+            dc,
+            cx,
+            pillY + (boxH / 2),
+            Graphics.FONT_SMALL,
+            Graphics.FONT_XTINY,
+            "< " + _model.getFormatLabel() + " >",
+            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER,
+            boxW - 18
+        );
 
-        // 4-dot format indicator right below the mode pill
+        // 4-dot format indicator centered below format pill
+        var dotY = pillY + boxH + 10;
         for (var p = 0; p < 4; p++) {
             var dx = cx + ((p * 12) - 18);
-            var dy = boxY + boxH + 9;
             dc.setColor(p == _model.formatIndex ? 0xD4FF00 : 0x3A404D, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(dx, dy, p == _model.formatIndex ? 3 : 2);
+            dc.fillCircle(dx, dotY, p == _model.formatIndex ? 3 : 2);
         }
 
-        // Action prompt & Menu tip
+        // Action prompt & Menu tip safely inside lower circular curve
+        var yGo = (h * 0.74).toNumber();
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.77).toNumber(), Graphics.FONT_XTINY, "START · LAUNCH", Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yGo, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "START · GO", Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yGo + 8, 20));
 
+        var yTip = (h * 0.83).toNumber();
         dc.setColor(0x8A93A4, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.85).toNumber(), Graphics.FONT_XTINY, "UP/DN · MODE | HOLD UP · SETUP", Graphics.TEXT_JUSTIFY_CENTER);
-    }
-
-    private function formatClock(seconds as Number) as String {
-        var h = seconds / 3600;
-        var m = (seconds % 3600) / 60;
-        var s = seconds % 60;
-        if (h > 0) {
-            return h.toString() + ":" + m.format("%02d") + ":" + s.format("%02d");
-        }
-        return m.format("%02d") + ":" + s.format("%02d");
+        WatchLayout.drawFittedText(dc, cx, yTip, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "HOLD UP · SETUP", Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yTip + 8, 22));
     }
 }
 
@@ -130,13 +137,14 @@ class ModePickerDelegate extends WatchUi.BehaviorDelegate {
         var menu = new WatchUi.Menu2({ :title => "Race Setup" });
         menu.addItem(new WatchUi.MenuItem("Station Coach", "8 Stations · Rules & Form", :station_coach, null));
         menu.addItem(new WatchUi.MenuItem("Live Coach", _model.coachEnabled ? "ON · Alerts & Cues" : "OFF · Silent", :toggle_coach, null));
+        menu.addItem(new WatchUi.MenuItem("Units", _model.useMetric ? "Metric (km / kg)" : "Imperial (mi / lb)", :toggle_units, null));
         menu.addItem(new WatchUi.MenuItem("Full Race", "8x1km + 8 Stations", :fmt_full, null));
         menu.addItem(new WatchUi.MenuItem("Half Sim", "4x1km + 4 Stations", :fmt_half, null));
         menu.addItem(new WatchUi.MenuItem("Doubles", "Partner Split Plan", :fmt_doubles, null));
         menu.addItem(new WatchUi.MenuItem("Brick 4x1", "Station + 1km Blocks", :fmt_brick, null));
         menu.addItem(new WatchUi.MenuItem("Division", _model.getDivisionLabel(), :cycle_div, null));
-        menu.addItem(new WatchUi.MenuItem("Goal +2 min", formatClock(_model.goalSeconds), :goal_plus, null));
-        menu.addItem(new WatchUi.MenuItem("Goal -2 min", formatClock(_model.goalSeconds), :goal_minus, null));
+        menu.addItem(new WatchUi.MenuItem("Goal +2 min", WatchLayout.formatClock(_model.goalSeconds), :goal_plus, null));
+        menu.addItem(new WatchUi.MenuItem("Goal -2 min", WatchLayout.formatClock(_model.goalSeconds), :goal_minus, null));
         menu.addItem(new WatchUi.MenuItem("Roxzone Alert", _model.roxAlertSeconds.toString() + "s beep", :rox_alert, null));
         WatchUi.pushView(menu, new ModeSetupMenuDelegate(_model, menu), WatchUi.SLIDE_UP);
         return true;
@@ -147,16 +155,6 @@ class ModePickerDelegate extends WatchUi.BehaviorDelegate {
         var hudView = new RaceHudView(_model);
         var hudDelegate = new RaceInputDelegate(_model, hudView);
         WatchUi.pushView(hudView, hudDelegate, WatchUi.SLIDE_LEFT);
-    }
-
-    private function formatClock(seconds as Number) as String {
-        var h = seconds / 3600;
-        var m = (seconds % 3600) / 60;
-        var s = seconds % 60;
-        if (h > 0) {
-            return h.toString() + ":" + m.format("%02d") + ":" + s.format("%02d");
-        }
-        return m.format("%02d") + ":" + s.format("%02d");
     }
 }
 
@@ -178,6 +176,10 @@ class ModeSetupMenuDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :toggle_coach) {
             _model.toggleCoach();
             item.setSubLabel(_model.coachEnabled ? "ON · Alerts & Cues" : "OFF · Silent");
+            WatchUi.requestUpdate();
+        } else if (id == :toggle_units) {
+            _model.toggleUnits();
+            item.setSubLabel(_model.useMetric ? "Metric (km / kg)" : "Imperial (mi / lb)");
             WatchUi.requestUpdate();
         } else if (id == :fmt_full) {
             _model.setFormatIndex(0);
@@ -216,7 +218,7 @@ class ModeSetupMenuDelegate extends WatchUi.Menu2InputDelegate {
     }
 
     private function refreshGoalSubLabels() as Void {
-        var clock = formatClock(_model.goalSeconds);
+        var clock = WatchLayout.formatClock(_model.goalSeconds);
         var idxPlus = _menu.findItemById(:goal_plus);
         if (idxPlus >= 0) {
             var itemPlus = _menu.getItem(idxPlus);
@@ -227,15 +229,5 @@ class ModeSetupMenuDelegate extends WatchUi.Menu2InputDelegate {
             var itemMinus = _menu.getItem(idxMinus);
             if (itemMinus != null) { itemMinus.setSubLabel(clock); }
         }
-    }
-
-    private function formatClock(seconds as Number) as String {
-        var h = seconds / 3600;
-        var m = (seconds % 3600) / 60;
-        var s = seconds % 60;
-        if (h > 0) {
-            return h.toString() + ":" + m.format("%02d") + ":" + s.format("%02d");
-        }
-        return m.format("%02d") + ":" + s.format("%02d");
     }
 }

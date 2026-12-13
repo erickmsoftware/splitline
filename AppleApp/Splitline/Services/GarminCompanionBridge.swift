@@ -25,6 +25,8 @@ final class GarminCompanionBridge: NSObject {
     var lastSyncPacketSizeBytes: Int = 0
     var lastSyncPayloadJSON: String = ""
     var lastSyncedAt: Date?
+    var lastPushSucceededAt: Date?
+    var isPushing: Bool = false
     var pairedDeviceName: String?
     var isDeviceReadyForMessaging: Bool = false
     var isConnectIQSDKLinked: Bool = {
@@ -160,9 +162,19 @@ final class GarminCompanionBridge: NSObject {
     }
     #endif
 
-    func prepareSyncPayload(for plan: RacePlan) {
+    func prepareSyncPayload(
+        for plan: RacePlan,
+        useMetric: Bool = true,
+        roxAlertSeconds: Int = 25,
+        coachEnabled: Bool = true
+    ) {
         do {
-            let json = try WatchSyncCodec.encodePlanJSON(plan)
+            let json = try WatchSyncCodec.encodePlanJSON(
+                plan,
+                useMetric: useMetric,
+                roxAlertSeconds: roxAlertSeconds,
+                coachEnabled: coachEnabled
+            )
             lastSyncPayloadJSON = json
             lastSyncPacketSizeBytes = json.utf8.count
             lastSyncedAt = Date()
@@ -173,8 +185,13 @@ final class GarminCompanionBridge: NSObject {
         }
     }
 
-    func sendPlanWirelessly(for plan: RacePlan) {
-        prepareSyncPayload(for: plan)
+    func sendPlanWirelessly(
+        for plan: RacePlan,
+        useMetric: Bool = true,
+        roxAlertSeconds: Int = 25,
+        coachEnabled: Bool = true
+    ) {
+        prepareSyncPayload(for: plan, useMetric: useMetric, roxAlertSeconds: roxAlertSeconds, coachEnabled: coachEnabled)
         #if canImport(ConnectIQ)
         guard let device = pairedDevice,
               let uuid = UUID(uuidString: Self.garminAppUUID),
@@ -183,26 +200,45 @@ final class GarminCompanionBridge: NSObject {
                   store: UUID(uuidString: Self.garminStoreUUID) ?? uuid,
                   device: device
               ) else {
-            statusText = "Pair Garmin Watch in Watches tab for wireless push"
+            statusText = "Pair Garmin Watch in Settings tab for wireless push"
             return
         }
-        let payload = makePlistSafePayload(for: plan)
+        let payload = makePlistSafePayload(
+            for: plan,
+            useMetric: useMetric,
+            roxAlertSeconds: roxAlertSeconds,
+            coachEnabled: coachEnabled
+        )
         let deviceLabel = device.friendlyName ?? "Garmin"
         let segmentCount = plan.segments.count
+        isPushing = true
+        statusText = "Pushing \(segmentCount) stages to \(deviceLabel)..."
         ConnectIQ.sharedInstance().sendMessage(payload, to: watchApp, progress: nil) { [weak self] result in
             Task { @MainActor in
+                self?.isPushing = false
                 if result == .success {
-                    self?.statusText = "Pushed \(segmentCount) splits to \(deviceLabel)"
+                    self?.lastPushSucceededAt = Date()
+                    self?.statusText = "Synced \(segmentCount) stages to \(deviceLabel)"
                 } else {
-                    self?.statusText = "Garmin BLE push queued/retry (\(NSStringFromSendMessageResult(result)))"
+                    self?.statusText = "Open Splitline on \(deviceLabel) & retry (\(NSStringFromSendMessageResult(result)))"
                 }
             }
         }
         #endif
     }
 
-    func makePlistSafePayload(for plan: RacePlan) -> [String: Any] {
-        let payload = WatchPlanPayload(plan: plan)
+    func makePlistSafePayload(
+        for plan: RacePlan,
+        useMetric: Bool = true,
+        roxAlertSeconds: Int = 25,
+        coachEnabled: Bool = true
+    ) -> [String: Any] {
+        let payload = WatchPlanPayload(
+            plan: plan,
+            useMetric: useMetric,
+            roxAlertSeconds: roxAlertSeconds,
+            coachEnabled: coachEnabled
+        )
         let segDicts: [[String: Any]] = payload.segs.map { seg in
             [
                 "c": seg.c,
@@ -218,12 +254,20 @@ final class GarminCompanionBridge: NSObject {
             "fmt": payload.fmt,
             "goal": payload.goal,
             "pace": payload.pace,
+            "metric": useMetric,
+            "rox": roxAlertSeconds,
+            "coach": coachEnabled,
             "segs": segDicts
         ]
     }
 
-    func exportSyncPacketFile(for plan: RacePlan) -> URL? {
-        prepareSyncPayload(for: plan)
+    func exportSyncPacketFile(
+        for plan: RacePlan,
+        useMetric: Bool = true,
+        roxAlertSeconds: Int = 25,
+        coachEnabled: Bool = true
+    ) -> URL? {
+        prepareSyncPayload(for: plan, useMetric: useMetric, roxAlertSeconds: roxAlertSeconds, coachEnabled: coachEnabled)
         let filename = "splitline_plan_\(plan.format.shortLabel.lowercased()).json"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
         do {

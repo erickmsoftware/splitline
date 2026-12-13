@@ -12,6 +12,11 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
     var lastSyncDate: Date?
     var statusMessage: String = "Checking Apple Watch..."
 
+    var lastSyncSummary: String {
+        guard let lastSyncDate else { return "Pending" }
+        return "Synced \(lastSyncDate.formatted(date: .omitted, time: .shortened))"
+    }
+
     var onSessionReceived: ((WatchCompletedSessionPayload) -> Void)?
 
     override init() {
@@ -25,7 +30,12 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
         }
     }
 
-    func pushPlan(_ plan: RacePlan) -> Bool {
+    func pushPlan(
+        _ plan: RacePlan,
+        useMetric: Bool = true,
+        roxAlertSeconds: Int = 25,
+        coachEnabled: Bool = true
+    ) -> Bool {
         guard WCSession.isSupported() else { return false }
         let session = WCSession.default
         guard session.activationState == .activated else {
@@ -34,13 +44,18 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
         }
 
         do {
-            let payloadData = try WatchSyncCodec.encodePlan(plan)
+            let payloadData = try WatchSyncCodec.encodePlan(
+                plan,
+                useMetric: useMetric,
+                roxAlertSeconds: roxAlertSeconds,
+                coachEnabled: coachEnabled
+            )
             try session.updateApplicationContext(["splitline_plan_v1": payloadData])
             if session.isReachable {
                 session.sendMessageData(payloadData, replyHandler: nil, errorHandler: nil)
             }
             lastSyncDate = Date()
-            statusMessage = isPaired ? "Synced to Apple Watch" : "Queued for Apple Watch"
+            statusMessage = isPaired ? (isReachable ? "Synced Live to Apple Watch" : "Synced · Queued for Watch") : "Queued for Apple Watch"
             return true
         } catch {
             statusMessage = "Sync Error: \(error.localizedDescription)"
@@ -77,9 +92,16 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        let paired = session.isPaired
+        let installed = session.isWatchAppInstalled
         let reachable = session.isReachable
         Task { @MainActor in
+            self.isPaired = paired
+            self.isWatchAppInstalled = installed
             self.isReachable = reachable
+            if paired && installed {
+                self.statusMessage = reachable ? "Apple Watch Ready" : "Apple Watch Paired"
+            }
         }
     }
 

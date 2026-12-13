@@ -50,35 +50,51 @@ class StationCoachCardView extends WatchUi.View {
 
         var card = _model.getStationCoachCard(stationIndex);
 
+        var yEye = (h * 0.11).toNumber();
         dc.setColor(0x38BDF8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.11).toNumber(), Graphics.FONT_XTINY, "STATION COACH · " + (stationIndex + 1).toString() + "/8", Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yEye, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "STATION · " + (stationIndex + 1).toString() + "/8", Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yEye + 8, 20));
 
+        var yTitle = (h * 0.20).toNumber();
         dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.20).toNumber(), Graphics.FONT_SMALL, card[0], Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yTitle, Graphics.FONT_SMALL, Graphics.FONT_XTINY, card[0], Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yTitle + 10, 20));
 
+        var ySpec = (h * 0.29).toNumber();
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.30).toNumber(), Graphics.FONT_XTINY, card[1], Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, ySpec, Graphics.FONT_XTINY, Graphics.FONT_XTINY, card[1], Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, ySpec + 8, 20));
 
-        // FORM block
-        drawCoachStrip(dc, w, cx, (h * 0.40).toNumber(), 0x38BDF8, "FORM", card[2]);
-        // PACE block
-        drawCoachStrip(dc, w, cx, (h * 0.53).toNumber(), 0x2EE59D, "PACE", card[3]);
-        // NO-REP block
-        drawCoachStrip(dc, w, cx, (h * 0.66).toNumber(), 0xFF5722, "RULE", card[4]);
+        // 3 circular-chord-fitted coach strips
+        drawCoachStrip(dc, w, h, cx, (h * 0.39).toNumber(), 0x38BDF8, "FORM", card[2]);
+        drawCoachStrip(dc, w, h, cx, (h * 0.52).toNumber(), 0x2EE59D, "PACE", card[3]);
+        drawCoachStrip(dc, w, h, cx, (h * 0.65).toNumber(), 0xFF5722, "RULE", card[4]);
 
+        var yFoot = (h * 0.82).toNumber();
         dc.setColor(0x8A93A4, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.84).toNumber(), Graphics.FONT_XTINY, "UP/DN · NEXT | BACK · EXIT", Graphics.TEXT_JUSTIFY_CENTER);
+        WatchLayout.drawFittedText(dc, cx, yFoot, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "UP/DN · NEXT STATION", Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yFoot + 8, 24));
     }
 
-    private function drawCoachStrip(dc as Graphics.Dc, w as Number, cx as Number, y as Number, accent as Number, tag as String, text as String) as Void {
+    private function drawCoachStrip(dc as Graphics.Dc, w as Number, h as Number, cx as Number, y as Number, accent as Number, tag as String, text as String) as Void {
+        var stripH = (h * 0.11).toNumber();
+        if (stripH < 34) { stripH = 34; }
+        var maxChord = WatchLayout.safeChordWidth(w, h, y + stripH, 20);
         var boxW = (w * 0.78).toNumber();
+        if (boxW > maxChord) { boxW = maxChord; }
         var boxX = cx - (boxW / 2);
-        dc.setColor(0x131519, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(boxX, y, boxW, 38, 7);
-        dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(boxX + 4, y + 6, 3, 26, 1);
 
-        dc.drawText(boxX + 12, y + 19, Graphics.FONT_XTINY, tag + ": " + text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(0x131519, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(boxX, y, boxW, stripH, 8);
+        dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(boxX + 4, y + 6, 3, stripH - 12, 1);
+
+        WatchLayout.drawFittedText(
+            dc,
+            boxX + 12,
+            y + (stripH / 2),
+            Graphics.FONT_XTINY,
+            Graphics.FONT_XTINY,
+            tag + ": " + text,
+            Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER,
+            boxW - 18
+        );
     }
 }
 

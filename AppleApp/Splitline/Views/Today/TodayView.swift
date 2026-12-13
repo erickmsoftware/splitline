@@ -81,7 +81,7 @@ struct TodayView: View {
                 if !appState.storeKit.effectiveProAccess {
                     appState.showingPaywall = true
                 } else {
-                    appState.selectedTab = .gear
+                    appState.selectedTab = .settings
                 }
             } label: {
                 Text(appState.storeKit.effectiveProAccess ? "PRO ACTIVE" : "UPGRADE PRO")

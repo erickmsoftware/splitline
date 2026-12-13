@@ -45,13 +45,17 @@ struct WatchActiveRaceView: View {
                     .tag(3)
             }
             .tabViewStyle(.page)
-            .background(Color.black.ignoresSafeArea())
+            .containerBackground(color(for: controller.currentSegment.kind).gradient.opacity(0.18), for: .tabView)
             .onChange(of: Int(segElapsed)) { _, _ in
                 controller.evaluateLiveCoaching(at: timeline.date)
             }
         }
         .sheet(isPresented: $showStationGuide) {
-            WatchCoachGuideView(division: controller.syncedPlan.division, initialStation: controller.relevantStation)
+            WatchCoachGuideView(
+                division: controller.syncedPlan.division,
+                useMetric: controller.useMetricUnits,
+                initialStation: controller.relevantStation
+            )
         }
         .confirmationDialog("Discard Race?", isPresented: $showDiscardConfirm, titleVisibility: .visible) {
             Button("Discard Session", role: .destructive) {
@@ -69,19 +73,23 @@ struct WatchActiveRaceView: View {
         return VStack(spacing: 4) {
             HStack {
                 Text(controller.isPaused ? "PAUSED · \(seg.kind.code)" : "\(seg.kind.code) · \(controller.currentIndex + 1)/\(controller.syncedPlan.segments.count)")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(controller.isPaused ? amber : accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 Spacer()
                 Text(SplitlineFormatters.formatDelta(delta))
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(delta <= 0 ? mint : ember)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
 
             // Stage target bar
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.14))
-                    RoundedRectangle(cornerRadius: 2)
+                    RoundedRectangle(cornerRadius: 2, style: .continuous).fill(Color.white.opacity(0.14))
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .fill(segElapsed > seg.targetDuration ? ember : accent)
                         .frame(width: max(3, geo.size.width * stageFraction))
                 }
@@ -89,14 +97,16 @@ struct WatchActiveRaceView: View {
             .frame(height: 3)
 
             Text(seg.title.uppercased())
-                .font(.system(size: 14, weight: .heavy))
+                .font(.system(size: 13.5, weight: .heavy))
                 .foregroundStyle(.white)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.72)
 
             Text(SplitlineFormatters.formatClock(segElapsed))
-                .font(.system(size: 36, weight: .bold, design: .monospaced))
+                .font(.system(size: 35, weight: .bold, design: .monospaced))
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
                 .foregroundStyle(isLuminanceReduced ? .white.opacity(0.85) : (controller.isPaused ? amber : .white))
 
             if !isLuminanceReduced, let alert = controller.activeCoachAlert {
@@ -109,15 +119,14 @@ struct WatchActiveRaceView: View {
                         .foregroundStyle(.white)
                         .lineLimit(2)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
+                .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(toneColor(alert.tone).opacity(0.16))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(toneColor(alert.tone).opacity(0.55), lineWidth: 1)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             } else {
                 HStack {
                     Text("TOT \(SplitlineFormatters.formatClock(totalElapsed))")
@@ -191,7 +200,9 @@ struct WatchActiveRaceView: View {
                     .foregroundStyle(cyan)
                 Spacer()
                 if let penalty = seg.compromisedPenaltySecPerKm, penalty > 0 {
-                    Text("+\(Int(penalty.rounded()))s/km")
+                    let scaledPenalty = controller.useMetricUnits ? penalty : (penalty * 1.60934)
+                    let unitSuffix = controller.useMetricUnits ? "s/km" : "s/mi"
+                    Text("+\(Int(scaledPenalty.rounded()))\(unitSuffix)")
                         .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(ember)
                 }
@@ -227,7 +238,8 @@ struct WatchActiveRaceView: View {
             segmentElapsed: segElapsed,
             cumulativeDelta: delta,
             heartRate: controller.liveHeartRate,
-            driftSecPerKm: controller.currentDriftSecPerKm
+            driftSecPerKm: controller.currentDriftSecPerKm,
+            roxAlertSeconds: controller.roxAlertSeconds
         )
         let toneTint = toneColor(directive.tone)
         let recent = Array(controller.completedSegments.suffix(3).reversed())
@@ -389,10 +401,23 @@ struct WatchActiveRaceView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                         .background(controller.voiceCoachEnabled ? volt : Color.white.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
+
+            Button {
+                controller.toggleUnits()
+            } label: {
+                Text("UNITS: \(controller.useMetricUnits ? "METRIC (KM)" : "IMPERIAL (MI)")")
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(Color.white.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+            .buttonStyle(.plain)
 
             Button {
                 showDiscardConfirm = true

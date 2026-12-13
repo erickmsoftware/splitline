@@ -501,7 +501,8 @@ public enum BeginnerAcademyEngine: Sendable {
     public static func estimateFirstRace(
         fiveKSeconds: TimeInterval,
         strength: StrengthBackground,
-        division: RaceDivision
+        division: RaceDivision,
+        useMetric: Bool = true
     ) -> FirstRaceEstimate {
         let clamped5k = min(max(fiveKSeconds, 960), 2700) // 16:00 .. 45:00
         let fresh1k = clamped5k / 5.0
@@ -535,7 +536,7 @@ public enum BeginnerAcademyEngine: Sendable {
         let rawTotal = projectedRuns + projectedStations + projectedRoxzone
         let clampedTotal = min(max(rawTotal, 2700), 9000)
 
-        let rationale = "Based on a \(SplitlineFormatters.formatClock(clamped5k)) 5K and \(strength.displayName.lowercased()), your sustainable compromised run target is \(SplitlineFormatters.formatPace(projected1k)) with \(SplitlineFormatters.formatClock(projectedStations)) across all 8 \(division.displayName) stations."
+        let rationale = "Based on a \(SplitlineFormatters.formatClock(clamped5k)) 5K and \(strength.displayName.lowercased()), your sustainable compromised run target is \(SplitlineFormatters.formatPace(projected1k, useMetric: useMetric)) with \(SplitlineFormatters.formatClock(projectedStations)) across all 8 \(division.displayName) stations."
 
         return FirstRaceEstimate(
             estimatedFinishSeconds: clampedTotal,
