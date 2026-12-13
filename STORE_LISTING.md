@@ -10,7 +10,7 @@
 
 ---
 
-## 1. Apple App Store Listing (`com.splitline.app`)
+## 1. Apple App Store Listing (`com.erickmurillo.splitline`)
 
 ### App Name (30 chars max)
 `Splitline: Hybrid Race Pacing`
@@ -29,8 +29,8 @@
 `hyrox,hybrid,garmin,pacing,running,fitness,sled,roxzone,splits,fit,workout,endurance,timer,hrv`
 
 ### Pricing & Subscription Tier (`Splitline Pro`)
-- **Annual Plan (`com.splitline.pro.annual`):** `$79.99 / year` — Includes a **7-day free trial**
-- **Monthly Plan (`com.splitline.pro.monthly`):** `$12.99 / month`
+- **Annual Plan (`com.erickmurillo.splitline.pro.annual`):** `$79.99 / year` — Includes a **7-day free trial**
+- **Monthly Plan (`com.erickmurillo.splitline.pro.monthly`):** `$12.99 / month`
 
 ### App Store Description
 ```
@@ -63,7 +63,7 @@ Splitline offers Splitline Pro via auto-renewable Annual ($79.99/yr with 7-day f
 
 ### App Review Notes (For Apple App Store Review)
 - **HealthKit Usage:** Splitline reads HRV, resting heart rate, and recent running/strength workouts locally on-device to compute the athlete's 7-day Concurrent Load & Readiness score, and writes completed hybrid sessions back to Apple Health. No health data is sold or transmitted to third-party servers.
-- **StoreKit 2 Testing:** Subscriptions are configured in `AppleApp/Splitline.storekit` (`com.splitline.pro.annual`, `com.splitline.pro.monthly`).
+- **StoreKit 2 Testing:** Subscriptions are configured in `AppleApp/Splitline.storekit` (`com.erickmurillo.splitline.pro.annual`, `com.erickmurillo.splitline.pro.monthly`).
 - **Garmin Compatibility:** Splitline communicates with the companion Garmin Connect IQ watch app using Garmin's public Connect IQ SDK / standard binary `.FIT` activity files. No proprietary Garmin private APIs or credentials are used.
 - **Optional Gemini API Key:** Users can optionally enter their own Gemini API key in Settings (stored exclusively in the iOS Keychain). Without a key, all debriefs run 100% locally via the deterministic `DebriefEngine`.
 

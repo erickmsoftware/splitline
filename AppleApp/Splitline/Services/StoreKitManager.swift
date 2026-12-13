@@ -5,8 +5,8 @@ import StoreKit
 @MainActor
 @Observable
 final class StoreKitManager {
-    static let annualProductID = "com.splitline.pro.annual"
-    static let monthlyProductID = "com.splitline.pro.monthly"
+    static let annualProductID = "com.erickmurillo.splitline.pro.annual"
+    static let monthlyProductID = "com.erickmurillo.splitline.pro.monthly"
 
     var products: [Product] = []
     var isProUnlocked: Bool = false

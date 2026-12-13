@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 enum KeychainHelper {
-    private static let service = "com.splitline.app.secrets"
+    private static let service = "com.erickmurillo.splitline.secrets"
     private static let geminiAccount = "gemini_api_key"
 
     static func saveGeminiKey(_ value: String) {

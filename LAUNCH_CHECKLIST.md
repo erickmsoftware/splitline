@@ -42,15 +42,15 @@ Add the printed `ConnectIQ` local package lines to `project.yml` and run `xcodeg
 1. **Enroll in the Apple Small Business Program** (15% App Store commission instead of 30%).
 2. **Identifiers (`developer.apple.com`):**
    - `group.com.splitline.app` (App Group)
-   - `com.splitline.app` (enable **HealthKit** + **App Groups**)
-   - `com.splitline.app.watchkitapp` (enable **HealthKit**)
-   - `com.splitline.app.widgets` (enable **App Groups**)
+   - `com.erickmurillo.splitline` (enable **HealthKit** + **App Groups**)
+   - `com.erickmurillo.splitline.watchkitapp` (enable **HealthKit**)
+   - `com.erickmurillo.splitline.widgets` (enable **App Groups**)
 3. **App Store Connect (`appstoreconnect.apple.com`):**
-   - Create app `com.splitline.app` using metadata, 100-char keywords, and review notes from `STORE_LISTING.md`.
+   - Create app `com.erickmurillo.splitline` using metadata, 100-char keywords, and review notes from `STORE_LISTING.md`.
    - Upload the 6 framed 6.9" slides (`1320×2868`) from `store-assets/app-store/` (`01_command_deck.png` through `06_dual_watch.png`).
    - Under **Subscriptions**, create group **Splitline Pro** with:
-     - `com.splitline.pro.annual` (**$79.99/yr**, 7-day introductory free trial)
-     - `com.splitline.pro.monthly` (**$12.99/mo**)
+     - `com.erickmurillo.splitline.pro.annual` (**$79.99/yr**, 7-day introductory free trial)
+     - `com.erickmurillo.splitline.pro.monthly` (**$12.99/mo**)
    - Attach your live Privacy Policy and Terms of Use URLs from Step 1.
 4. **Xcode Archive & TestFlight:**
    - Open `Splitline.xcodeproj`, select your Team under **Signing & Capabilities** on `Splitline`, `SplitlineWatch`, and `SplitlineWidgets`.

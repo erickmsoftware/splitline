@@ -23,7 +23,7 @@ Cross-platform race pacing, compromised-run analytics, and live wrist execution 
 
 1. Open `/Users/erickmurillo/.gemini/antigravity/scratch/splitline/Splitline.xcodeproj` in Xcode (or regenerate any time from `project.yml` via `xcodegen generate`).
 2. Select your Apple Developer Team under **Signing & Capabilities** for `Splitline`, `SplitlineWatch`, and `SplitlineWidgets`. *(Optional for live Home Screen Widget sync on physical devices: enable App Group `group.com.splitline.app` on both `Splitline` and `SplitlineWidgets`.)*
-3. `AppleApp/Splitline.storekit` is wired into the `Splitline` scheme for local StoreKit 2 testing (`com.splitline.pro.annual` at \$79.99/yr with 7-day trial, `com.splitline.pro.monthly` at \$12.99/mo).
+3. `AppleApp/Splitline.storekit` is wired into the `Splitline` scheme for local StoreKit 2 testing (`com.erickmurillo.splitline.pro.annual` at \$79.99/yr with 7-day trial, `com.erickmurillo.splitline.pro.monthly` at \$12.99/mo).
 4. Optional: Add a Gemini API key in **Watches → Gemini API Key (Optional)** (saved in iOS Keychain) to enable live Gemini deep-pass debriefs; without a key, the built-in deterministic `DebriefEngine` handles all diagnostics offline.
 
 ### CLI Build & Test Commands

@@ -97,7 +97,7 @@
               "locale" : "en_US"
             }
           ],
-          "productID" : "com.splitline.pro.annual",
+          "productID" : "com.erickmurillo.splitline.pro.annual",
           "recurringSubscriptionPeriod" : "P1Y",
           "referenceName" : "Splitline Pro Annual",
           "subscriptionGroupID" : "21509871",
@@ -125,7 +125,7 @@
               "locale" : "en_US"
             }
           ],
-          "productID" : "com.splitline.pro.monthly",
+          "productID" : "com.erickmurillo.splitline.pro.monthly",
           "recurringSubscriptionPeriod" : "P1M",
           "referenceName" : "Splitline Pro Monthly",
           "subscriptionGroupID" : "21509871",

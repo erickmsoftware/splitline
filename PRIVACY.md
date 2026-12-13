@@ -1,7 +1,7 @@
 # SPLITLINE Privacy Policy
 
 **Effective Date:** December 12, 2026  
-**Developer:** Splitline (`com.splitline.app`)
+**Developer:** Splitline (`com.erickmurillo.splitline`)
 
 Splitline is built on a local-first architecture. Your training history, race splits, and biometric readiness metrics belong to you and remain on your devices.
 
@@ -17,7 +17,7 @@ Splitline is built on a local-first architecture. Your training history, race sp
 - If you voluntarily enter a personal Gemini API key in **Watches → Gemini API Key (Optional)**, that key is stored exclusively in your iOS device Keychain and is only used when you explicitly tap **Gemini Deep Pass** to send anonymized numeric segment summaries (stage durations and average heart rates) to Google's Gemini API.
 
 ## 3. Subscriptions & Payments
-- All Splitline Pro subscriptions (`com.splitline.pro.annual`, `com.splitline.pro.monthly`) are processed directly by Apple via StoreKit 2. Splitline never sees or stores your payment card details.
+- All Splitline Pro subscriptions (`com.erickmurillo.splitline.pro.annual`, `com.erickmurillo.splitline.pro.monthly`) are processed directly by Apple via StoreKit 2. Splitline never sees or stores your payment card details.
 
 ## 4. Data Deletion
 - You can clear sample sessions at any time in **Watches → Clear Demo Data**, delete individual sessions from **Splits & Drift**, or remove all local app data by uninstalling Splitline.
