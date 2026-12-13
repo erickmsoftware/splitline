@@ -26,6 +26,7 @@
 		7AC9A6CDE10C2CE06F7AE366 /* ConnectIQ in Frameworks */ = {isa = PBXBuildFile; productRef = 9D14CEF483628076E3120471 /* ConnectIQ */; };
 		7EF40643B49BE1B01E547121 /* LogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EF5CD3D6C53C73A1F7AD470 /* LogsView.swift */; };
 		81B50FE4F38256708C23D420 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A3FB28E1CF78DD7D4C2C3199 /* PrivacyInfo.xcprivacy */; };
+		88BB474EF4BC567ACC92DBE2 /* HyroxGlossarySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83E80C79F739E442DF4E5D9F /* HyroxGlossarySheet.swift */; };
 		8B6A69279590D8A4742CC6E6 /* LogRaceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70D5BC3FFD47E5D8253552C /* LogRaceSheet.swift */; };
 		8D7F403264079BF31F8EED19 /* SyncAndSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 350FE0EFD71720C65CDC10A6 /* SyncAndSettingsView.swift */; };
 		942EFC0DE98EC5F41D23A866 /* SplitlineCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9BE6E49EF431D7820356D9BD /* SplitlineCore */; };
@@ -125,6 +126,7 @@
 		6395CC02667C660C120A9003 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		68DC96A28596A9A1F9ACACA0 /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootTabView.swift; sourceTree = "<group>"; };
 		833541C695B0BD982786A552 /* SplitlineWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SplitlineWatch.entitlements; sourceTree = "<group>"; };
+		83E80C79F739E442DF4E5D9F /* HyroxGlossarySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HyroxGlossarySheet.swift; sourceTree = "<group>"; };
 		8EF5CD3D6C53C73A1F7AD470 /* LogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsView.swift; sourceTree = "<group>"; };
 		9007C32C04E048D2679557E4 /* HealthKitManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitManager.swift; sourceTree = "<group>"; };
 		93398898EF8A4082CA538BF2 /* WatchSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSessionController.swift; sourceTree = "<group>"; };
@@ -226,6 +228,7 @@
 			isa = PBXGroup;
 			children = (
 				FCFF5A56A9C165604ECA759C /* CoachHubView.swift */,
+				83E80C79F739E442DF4E5D9F /* HyroxGlossarySheet.swift */,
 				DA0269039554B37EA5B27A47 /* StationTutorialSheet.swift */,
 			);
 			path = Coach;
@@ -548,6 +551,7 @@
 				E08DD47AEE2593FF132B7736 /* CoachHubView.swift in Sources */,
 				B00E927201A3577F5010784D /* GarminCompanionBridge.swift in Sources */,
 				EAC25BADE0516F5AF6BFE5BB /* HealthKitManager.swift in Sources */,
+				88BB474EF4BC567ACC92DBE2 /* HyroxGlossarySheet.swift in Sources */,
 				E3E9F6F5042F9D57FD5DB4C7 /* KeychainHelper.swift in Sources */,
 				C0517C18AD0FBEE30DCDE38F /* LiveActivityManager.swift in Sources */,
 				CCF2A5C9407336E1243DB9E7 /* LiveRaceSessionView.swift in Sources */,

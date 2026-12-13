@@ -13,6 +13,9 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     brandTopBar
                     commandHeader
+                    if appState.guidedModeEnabled && !appState.dismissedStarterCard {
+                        starterGuideCard
+                    }
                     weeklyMomentumCard
                     racePrepStrip
                     concurrentLoadCard
@@ -53,6 +56,27 @@ struct TodayView: View {
                     .foregroundStyle(SplitlineTheme.chalk)
             }
             Spacer()
+            Button {
+                appState.showingGlossary = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "questionmark.circle")
+                        .font(.system(size: 12, weight: .bold))
+                    Text("Guide")
+                        .font(.caption2.weight(.bold))
+                }
+                .foregroundStyle(SplitlineTheme.cyan)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(SplitlineTheme.cyan.opacity(0.14))
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(SplitlineTheme.cyan.opacity(0.32), lineWidth: 0.75)
+                )
+            }
+            .buttonStyle(.plain)
+
             Button {
                 if !appState.storeKit.effectiveProAccess {
                     appState.showingPaywall = true
@@ -95,6 +119,103 @@ struct TodayView: View {
             }
         }
         .padding(.top, 2)
+    }
+
+    private var starterGuideCard: some View {
+        let hasFoundation = !BeginnersLessonCheck.hasCompletedFoundation(appState.completedLessonIDs) ? false : true
+        let tutorialsMastered = BeginnerAcademyEngine.stationTutorials(for: appState.profile.division, useMetric: appState.profile.useMetricUnits)
+            .filter { appState.completedLessonIDs.contains($0.id) }.count
+        let rulesPassed = appState.completedQuizIDs.count
+        let hasRealSession = appState.sessions.contains { !$0.isDemoData }
+
+        return ChronoPanel(elevated: true) {
+            VStack(alignment: .leading, spacing: 11) {
+                HStack {
+                    MicroLabel("START HERE · YOUR FIRST HYROX", color: SplitlineTheme.volt)
+                    Spacer()
+                    Button("Hide") {
+                        appState.dismissedStarterCard = true
+                        appState.persist()
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(SplitlineTheme.slate)
+                }
+
+                starterRow(
+                    step: "01",
+                    title: "Learn how HYROX works",
+                    subtitle: "4 short reads · format, Roxzone & rules",
+                    done: hasFoundation
+                ) {
+                    appState.openCoach(sectionIndex: 2)
+                }
+
+                starterRow(
+                    step: "02",
+                    title: "Study your first 3 stations",
+                    subtitle: "\(tutorialsMastered)/8 stations mastered",
+                    done: tutorialsMastered >= 3
+                ) {
+                    appState.openCoach(sectionIndex: 1)
+                }
+
+                starterRow(
+                    step: "03",
+                    title: "Pass the Race-Legal Quiz",
+                    subtitle: "\(rulesPassed)/6 judge & penalty checks cleared",
+                    done: rulesPassed >= 4
+                ) {
+                    appState.openCoach(sectionIndex: 2)
+                }
+
+                starterRow(
+                    step: "04",
+                    title: "Try a guided beginner drill",
+                    subtitle: "1,000 m SkiErg + steady 1 km with live cues",
+                    done: hasRealSession
+                ) {
+                    appState.launchStationDrill(station: .skiErg, includeCompromisedRun: true)
+                }
+            }
+        }
+    }
+
+    private func starterRow(step: String, title: String, subtitle: String, done: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                if done {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.mint)
+                        .frame(width: 26, height: 22)
+                } else {
+                    Text(step)
+                        .font(SplitlineTheme.chronoDigits(11, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.obsidian)
+                        .frame(width: 26, height: 22)
+                        .background(SplitlineTheme.volt)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(done ? SplitlineTheme.slate : SplitlineTheme.chalk)
+                        .strikethrough(done, color: SplitlineTheme.slate)
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(SplitlineTheme.slate)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(SplitlineTheme.cyan)
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ChronoPressStyle())
     }
 
     private var weeklyMomentumCard: some View {
@@ -218,7 +339,17 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        MicroLabel("CONCURRENT LOAD · 7D")
+                        HStack(spacing: 6) {
+                            MicroLabel("CONCURRENT LOAD · 7D")
+                            Button {
+                                appState.showingGlossary = true
+                            } label: {
+                                Image(systemName: "questionmark.circle")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(SplitlineTheme.cyan)
+                            }
+                            .buttonStyle(.plain)
+                        }
                         Text(snap.state.badgeTitle)
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
@@ -474,5 +605,11 @@ struct TodayView: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+}
+
+private enum BeginnersLessonCheck {
+    static func hasCompletedFoundation(_ ids: Set<String>) -> Bool {
+        BeginnerAcademyEngine.foundationsLessons().contains { ids.contains($0.id) }
     }
 }

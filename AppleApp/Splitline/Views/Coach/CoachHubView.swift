@@ -44,7 +44,25 @@ struct CoachHubView: View {
                 if selectedWeekNumber == nil {
                     selectedWeekNumber = appState.retentionSnapshot.recommendedWeekNumber
                 }
+                syncSectionFromAppState()
             }
+            .onChange(of: appState.coachSelectedSectionIndex) { _, _ in
+                syncSectionFromAppState()
+            }
+            .onChange(of: selectedSection) { _, newSection in
+                let idx = CoachSection.allCases.firstIndex(of: newSection) ?? 0
+                if appState.coachSelectedSectionIndex != idx {
+                    appState.coachSelectedSectionIndex = idx
+                }
+            }
+        }
+    }
+
+    private func syncSectionFromAppState() {
+        let all = CoachSection.allCases
+        let clamped = max(0, min(all.count - 1, appState.coachSelectedSectionIndex))
+        if selectedSection != all[clamped] {
+            selectedSection = all[clamped]
         }
     }
 
@@ -61,6 +79,18 @@ struct CoachHubView: View {
             }
             Spacer()
             HStack(spacing: 8) {
+                Button {
+                    appState.showingGlossary = true
+                } label: {
+                    Image(systemName: "questionmark.circle")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.cyan)
+                        .frame(width: 34, height: 34)
+                        .background(SplitlineTheme.cyan.opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
                 VStack(alignment: .trailing, spacing: 2) {
                     MicroLabel("STREAK")
                     Text("\(retention.activeWeekStreak)W")

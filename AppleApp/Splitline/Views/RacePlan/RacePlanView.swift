@@ -56,6 +56,12 @@ struct RacePlanView: View {
                         .foregroundStyle(SplitlineTheme.ember)
                     }
                     Button {
+                        appState.showingGlossary = true
+                    } label: {
+                        Image(systemName: "questionmark.circle")
+                    }
+                    .foregroundStyle(SplitlineTheme.cyan)
+                    Button {
                         showingWristband = true
                     } label: {
                         Image(systemName: "rectangle.and.paperclip")
@@ -209,6 +215,8 @@ struct RacePlanView: View {
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(SplitlineTheme.hairline, lineWidth: 0.75))
                 }
 
+                MicroLabel("PACING STYLE (RUN VS. STATION BALANCE)")
+
                 Picker("Archetype", selection: $state.profile.archetype) {
                     ForEach(AthleteArchetype.allCases) { arch in
                         Text(arch.displayName).tag(arch)
@@ -235,6 +243,25 @@ struct RacePlanView: View {
     private var timingSheet: some View {
         let cumulativeByID = cumulativeMap
         return VStack(alignment: .leading, spacing: 8) {
+            if appState.guidedModeEnabled {
+                HStack(spacing: 8) {
+                    Text("BLUE Runs · ORANGE Stations · AMBER Roxzone · Tap any stage below to customize its target.")
+                        .font(.caption2)
+                        .foregroundStyle(SplitlineTheme.slate)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button("Key") {
+                        appState.showingGlossary = true
+                    }
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(SplitlineTheme.cyan)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(SplitlineTheme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+
             HStack {
                 MicroLabel("SEGMENT TIMING SHEET · TAP TO CALIBRATE")
                 Spacer()

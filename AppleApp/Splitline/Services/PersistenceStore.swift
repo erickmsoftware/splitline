@@ -15,6 +15,8 @@ struct PersistedState: Codable, Sendable {
     var weeklyWorkoutTarget: Int
     var trainingReminderEnabled: Bool
     var trainingReminderHour: Int
+    var guidedModeEnabled: Bool
+    var dismissedStarterCard: Bool
 
     init(
         profile: AthleteProfile,
@@ -29,7 +31,9 @@ struct PersistedState: Codable, Sendable {
         completedQuizIDs: Set<String> = [],
         weeklyWorkoutTarget: Int = 4,
         trainingReminderEnabled: Bool = false,
-        trainingReminderHour: Int = 7
+        trainingReminderHour: Int = 7,
+        guidedModeEnabled: Bool = true,
+        dismissedStarterCard: Bool = false
     ) {
         self.profile = profile
         self.sessions = sessions
@@ -44,6 +48,8 @@ struct PersistedState: Codable, Sendable {
         self.weeklyWorkoutTarget = weeklyWorkoutTarget
         self.trainingReminderEnabled = trainingReminderEnabled
         self.trainingReminderHour = trainingReminderHour
+        self.guidedModeEnabled = guidedModeEnabled
+        self.dismissedStarterCard = dismissedStarterCard
     }
 
     init(from decoder: any Decoder) throws {
@@ -61,6 +67,8 @@ struct PersistedState: Codable, Sendable {
         weeklyWorkoutTarget = try container.decodeIfPresent(Int.self, forKey: .weeklyWorkoutTarget) ?? 4
         trainingReminderEnabled = try container.decodeIfPresent(Bool.self, forKey: .trainingReminderEnabled) ?? false
         trainingReminderHour = try container.decodeIfPresent(Int.self, forKey: .trainingReminderHour) ?? 7
+        guidedModeEnabled = try container.decodeIfPresent(Bool.self, forKey: .guidedModeEnabled) ?? true
+        dismissedStarterCard = try container.decodeIfPresent(Bool.self, forKey: .dismissedStarterCard) ?? false
     }
 }
 

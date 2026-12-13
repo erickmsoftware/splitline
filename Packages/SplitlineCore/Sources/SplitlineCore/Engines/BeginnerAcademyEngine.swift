@@ -147,6 +147,22 @@ public struct FirstRaceEstimate: Hashable, Codable, Sendable {
     }
 }
 
+public struct HyroxGlossaryTerm: Identifiable, Hashable, Codable, Sendable {
+    public let id: String
+    public let term: String
+    public let tag: String
+    public let plainEnglish: String
+    public let whyItMatters: String
+
+    public init(id: String, term: String, tag: String, plainEnglish: String, whyItMatters: String) {
+        self.id = id
+        self.term = term
+        self.tag = tag
+        self.plainEnglish = plainEnglish
+        self.whyItMatters = whyItMatters
+    }
+}
+
 public enum BeginnerAcademyEngine: Sendable {
     public static func stationTutorials(for division: RaceDivision, useMetric: Bool = true) -> [StationTutorial] {
         HybridStation.allCases.map { station in
@@ -529,5 +545,97 @@ public enum BeginnerAcademyEngine: Sendable {
             recommendedArchetype: recommendedArchetype,
             rationale: rationale
         )
+    }
+
+    public static func glossaryTerms() -> [HyroxGlossaryTerm] {
+        [
+            HyroxGlossaryTerm(
+                id: "gl-format",
+                term: "HYROX Race Format",
+                tag: "BASICS",
+                plainEnglish: "Every race runs the exact same sequence: 1 km Run followed by 1 workout station, repeated 8 times (SkiErg, Sled Push, Sled Pull, Burpee Broad Jump, Row, Farmers Carry, Sandbag Lunges, Wall Balls).",
+                whyItMatters: "You can train the exact order before race day so there are zero surprises on the floor."
+            ),
+            HyroxGlossaryTerm(
+                id: "gl-roxzone",
+                term: "Roxzone (Transitions)",
+                tag: "AMBER · CLOCK",
+                plainEnglish: "The corridor linking the indoor running track to each workout station. Your total race clock keeps ticking while you walk or jog through it.",
+                whyItMatters: "Lightly jogging into and out of stations easily saves 3–6 minutes over walking slowly."
+            ),
+            HyroxGlossaryTerm(
+                id: "gl-compromised",
+                term: "Compromised Running",
+                tag: "CYAN · PACE",
+                plainEnglish: "Running 1 km immediately after heavy legs or grip fatigue—like exiting Sled Push or Sandbag Lunges.",
+                whyItMatters: "Splitline intentionally scales your target run paces slightly slower on later laps instead of guessing flat 5K splits."
+            ),
+            HyroxGlossaryTerm(
+                id: "gl-divisions",
+                term: "Open vs. Pro Division",
+                tag: "WEIGHTS",
+                plainEnglish: "Same running distance for all athletes, but Pro divisions carry heavier sleds, kettlebells, sandbags, and Wall Balls. Doubles split stations 50/50 with a partner.",
+                whyItMatters: "Most first-timers pick Open (or Doubles) to build confidence before stepping up to Pro."
+            ),
+            HyroxGlossaryTerm(
+                id: "gl-norep",
+                term: "No-Rep & Time Penalties",
+                tag: "JUDGES",
+                plainEnglish: "Volunteer judges check standards like squat depth on Wall Balls, back knee floor contact on Lunges, and staying inside the Sled Pull box. Short runs add 3–5 min penalties.",
+                whyItMatters: "Review the Judge No-Rep Traps inside Coach → Tutorials so you keep 100% clean reps."
+            ),
+            HyroxGlossaryTerm(
+                id: "gl-erg",
+                term: "Erg Damper & /500m Split",
+                tag: "STATIONS 1 & 5",
+                plainEnglish: "The Concept2 flywheel lever (1–10) adjusts air resistance, while the screen displays your pace per 500 meters.",
+                whyItMatters: "Beginners perform best at damper 5–6 with smooth strokes rather than cranking damper 10 and burning out."
+            ),
+            HyroxGlossaryTerm(
+                id: "gl-archetype",
+                term: "Pacing Archetype",
+                tag: "RACE PLAN",
+                plainEnglish: "Balances how much of your total finish budget goes into Runs vs. Stations (Runner, Balanced, or Strength).",
+                whyItMatters: "Strength athletes hold slightly faster sleds and protect late-race runs; runners push steady 1 km splits."
+            ),
+            HyroxGlossaryTerm(
+                id: "gl-load",
+                term: "Concurrent Load & Readiness",
+                tag: "TODAY SCORE",
+                plainEnglish: "Tracks 7-day aerobic run strain alongside heavy muscular station work, plus HRV and resting HR if Apple Health is connected.",
+                whyItMatters: "Helps balance hard bricks with easy Zone 2 runs so legs arrive fresh instead of overtrained."
+            )
+        ]
+    }
+
+    public static func liveCoachCue(for kind: SegmentKind) -> String {
+        switch kind {
+        case .run(let num):
+            if num <= 1 {
+                return "Stay calm off the tunnel—settle 10s slower than 5K pace and protect your legs."
+            }
+            return "First 200 m feels heavy—shorten stride, relax shoulders, then lock into target pace."
+        case .roxzone:
+            return "Clock is rolling: jog smoothly, spot your station lane early, and clear one transition step."
+        case .station(let station):
+            switch station {
+            case .skiErg:
+                return "Tall posture, long pulls at 36–40 spm; don't sprint the first 250 m before Run 2."
+            case .sledPush:
+                return "Lock arms straight, lean 45° forward, rapid steps—never pause mid-lane."
+            case .sledPull:
+                return "Keep both feet inside the box lines; walk hips back low, then coil rope clear."
+            case .burpeeBroadJump:
+                return "Step up cleanly on each burpee, exhale at top, and use steady medium two-foot hops."
+            case .row:
+                return "Drive heels first at 26–28 spm; wait for 0 m on screen, then kick straps fast."
+            case .farmersCarry:
+                return "Pack shoulders down, eyes forward, short fast steps—plan one brief 5 s reset at 100 m if needed."
+            case .sandbagLunges:
+                return "Kiss back knee softly every rep, keep chest tall, and protect your bag off the floor."
+            case .wallBalls:
+                return "Full squat below parallel on every throw—take disciplined 5 s breaks before hitting failure."
+            }
+        }
     }
 }

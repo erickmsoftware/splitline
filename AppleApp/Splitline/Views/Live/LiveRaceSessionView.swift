@@ -40,13 +40,16 @@ struct LiveRaceSessionView: View {
             let targetUpToNow = plan.segments.prefix(currentIndex + 1).reduce(0.0) { $0 + $1.targetDuration }
             let liveDelta = totalElapsed - targetUpToNow
 
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 topBar(totalElapsed: totalElapsed, liveDelta: liveDelta)
                 progressStrip
                 projectedFinishRow(liveDelta: liveDelta)
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
                 activeStageDisplay(segElapsed: segElapsed)
-                Spacer(minLength: 4)
+                if appState.guidedModeEnabled {
+                    liveCoachCueStrip
+                }
+                Spacer(minLength: 2)
                 recentSplitStrip
                 nextPreviewBar
                 controlDeck(at: timeline.date)
@@ -251,6 +254,33 @@ struct LiveRaceSessionView: View {
         }
     }
 
+    private var liveCoachCueStrip: some View {
+        let cue = BeginnerAcademyEngine.liveCoachCue(for: currentPlanSegment.kind)
+        return HStack(alignment: .top, spacing: 8) {
+            Text("COACH")
+                .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
+                .foregroundStyle(SplitlineTheme.obsidian)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(SplitlineTheme.cyan)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+            Text(cue)
+                .font(.caption)
+                .foregroundStyle(SplitlineTheme.chalk.opacity(0.92))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(SplitlineTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(SplitlineTheme.cyan.opacity(0.28), lineWidth: 0.75)
+        )
+    }
+
     @ViewBuilder
     private var recentSplitStrip: some View {
         if let last = completedSegments.last {
@@ -328,19 +358,42 @@ struct LiveRaceSessionView: View {
                 advanceSegment(at: now)
             } label: {
                 HStack {
-                    Text(currentIndex + 1 < plan.segments.count ? "ADVANCE STAGE" : "FINISH & SAVE")
-                        .font(.system(size: 16, weight: .heavy))
-                        .tracking(1.4)
+                    Text(primaryAdvanceButtonTitle)
+                        .font(.system(size: 15.5, weight: .heavy))
+                        .tracking(1.2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     Image(systemName: currentIndex + 1 < plan.segments.count ? "arrow.right" : "checkmark")
-                        .font(.system(size: 16, weight: .heavy))
+                        .font(.system(size: 15.5, weight: .heavy))
                 }
                 .foregroundStyle(SplitlineTheme.obsidian)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 20)
+                .padding(.vertical, 17)
                 .background(SplitlineTheme.volt)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
+
+            if appState.guidedModeEnabled {
+                Text("Tap once whenever you finish a run, transition, or station")
+                    .font(.caption2)
+                    .foregroundStyle(SplitlineTheme.slate)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private var primaryAdvanceButtonTitle: String {
+        guard let next = nextPlanSegment else {
+            return "FINISH & SAVE WORKOUT"
+        }
+        switch currentPlanSegment.kind {
+        case .run:
+            return next.kind.isRoxzone ? "ENTER ROXZONE" : "NEXT: \(next.title.uppercased())"
+        case .roxzone:
+            return "START \(next.title.uppercased())"
+        case .station:
+            return "NEXT: \(next.title.uppercased())"
         }
     }
 

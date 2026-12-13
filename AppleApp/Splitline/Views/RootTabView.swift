@@ -127,6 +127,11 @@ struct RootTabView: View {
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
+        .sheet(isPresented: $state.showingGlossary) {
+            HyroxGlossarySheet()
+                .environment(appState)
+                .preferredColorScheme(.dark)
+        }
         .fullScreenCover(isPresented: $state.showingOnboarding) {
             OnboardingFlowView()
                 .environment(appState)

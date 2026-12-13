@@ -145,4 +145,39 @@ struct AcademyAndRetentionTests {
         #expect(drift.averageDriftSecPerKm.isFinite)
         #expect(insights.count == 3)
     }
+
+    @Test("Glossary terms, live coaching cues, and legacy AthleteProfile decoding work cleanly")
+    func glossaryLiveCuesAndProfileCompat() throws {
+        let terms = BeginnerAcademyEngine.glossaryTerms()
+        #expect(terms.count == 8)
+        #expect(terms.allSatisfy { !$0.plainEnglish.isEmpty && !$0.whyItMatters.isEmpty })
+
+        // Verify live coach cues across run 1, subsequent run, roxzone, and all 8 stations
+        #expect(!BeginnerAcademyEngine.liveCoachCue(for: .run(1)).isEmpty)
+        #expect(!BeginnerAcademyEngine.liveCoachCue(for: .run(5)).isEmpty)
+        #expect(!BeginnerAcademyEngine.liveCoachCue(for: .roxzone(2)).isEmpty)
+        for station in HybridStation.allCases {
+            #expect(!BeginnerAcademyEngine.liveCoachCue(for: .station(station)).isEmpty)
+        }
+
+        // Legacy AthleteProfile JSON without experienceLevel decodes cleanly
+        let legacyJSON = """
+        {
+          "athleteName": "Legacy",
+          "targetRaceName": "Open Test",
+          "targetRaceDate": 0,
+          "division": "openMen",
+          "archetype": "balancedHybrid",
+          "goalFinishSeconds": 4500,
+          "threshold10kPaceSecPerKm": 260,
+          "maxHeartRate": 185,
+          "restingHeartRate": 50,
+          "baselineHRV": 60,
+          "useMetricUnits": true
+        }
+        """
+        let decoded = try JSONDecoder().decode(AthleteProfile.self, from: Data(legacyJSON.utf8))
+        #expect(decoded.experienceLevel == .returning)
+        #expect(WatchEcosystemPreference.iPhoneOnly.shortLabel == "IPHONE ONLY")
+    }
 }

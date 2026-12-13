@@ -535,6 +535,7 @@ public enum WatchEcosystemPreference: String, Codable, CaseIterable, Identifiabl
     case appleWatch
     case garmin
     case both
+    case iPhoneOnly
 
     public var id: String { rawValue }
 
@@ -543,6 +544,7 @@ public enum WatchEcosystemPreference: String, Codable, CaseIterable, Identifiabl
         case .appleWatch: "Apple Watch"
         case .garmin: "Garmin Watch"
         case .both: "Both Watches"
+        case .iPhoneOnly: "iPhone Only"
         }
     }
 
@@ -551,6 +553,39 @@ public enum WatchEcosystemPreference: String, Codable, CaseIterable, Identifiabl
         case .appleWatch: "APPLE WATCH"
         case .garmin: "GARMIN CIQ"
         case .both: "APPLE + GARMIN"
+        case .iPhoneOnly: "IPHONE ONLY"
+        }
+    }
+}
+
+public enum AthleteExperienceLevel: String, Codable, CaseIterable, Identifiable, Sendable {
+    case firstTimer
+    case returning
+    case competitive
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .firstTimer: "New to HYROX"
+        case .returning: "1–2 Races Done"
+        case .competitive: "Experienced / Pro"
+        }
+    }
+
+    public var badge: String {
+        switch self {
+        case .firstTimer: "FIRST RACE"
+        case .returning: "IMPROVING"
+        case .competitive: "RACE PRO"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .firstTimer: "Step-by-step guidance, station tutorials, and an 8-week ramp"
+        case .returning: "Dial in pacing splits, trim Roxzone time, and beat your PR"
+        case .competitive: "Direct access to telemetry, drift curves, and dual-watch sync"
         }
     }
 }
@@ -609,6 +644,7 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
     public var baselineHRV: Double
     public var useMetricUnits: Bool
     public var watchEcosystem: WatchEcosystemPreference
+    public var experienceLevel: AthleteExperienceLevel
 
     public init(
         athleteName: String = "Athlete",
@@ -622,7 +658,8 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         restingHeartRate: Int = 49,
         baselineHRV: Double = 64,
         useMetricUnits: Bool = true,
-        watchEcosystem: WatchEcosystemPreference = .both
+        watchEcosystem: WatchEcosystemPreference = .both,
+        experienceLevel: AthleteExperienceLevel = .firstTimer
     ) {
         self.athleteName = athleteName
         self.targetRaceName = targetRaceName
@@ -636,6 +673,7 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         self.baselineHRV = baselineHRV
         self.useMetricUnits = useMetricUnits
         self.watchEcosystem = watchEcosystem
+        self.experienceLevel = experienceLevel
     }
 
     public init(from decoder: any Decoder) throws {
@@ -652,6 +690,7 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         baselineHRV = try container.decode(Double.self, forKey: .baselineHRV)
         useMetricUnits = try container.decode(Bool.self, forKey: .useMetricUnits)
         watchEcosystem = try container.decodeIfPresent(WatchEcosystemPreference.self, forKey: .watchEcosystem) ?? .both
+        experienceLevel = try container.decodeIfPresent(AthleteExperienceLevel.self, forKey: .experienceLevel) ?? .returning
     }
 
     public var daysToRace: Int {

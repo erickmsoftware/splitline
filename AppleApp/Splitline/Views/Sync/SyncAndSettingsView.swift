@@ -153,9 +153,47 @@ struct SyncAndSettingsView: View {
     }
 
     private var trainingCadenceCard: some View {
-        ChronoPanel {
+        @Bindable var state = appState
+
+        return ChronoPanel {
             VStack(alignment: .leading, spacing: 12) {
-                MicroLabel("TRAINING CADENCE & REMINDERS", color: SplitlineTheme.cyan)
+                MicroLabel("GUIDED MODE, CADENCE & REMINDERS", color: SplitlineTheme.cyan)
+
+                Toggle("Guided Beginner Mode", isOn: $state.guidedModeEnabled)
+                    .font(.subheadline)
+                    .foregroundStyle(SplitlineTheme.chalk)
+                    .tint(SplitlineTheme.volt)
+                    .onChange(of: appState.guidedModeEnabled) { _, enabled in
+                        if enabled {
+                            appState.dismissedStarterCard = false
+                        }
+                        appState.persist()
+                    }
+
+                HairlineDivider()
+
+                Menu {
+                    ForEach(AthleteExperienceLevel.allCases) { level in
+                        Button(level.displayName) {
+                            appState.setExperienceLevel(level)
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Text("HYROX Experience")
+                            .font(.subheadline)
+                            .foregroundStyle(SplitlineTheme.slate)
+                        Spacer()
+                        Text(appState.profile.experienceLevel.displayName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(SplitlineTheme.volt)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.slate)
+                    }
+                }
+
+                HairlineDivider()
 
                 Stepper(
                     value: Binding(
@@ -211,6 +249,12 @@ struct SyncAndSettingsView: View {
                                 .foregroundStyle(SplitlineTheme.chalk)
                         }
                     }
+                }
+
+                HairlineDivider()
+
+                HardwareGhostButton(title: "Open HYROX Quick Guide", systemImage: "questionmark.circle", tint: SplitlineTheme.cyan) {
+                    appState.showingGlossary = true
                 }
             }
         }

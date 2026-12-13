@@ -51,6 +51,9 @@ final class AppState {
     var weeklyWorkoutTarget: Int
     var trainingReminderEnabled: Bool
     var trainingReminderHour: Int
+    var guidedModeEnabled: Bool
+    var dismissedStarterCard: Bool
+    var coachSelectedSectionIndex: Int = 0
 
     // Modal & navigation presentations
     var activeLivePlan: RacePlan?
@@ -63,6 +66,7 @@ final class AppState {
     var showingPlaybook: Bool = false
     var showingLogRace: Bool = false
     var showingBenchmarks: Bool = false
+    var showingGlossary: Bool = false
     var hasCompletedOnboarding: Bool = false
     var toastBanner: String?
 
@@ -99,6 +103,8 @@ final class AppState {
         self.weeklyWorkoutTarget = loaded?.weeklyWorkoutTarget ?? 4
         self.trainingReminderEnabled = loaded?.trainingReminderEnabled ?? false
         self.trainingReminderHour = loaded?.trainingReminderHour ?? 7
+        self.guidedModeEnabled = loaded?.guidedModeEnabled ?? (initialProfile.experienceLevel == .firstTimer)
+        self.dismissedStarterCard = loaded?.dismissedStarterCard ?? false
         self.geminiApiKey = KeychainHelper.loadGeminiKey()
 
         self.activePlan = PacingEngine.generatePlan(
@@ -150,6 +156,9 @@ final class AppState {
                     for: profile.division,
                     useMetric: profile.useMetricUnits
                 ).first(where: { $0.station == .sledPush })
+            case "glossary":
+                selectedTab = .today
+                showingGlossary = true
             case "plan":
                 selectedTab = .plan
             case "splits":
@@ -516,6 +525,17 @@ final class AppState {
         }
     }
 
+    func openCoach(sectionIndex: Int) {
+        coachSelectedSectionIndex = max(0, min(2, sectionIndex))
+        selectedTab = .coach
+    }
+
+    func setExperienceLevel(_ level: AthleteExperienceLevel) {
+        profile.experienceLevel = level
+        guidedModeEnabled = (level == .firstTimer)
+        persist()
+    }
+
     func updateTrainingReminder(enabled: Bool, hour: Int) {
         let clampedHour = max(5, min(21, hour))
         trainingReminderHour = clampedHour
@@ -587,7 +607,9 @@ final class AppState {
                 completedQuizIDs: completedQuizIDs,
                 weeklyWorkoutTarget: weeklyWorkoutTarget,
                 trainingReminderEnabled: trainingReminderEnabled,
-                trainingReminderHour: trainingReminderHour
+                trainingReminderHour: trainingReminderHour,
+                guidedModeEnabled: guidedModeEnabled,
+                dismissedStarterCard: dismissedStarterCard
             )
         )
         publishWidgetSnapshot()
