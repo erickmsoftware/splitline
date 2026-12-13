@@ -6,6 +6,7 @@ struct WatchActiveRaceView: View {
     @Bindable var controller: WatchSessionController
     @State private var selectedPage: Int = 0
     @State private var showDiscardConfirm: Bool = false
+    @State private var showStationGuide: Bool = false
 
     private let volt = Color(red: 0.831, green: 1.0, blue: 0.0)
     private let ember = Color(red: 1.0, green: 0.341, blue: 0.133)
@@ -37,7 +38,7 @@ struct WatchActiveRaceView: View {
                 paceAndZoneHUD(delta: delta)
                     .tag(1)
 
-                coachAndSplitsHUD
+                coachAndSplitsHUD(segElapsed: segElapsed, delta: delta)
                     .tag(2)
 
                 controlsHUD
@@ -45,6 +46,12 @@ struct WatchActiveRaceView: View {
             }
             .tabViewStyle(.page)
             .background(Color.black.ignoresSafeArea())
+            .onChange(of: Int(segElapsed)) { _, _ in
+                controller.evaluateLiveCoaching(at: timeline.date)
+            }
+        }
+        .sheet(isPresented: $showStationGuide) {
+            WatchCoachGuideView(division: controller.syncedPlan.division, initialStation: controller.relevantStation)
         }
         .confirmationDialog("Discard Race?", isPresented: $showDiscardConfirm, titleVisibility: .visible) {
             Button("Discard Session", role: .destructive) {
@@ -92,15 +99,36 @@ struct WatchActiveRaceView: View {
                 .monospacedDigit()
                 .foregroundStyle(isLuminanceReduced ? .white.opacity(0.85) : (controller.isPaused ? amber : .white))
 
-            HStack {
-                Text("TOT \(SplitlineFormatters.formatClock(totalElapsed))")
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if controller.liveHeartRate > 0 {
-                    Text("\(controller.liveHeartRate) BPM")
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(isLuminanceReduced ? .secondary : ember)
+            if !isLuminanceReduced, let alert = controller.activeCoachAlert {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(alert.title)
+                        .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(toneColor(alert.tone))
+                    Text(alert.detail)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(toneColor(alert.tone).opacity(0.16))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(toneColor(alert.tone).opacity(0.55), lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            } else {
+                HStack {
+                    Text("TOT \(SplitlineFormatters.formatClock(totalElapsed))")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if controller.liveHeartRate > 0 {
+                        Text("\(controller.liveHeartRate) BPM")
+                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(isLuminanceReduced ? .secondary : ember)
+                    }
                 }
             }
 
@@ -192,26 +220,72 @@ struct WatchActiveRaceView: View {
         .padding(.horizontal, 6)
     }
 
-    private var coachAndSplitsHUD: some View {
+    private func coachAndSplitsHUD(segElapsed: TimeInterval, delta: TimeInterval) -> some View {
         let seg = controller.currentSegment
-        let cue = BeginnerAcademyEngine.liveCoachCue(for: seg.kind)
+        let directive = LiveWatchCoachEngine.liveDirective(
+            segment: seg,
+            segmentElapsed: segElapsed,
+            cumulativeDelta: delta,
+            heartRate: controller.liveHeartRate,
+            driftSecPerKm: controller.currentDriftSecPerKm
+        )
+        let toneTint = toneColor(directive.tone)
         let recent = Array(controller.completedSegments.suffix(3).reversed())
         let roxSum = controller.completedSegments.filter { $0.kind.isRoxzone }.reduce(0.0) { $0 + $1.actualDuration }
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                Text("ON-WRIST COACH")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(cyan)
+                HStack {
+                    Text(directive.badge)
+                        .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(toneTint)
+                    Spacer()
+                    Button {
+                        showStationGuide = true
+                    } label: {
+                        Text("GUIDE →")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(cyan)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                    }
+                    .buttonStyle(.plain)
+                }
 
-                Text(cue)
-                    .font(.system(size: 11.5, weight: .medium))
+                Text(directive.headline)
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(7)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("FORM CUE")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(cyan)
+                    Text(directive.formCue)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("NO-REP / RULE")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(amber)
+                    Text(directive.noRepGuard)
+                        .font(.system(size: 10))
+                        .foregroundStyle(amber)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(amber.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
 
                 HStack {
                     Text("RECENT SPLITS")
@@ -292,6 +366,34 @@ struct WatchActiveRaceView: View {
             }
             .buttonStyle(.plain)
 
+            HStack(spacing: 4) {
+                Button {
+                    controller.toggleCoachAlerts()
+                } label: {
+                    Text("COACH: \(controller.coachAlertsEnabled ? "ON" : "OFF")")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(controller.coachAlertsEnabled ? .black : .secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(controller.coachAlertsEnabled ? cyan : Color.white.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    controller.toggleVoiceCoach()
+                } label: {
+                    Text("VOICE: \(controller.voiceCoachEnabled ? "ON" : "OFF")")
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(controller.voiceCoachEnabled ? .black : .secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(controller.voiceCoachEnabled ? volt : Color.white.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+            }
+
             Button {
                 showDiscardConfirm = true
             } label: {
@@ -315,6 +417,15 @@ struct WatchActiveRaceView: View {
         case 140..<160: 3
         case 160..<175: 4
         default: 5
+        }
+    }
+
+    private func toneColor(_ tone: WatchCoachTone) -> Color {
+        switch tone {
+        case .optimal: mint
+        case .caution: amber
+        case .alert: ember
+        case .info: cyan
         }
     }
 

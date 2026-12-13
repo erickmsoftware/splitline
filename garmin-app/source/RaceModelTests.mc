@@ -96,3 +96,32 @@ function testFormatCyclingAndDivisionSelection(logger as Test.Logger) as Boolean
     Test.assert(model.getProjectedFinishSeconds() >= 60);
     return true;
 }
+
+(:test)
+function testOnWatchCoachingFeatures(logger as Test.Logger) as Boolean {
+    var model = new RaceModel();
+    var initialCoach = model.coachEnabled;
+    model.toggleCoach();
+    Test.assertEqual(model.coachEnabled, !initialCoach);
+    model.toggleCoach();
+    Test.assertEqual(model.coachEnabled, initialCoach);
+
+    model.setFormatIndex(0);
+    model.setDivisionIndex(2); // PRO M
+    var lines = model.getLiveCoachLines();
+    Test.assertEqual(lines.size(), 3);
+    Test.assert(model.getStageNoRepTrap(model.stages[0]).length() > 0);
+
+    for (var i = 0; i < 8; i++) {
+        var card = model.getStationCoachCard(i);
+        Test.assertEqual(card.size(), 5);
+    }
+    var proPush = model.getStationCoachCard(1);
+    Test.assert(proPush[1].find("202kg") != null);
+
+    Test.assertEqual(model.getRelevantStationIndex(), 0);
+    model.lastFinishTotalSec = 4200;
+    model.lastFinishRoxSec = 600;
+    Test.assert(model.getPostRaceCoachTakeaway().find("ROXZONE") != null);
+    return true;
+}

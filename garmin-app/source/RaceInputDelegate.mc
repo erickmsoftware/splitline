@@ -80,6 +80,8 @@ class RaceInputDelegate extends WatchUi.BehaviorDelegate {
         var menu = new WatchUi.Menu2({ :title => "Splitline" });
         menu.addItem(new WatchUi.MenuItem(_model.isPaused ? "Resume" : "Pause", cur.code + " · " + cur.title, :pause, null));
         menu.addItem(new WatchUi.MenuItem("Next Stage", "Advance & record split", :next_stage, null));
+        menu.addItem(new WatchUi.MenuItem("Station Guide", "Form, Pace & No-Reps", :station_guide, null));
+        menu.addItem(new WatchUi.MenuItem("Live Coach", _model.coachEnabled ? "ON" : "OFF", :toggle_coach, null));
         if (_model.splits.size() > 0) {
             menu.addItem(new WatchUi.MenuItem("Undo Last Split", "Restore prior stage", :undo, null));
         }
@@ -99,6 +101,12 @@ class RaceActionMenuDelegate extends WatchUi.Menu2InputDelegate {
 
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
+        if (id == :toggle_coach) {
+            _model.toggleCoach();
+            item.setSubLabel(_model.coachEnabled ? "ON" : "OFF");
+            WatchUi.requestUpdate();
+            return;
+        }
         WatchUi.popView(WatchUi.SLIDE_DOWN);
 
         if (id == :pause) {
@@ -108,6 +116,9 @@ class RaceActionMenuDelegate extends WatchUi.Menu2InputDelegate {
             if (!keepGoing) {
                 WatchUi.switchToView(new RaceSummaryView(_model), new RaceSummaryDelegate(), WatchUi.SLIDE_LEFT);
             }
+        } else if (id == :station_guide) {
+            var cardView = new StationCoachCardView(_model, _model.getRelevantStationIndex());
+            WatchUi.pushView(cardView, new StationCoachCardDelegate(cardView), WatchUi.SLIDE_LEFT);
         } else if (id == :undo) {
             _model.undoLastSplit();
         } else if (id == :save) {

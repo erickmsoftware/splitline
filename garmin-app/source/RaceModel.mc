@@ -58,12 +58,19 @@ class SplitRecord {
 
 class RaceModel {
     private const KEY_SYNCED_PLAN = "splitline_synced_plan_v1";
+    private const KEY_COACH_ENABLED = "splitline_coach_enabled_v1";
 
-    public var formatIndex as Number = 0; // 0 = Full, 1 = Half, 2 = Doubles
+    public var formatIndex as Number = 0; // 0 = Full, 1 = Half, 2 = Doubles, 3 = Brick 4x1
     public var divisionIndex as Number = 0; // 0 = Open M, 1 = Open W, 2 = Pro M, 3 = Pro W, 4 = Doubles
     public var goalSeconds as Number = 4380;
     public var roxAlertSeconds as Number = 25;
     public var hasSyncedPlan as Boolean = false;
+    public var coachEnabled as Boolean = true;
+
+    public var coachBannerTitle as String = "";
+    public var coachBannerSub as String = "";
+    public var coachBannerColor as Number = 0x38BDF8;
+    public var coachBannerUntilMs as Number = 0;
 
     public var stages as Array<StagePlanItem> = [];
     public var splits as Array<SplitRecord> = [];
@@ -90,6 +97,8 @@ class RaceModel {
     public var latestDriftSecPerKm as Number = 0;
     private var _roxAlertFired as Boolean = false;
     private var _stageOverTargetAlertFired as Boolean = false;
+    private var _stageHalfAlertFired as Boolean = false;
+    private var _stageHrRedlineFired as Boolean = false;
 
     public var lastFinishTotalSec as Number = 0;
     public var lastFinishDeltaSec as Number = 0;
@@ -110,6 +119,34 @@ class RaceModel {
         loadUserHrZones();
         reloadFromProperties();
         loadSavedPlanIfPresent();
+        var savedCoach = Storage.getValue(KEY_COACH_ENABLED);
+        if (savedCoach instanceof Boolean) {
+            coachEnabled = savedCoach as Boolean;
+        }
+    }
+
+    public function toggleCoach() as Void {
+        coachEnabled = !coachEnabled;
+        Storage.setValue(KEY_COACH_ENABLED, coachEnabled);
+        if (!coachEnabled) {
+            coachBannerUntilMs = 0;
+        }
+        vibrateClick();
+        WatchUi.requestUpdate();
+    }
+
+    private function showCoachBanner(title as String, sub as String, color as Number, durationMs as Number) as Void {
+        if (!coachEnabled) {
+            return;
+        }
+        coachBannerTitle = title;
+        coachBannerSub = sub;
+        coachBannerColor = color;
+        coachBannerUntilMs = System.getTimer() + durationMs;
+    }
+
+    public function hasActiveCoachBanner() as Boolean {
+        return coachEnabled && coachBannerUntilMs > 0 && System.getTimer() < coachBannerUntilMs;
     }
 
     private function loadUserHrZones() as Void {
@@ -363,6 +400,9 @@ class RaceModel {
         _stageHrCount = 0;
         _roxAlertFired = false;
         _stageOverTargetAlertFired = false;
+        _stageHalfAlertFired = false;
+        _stageHrRedlineFired = false;
+        coachBannerUntilMs = 0;
 
         var now = System.getTimer();
         stageStartElapsedMs = now;
@@ -374,6 +414,9 @@ class RaceModel {
         _uiTimer = new Timer.Timer();
         (_uiTimer as Timer.Timer).start(method(:onUiTick), 250, true);
         vibrateForCategory(CAT_RUN);
+        var cur = getCurrentStage();
+        var cue = getStageCoachCue(cur);
+        showCoachBanner(cur.title.toUpper(), cue[0], 0x38BDF8, 5000);
     }
 
     private function startHardwareSensors() as Void {
@@ -426,11 +469,31 @@ class RaceModel {
             if (curSec >= roxAlertSeconds) {
                 _roxAlertFired = true;
                 vibrateAlert();
+                showCoachBanner("ROXZONE OVER", "Jog in, spot your lane", 0xF5B700, 5000);
             }
-        } else if (cur.category != CAT_ROXZONE && !_stageOverTargetAlertFired && cur.targetSec > 0) {
-            if (curSec >= cur.targetSec) {
-                _stageOverTargetAlertFired = true;
+        } else {
+            if (coachEnabled && !_stageHrRedlineFired && curSec >= 15 && getCurrentHrZone() >= 5 && (cur.category == CAT_ROXZONE || (cur.category == CAT_RUN && currentStageIdx < 15))) {
+                _stageHrRedlineFired = true;
+                vibrateAlert();
+                showCoachBanner("HR REDLINE Z5", "Exhale, shorten stride", 0xFF5722, 5000);
+            } else if (coachEnabled && !_stageHalfAlertFired && cur.category != CAT_ROXZONE && cur.targetSec >= 60 && curSec >= (cur.targetSec / 2)) {
+                _stageHalfAlertFired = true;
                 vibrateClick();
+                var delta = getCumulativeDeltaSeconds();
+                if (delta > 15) {
+                    showCoachBanner("HALFWAY · LIFT", "Tighten turnover now", 0xF5B700, 4500);
+                } else if (delta < -15) {
+                    showCoachBanner("HALFWAY · AHEAD", "Hold smooth form", 0x2EE59D, 4500);
+                } else {
+                    showCoachBanner("HALFWAY · ON PACE", "Steady controlled effort", 0x38BDF8, 4500);
+                }
+            }
+            if (cur.category != CAT_ROXZONE && !_stageOverTargetAlertFired && cur.targetSec > 0) {
+                if (curSec >= cur.targetSec) {
+                    _stageOverTargetAlertFired = true;
+                    vibrateClick();
+                    showCoachBanner("OVER TARGET", "Keep moving, no stall", 0xFF5722, 4500);
+                }
             }
         }
         WatchUi.requestUpdate();
@@ -540,6 +603,140 @@ class RaceModel {
         return ["Full depth below knee,", "5s breaks only"];
     }
 
+    public function getLiveCoachLines() as Array<String> {
+        var cur = getCurrentStage();
+        var curSec = getCurrentStageSeconds();
+        var delta = getCumulativeDeltaSeconds();
+        var cue = getStageCoachCue(cur);
+
+        if (cur.category == CAT_ROXZONE && curSec >= roxAlertSeconds) {
+            return ["ROXZONE BURN", "Jog immediately & spot", "your station lane early"];
+        }
+        if (getCurrentHrZone() >= 5 && (cur.category == CAT_ROXZONE || (cur.category == CAT_RUN && currentStageIdx < 15))) {
+            return ["REDLINE Z5", "Drop shoulders, exhale", "and ease 5s/km now"];
+        }
+        if (cur.targetSec > 0 && curSec > cur.targetSec) {
+            return ["OVER TARGET", "Keep moving smoothly:", "avoid dead stops"];
+        }
+        if (cur.category == CAT_RUN && latestDriftSecPerKm > 12) {
+            return ["DRIFT +" + latestDriftSecPerKm.toString() + "S", "Short quick cadence", "200m then settle pace"];
+        }
+        if (delta > 20) {
+            return ["BEHIND PLAN", "Trim transitions and", "hold crisp turnover"];
+        }
+        if (delta < -20) {
+            return ["AHEAD · PROTECT", cue[0], cue[1]];
+        }
+        return ["ON PACE", cue[0], cue[1]];
+    }
+
+    public function getLiveCoachColor() as Number {
+        var cur = getCurrentStage();
+        var curSec = getCurrentStageSeconds();
+        var delta = getCumulativeDeltaSeconds();
+
+        if (cur.category == CAT_ROXZONE && curSec >= roxAlertSeconds) {
+            return 0xF5B700;
+        }
+        if (getCurrentHrZone() >= 5 && (cur.category == CAT_ROXZONE || (cur.category == CAT_RUN && currentStageIdx < 15))) {
+            return 0xFF5722;
+        }
+        if (cur.targetSec > 0 && curSec > cur.targetSec) {
+            return 0xFF5722;
+        }
+        if (cur.category == CAT_RUN && latestDriftSecPerKm > 12) {
+            return 0xF5B700;
+        }
+        if (delta > 20) {
+            return 0xF5B700;
+        }
+        if (delta < -20) {
+            return 0x2EE59D;
+        }
+        return 0x38BDF8;
+    }
+
+    public function getStageNoRepTrap(stage as StagePlanItem) as String {
+        if (stage.category == CAT_RUN) { return "RUN: Count laps carefully"; }
+        if (stage.category == CAT_ROXZONE) { return "ROX: Clock never stops"; }
+        if (stage.code.equals("SK")) { return "SK: Wait 0m before drop"; }
+        if (stage.code.equals("SP")) { return "SP: Line-to-line full push"; }
+        if (stage.code.equals("SL")) { return "SL: Stay inside box lines"; }
+        if (stage.code.equals("BJ")) { return "BJ: No step before jump"; }
+        if (stage.code.equals("RW")) { return "RW: Wait 0m to unstrap"; }
+        if (stage.code.equals("FC")) { return "FC: Keep bells off floor"; }
+        if (stage.code.equals("SB")) { return "SB: Back knee kisses floor"; }
+        return "WB: Hip below knee + hit";
+    }
+
+    public function getStationCoachCard(idx as Number) as Array<String> {
+        var norm = idx % 8;
+        if (norm < 0) { norm += 8; }
+        var isWomenOpen = (divisionIndex == 1);
+        var isProMen = (divisionIndex == 2);
+
+        if (norm == 0) {
+            return ["SKIERG", "1000m · Erg Damper 5-6", "Tall hinge 36-40 spm", "Save 5s/500m for Run 2", "Wait 0m before exit"];
+        }
+        if (norm == 1) {
+            var spWt = isProMen ? "202kg" : (isWomenOpen ? "102kg" : "152kg");
+            return ["SLED PUSH", "50m (4x12.5m) · " + spWt, "Lock arms, 45 deg lean", "Short rests at lines only", "Front must cross line"];
+        }
+        if (norm == 2) {
+            var slWt = isProMen ? "153kg" : (isWomenOpen ? "78kg" : "103kg");
+            return ["SLED PULL", "50m (4x12.5m) · " + slWt, "Walk low then hand-pull", "Use legs, save grip", "Keep feet inside box"];
+        }
+        if (norm == 3) {
+            return ["BURPEE BJ", "80m Chest-to-Floor", "Step-up + steady 2-ft hop", "Rhythm over max leap", "No step past hand line"];
+        }
+        if (norm == 4) {
+            return ["ROWERG", "1000m · Erg Damper 5-6", "Heels first 26-28 spm", "Breathe & reset for 6th 1K", "Wait 0m to unstrap"];
+        }
+        if (norm == 5) {
+            var fcWt = isProMen ? "2x32kg" : (isWomenOpen ? "2x16kg" : "2x24kg");
+            return ["FARMERS", "200m · " + fcWt, "Pack shoulders, quick steps", "Plan 1 short 5s reset", "Never toss bells ahead"];
+        }
+        if (norm == 6) {
+            var sbWt = isProMen ? "30kg" : (isWomenOpen ? "10kg" : "20kg");
+            return ["LUNGES", "100m · " + sbWt, "Bag high, tall chest", "Steady 1 step every 2s", "Back knee must touch"];
+        }
+        var wbSpec = isProMen ? "100 reps · 9kg" : (isWomenOpen ? "75 reps · 4kg" : "100 reps · 6kg");
+        return ["WALL BALLS", wbSpec, "Below knee, hit target", "5s breaks before fail", "Both depth & line hit"];
+    }
+
+    public function getRelevantStationIndex() as Number {
+        for (var i = currentStageIdx; i < stages.size(); i++) {
+            var st = stages[i];
+            if (st.category == CAT_STATION) {
+                if (st.code.equals("SK")) { return 0; }
+                if (st.code.equals("SP")) { return 1; }
+                if (st.code.equals("SL")) { return 2; }
+                if (st.code.equals("BJ")) { return 3; }
+                if (st.code.equals("RW")) { return 4; }
+                if (st.code.equals("FC")) { return 5; }
+                if (st.code.equals("SB")) { return 6; }
+                if (st.code.equals("WB")) { return 7; }
+            }
+        }
+        return 0;
+    }
+
+    public function getPostRaceCoachTakeaway() as String {
+        if (lastFinishTotalSec > 0 && (lastFinishRoxSec * 10) > lastFinishTotalSec) {
+            return "COACH: JOG ROXZONE TRANSITIONS";
+        }
+        if (lastFinishDriftSec > 15) {
+            return "COACH: EASE RUN 1 BY 5-10S";
+        }
+        if (lastFinishDeltaSec <= -15) {
+            return "COACH: DROP GOAL BY 2 MIN";
+        }
+        if (lastFinishDeltaSec > 45) {
+            return "COACH: TRAIN 4x1KM BRICKS";
+        }
+        return "COACH: CLEAN EVEN PACING";
+    }
+
     public function getStageDistanceMeters() as Number {
         var d = totalDistanceMeters - stageStartDistanceMeters;
         if (d < 0.0f) { return 0; }
@@ -609,6 +806,8 @@ class RaceModel {
         _stageHrCount = 0;
         _roxAlertFired = false;
         _stageOverTargetAlertFired = false;
+        _stageHalfAlertFired = false;
+        _stageHrRedlineFired = false;
         isPaused = false;
 
         if (currentStageIdx + 1 < stages.size()) {
@@ -616,7 +815,10 @@ class RaceModel {
             if (_fitSegField != null) {
                 (_fitSegField as FitContributor.Field).setData(currentStageIdx + 1);
             }
-            vibrateForCategory(getCurrentStage().category);
+            var nextCur = getCurrentStage();
+            vibrateForCategory(nextCur.category);
+            var nextCue = getStageCoachCue(nextCur);
+            showCoachBanner(nextCur.title.toUpper(), nextCue[0], 0x38BDF8, 5000);
             WatchUi.requestUpdate();
             return true;
         } else {
@@ -644,6 +846,9 @@ class RaceModel {
         resumeTickMs = System.getTimer();
         _roxAlertFired = false;
         _stageOverTargetAlertFired = false;
+        _stageHalfAlertFired = false;
+        _stageHrRedlineFired = false;
+        coachBannerUntilMs = 0;
         isPaused = false;
         vibrateClick();
         WatchUi.requestUpdate();

@@ -3,6 +3,7 @@ import SplitlineCore
 
 struct WatchLauncherView: View {
     @Bindable var controller: WatchSessionController
+    @State private var showCoachGuide: Bool = false
 
     private let volt = Color(red: 0.831, green: 1.0, blue: 0.0)
     private let cyan = Color(red: 0.220, green: 0.741, blue: 0.973)
@@ -55,6 +56,12 @@ struct WatchLauncherView: View {
                             Text("ROXZONE \(rox)")
                                 .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(amber)
+                        }
+                        if let takeaway = controller.finishedCoachTakeaway {
+                            Text(takeaway)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(cyan)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .padding(8)
@@ -124,6 +131,29 @@ struct WatchLauncherView: View {
                 }
                 .buttonStyle(.plain)
 
+                Button {
+                    showCoachGuide = true
+                } label: {
+                    Text("COACH GUIDE")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(cyan)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(cyan.opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+
+                HStack(spacing: 5) {
+                    coachToggleChip("COACH: \(controller.coachAlertsEnabled ? "ON" : "OFF")", active: controller.coachAlertsEnabled, activeColor: mint) {
+                        controller.toggleCoachAlerts()
+                    }
+                    coachToggleChip("VOICE: \(controller.voiceCoachEnabled ? "ON" : "OFF")", active: controller.voiceCoachEnabled, activeColor: cyan) {
+                        controller.toggleVoiceCoach()
+                    }
+                }
+
                 Text(controller.lastSyncMessage)
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
@@ -131,6 +161,22 @@ struct WatchLauncherView: View {
             .padding(.horizontal, 6)
         }
         .background(Color.black.ignoresSafeArea())
+        .sheet(isPresented: $showCoachGuide) {
+            WatchCoachGuideView(division: controller.syncedPlan.division)
+        }
+    }
+
+    private func coachToggleChip(_ label: String, active: Bool, activeColor: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                .foregroundStyle(active ? .black : .secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(active ? activeColor : Color.white.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
     }
 
     private func goalStepButton(_ label: String, action: @escaping () -> Void) -> some View {

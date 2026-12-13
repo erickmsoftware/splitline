@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import HealthKit
 import Observation
@@ -9,6 +10,8 @@ import WatchKit
 @Observable
 final class WatchSessionController: NSObject, WCSessionDelegate {
     nonisolated private static let cachedPlanKey = "splitline_cached_watch_plan_v1"
+    nonisolated private static let coachAlertsKey = "splitline_watch_coach_alerts_v1"
+    nonisolated private static let voiceCoachKey = "splitline_watch_voice_coach_v1"
 
     var selectedFormat: RaceFormat = .fullRace
     var syncedPlan: RacePlan
@@ -27,7 +30,20 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
     var finishedSummaryClock: String?
     var finishedSummaryDelta: TimeInterval?
     var finishedRoxzoneClock: String?
+    var finishedCoachTakeaway: String?
+
+    var coachAlertsEnabled: Bool = true
+    var voiceCoachEnabled: Bool = false
+    var activeCoachAlert: WatchCoachAlert?
+    var activeCoachAlertExpiry: Date?
+
     private var isFinishing: Bool = false
+    private var firedHalfwayAlert: Bool = false
+    private var firedRedlineAlert: Bool = false
+    private var firedRoxAlert: Bool = false
+    private var firedOverTargetAlert: Bool = false
+    private var lastCoachEvalSecond: Int = -1
+    private let speechSynthesizer = AVSpeechSynthesizer()
 
     private let healthStore = HKHealthStore()
     private var workoutSession: HKWorkoutSession?
@@ -55,6 +71,13 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
                 format: .fullRace,
                 archetype: .balancedHybrid
             )
+        }
+
+        if UserDefaults.standard.object(forKey: Self.coachAlertsKey) != nil {
+            self.coachAlertsEnabled = UserDefaults.standard.bool(forKey: Self.coachAlertsKey)
+        }
+        if UserDefaults.standard.object(forKey: Self.voiceCoachKey) != nil {
+            self.voiceCoachEnabled = UserDefaults.standard.bool(forKey: Self.voiceCoachKey)
         }
 
         super.init()
@@ -121,6 +144,175 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         return next < syncedPlan.segments.count ? syncedPlan.segments[next] : nil
     }
 
+    var relevantStation: HybridStation {
+        if let st = currentSegment.kind.stationValue {
+            return st
+        }
+        for idx in (currentIndex + 1)..<syncedPlan.segments.count {
+            if let st = syncedPlan.segments[idx].kind.stationValue {
+                return st
+            }
+        }
+        return .skiErg
+    }
+
+    var currentDriftSecPerKm: Double? {
+        guard let baseline = run1BaselinePace else { return nil }
+        guard let latestRun = completedSegments.reversed().first(where: { $0.kind.isRun && $0.distanceMeters > 0 }) else {
+            return nil
+        }
+        if latestRun.kind == .run(1) { return 0 }
+        let latestPace = latestRun.actualDuration / (Double(latestRun.distanceMeters) / 1000.0)
+        return latestPace - baseline
+    }
+
+    func toggleCoachAlerts() {
+        coachAlertsEnabled.toggle()
+        UserDefaults.standard.set(coachAlertsEnabled, forKey: Self.coachAlertsKey)
+        if !coachAlertsEnabled {
+            activeCoachAlert = nil
+            activeCoachAlertExpiry = nil
+        }
+        WKInterfaceDevice.current().play(.click)
+    }
+
+    func toggleVoiceCoach() {
+        voiceCoachEnabled.toggle()
+        UserDefaults.standard.set(voiceCoachEnabled, forKey: Self.voiceCoachKey)
+        if !voiceCoachEnabled {
+            speechSynthesizer.stopSpeaking(at: .immediate)
+        } else {
+            speak("Voice coach enabled")
+        }
+        WKInterfaceDevice.current().play(.click)
+    }
+
+    func currentCoachingDirective(at now: Date, cumulativeDelta: TimeInterval) -> LiveWatchCoachDirective {
+        LiveWatchCoachEngine.liveDirective(
+            segment: currentSegment,
+            segmentElapsed: segmentElapsed(at: now),
+            cumulativeDelta: cumulativeDelta,
+            heartRate: liveHeartRate,
+            driftSecPerKm: currentDriftSecPerKm
+        )
+    }
+
+    func evaluateLiveCoaching(at now: Date) {
+        if let expiry = activeCoachAlertExpiry, now >= expiry {
+            activeCoachAlert = nil
+            activeCoachAlertExpiry = nil
+        }
+
+        guard isRunning, !isPaused else { return }
+        let segElapsed = segmentElapsed(at: now)
+        let wholeSec = Int(segElapsed)
+        guard wholeSec != lastCoachEvalSecond else { return }
+        lastCoachEvalSecond = wholeSec
+
+        let seg = currentSegment
+        if seg.kind.isRoxzone, !firedRoxAlert, segElapsed >= 25 {
+            firedRoxAlert = true
+            if coachAlertsEnabled {
+                triggerCoachAlert(
+                    WatchCoachAlert(
+                        title: "ROXZONE OVER 25S",
+                        detail: "Jog now — spot your lane early",
+                        spokenText: "Roxzone over 25 seconds. Jog in smoothly.",
+                        tone: .alert
+                    ),
+                    haptic: .notification
+                )
+            }
+            return
+        }
+
+        let earlyRunOrRox: Bool = switch seg.kind {
+        case .run(let num): num <= 5
+        case .roxzone: true
+        case .station: false
+        }
+
+        if !firedRedlineAlert, earlyRunOrRox, segElapsed >= 15, liveHeartRate >= 175 {
+            firedRedlineAlert = true
+            if coachAlertsEnabled {
+                triggerCoachAlert(
+                    WatchCoachAlert(
+                        title: "HR REDLINE Z5",
+                        detail: "Exhale long, ease 5s/km now",
+                        spokenText: "Heart rate redline. Exhale and ease pace.",
+                        tone: .alert
+                    ),
+                    haptic: .notification
+                )
+            }
+            return
+        }
+
+        if !firedOverTargetAlert, seg.targetDuration > 0, !seg.kind.isRoxzone, segElapsed >= seg.targetDuration {
+            firedOverTargetAlert = true
+            if coachAlertsEnabled {
+                triggerCoachAlert(
+                    WatchCoachAlert(
+                        title: "OVER STAGE TARGET",
+                        detail: "Keep moving — zero dead stops",
+                        spokenText: "Over stage target. Keep moving cleanly.",
+                        tone: .caution
+                    ),
+                    haptic: .retry
+                )
+            }
+            return
+        }
+
+        if !firedHalfwayAlert, !seg.kind.isRoxzone, seg.targetDuration >= 60, segElapsed >= (seg.targetDuration * 0.5) {
+            firedHalfwayAlert = true
+            if coachAlertsEnabled {
+                let targetUpToNow = syncedPlan.segments.prefix(currentIndex + 1).reduce(0.0) { $0 + $1.targetDuration }
+                let delta = (accumulatedBeforeSegment + segElapsed) - targetUpToNow
+                let msg = delta > 15 ? "Halfway: lift cadence cleanly" : (delta < -15 ? "Halfway: ahead, hold smooth form" : "Halfway: right on target pace")
+                triggerCoachAlert(
+                    WatchCoachAlert(
+                        title: delta > 15 ? "HALFWAY · LIFT" : (delta < -15 ? "HALFWAY · AHEAD" : "HALFWAY · ON PACE"),
+                        detail: msg,
+                        spokenText: msg,
+                        tone: delta > 15 ? .caution : .optimal
+                    ),
+                    haptic: .click
+                )
+            }
+        }
+    }
+
+    private func triggerCoachAlert(_ alert: WatchCoachAlert, haptic: WKHapticType) {
+        activeCoachAlert = alert
+        activeCoachAlertExpiry = Date().addingTimeInterval(5.5)
+        if coachAlertsEnabled {
+            WKInterfaceDevice.current().play(haptic)
+        }
+        if voiceCoachEnabled {
+            speak(alert.spokenText)
+        }
+    }
+
+    private func resetStageAlertGuards() {
+        firedHalfwayAlert = false
+        firedRedlineAlert = false
+        firedRoxAlert = false
+        firedOverTargetAlert = false
+        lastCoachEvalSecond = -1
+    }
+
+    private func speak(_ text: String) {
+        guard voiceCoachEnabled else { return }
+        if speechSynthesizer.isSpeaking {
+            speechSynthesizer.stopSpeaking(at: .immediate)
+        }
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
+        utterance.volume = 0.9
+        speechSynthesizer.speak(utterance)
+    }
+
     func segmentElapsed(at now: Date) -> TimeInterval {
         if isPaused { return pausedAccumulatedInSegment }
         return pausedAccumulatedInSegment + max(0, now.timeIntervalSince(currentSegmentStart))
@@ -137,12 +329,28 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         finishedSummaryClock = nil
         finishedSummaryDelta = nil
         finishedRoxzoneClock = nil
+        finishedCoachTakeaway = nil
+        activeCoachAlert = nil
+        activeCoachAlertExpiry = nil
+        resetStageAlertGuards()
         isFinishing = false
         isPaused = false
         isRunning = true
 
         WKInterfaceDevice.current().play(.start)
         startHealthKitWorkoutIfAvailable()
+        if coachAlertsEnabled {
+            let cue = BeginnerAcademyEngine.liveCoachCue(for: currentSegment.kind)
+            triggerCoachAlert(
+                WatchCoachAlert(
+                    title: currentSegment.title.uppercased(),
+                    detail: cue,
+                    spokenText: "Start \(currentSegment.title). \(cue)",
+                    tone: .info
+                ),
+                haptic: .start
+            )
+        }
     }
 
     func togglePause() {
@@ -192,7 +400,20 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             pausedAccumulatedInSegment = 0
             currentSegmentStart = now
             isPaused = false
+            resetStageAlertGuards()
             playHaptic(for: currentSegment.kind)
+            if coachAlertsEnabled {
+                let cue = BeginnerAcademyEngine.liveCoachCue(for: currentSegment.kind)
+                triggerCoachAlert(
+                    WatchCoachAlert(
+                        title: currentSegment.title.uppercased(),
+                        detail: cue,
+                        spokenText: "\(currentSegment.title). \(cue)",
+                        tone: .info
+                    ),
+                    haptic: .click
+                )
+            }
         } else {
             finishAndSaveSession()
         }
@@ -206,6 +427,9 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         pausedAccumulatedInSegment = last.actualDuration + segmentElapsed(at: now)
         currentSegmentStart = now
         isPaused = false
+        resetStageAlertGuards()
+        activeCoachAlert = nil
+        activeCoachAlertExpiry = nil
         WKInterfaceDevice.current().play(.retry)
     }
 
@@ -237,11 +461,18 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         let total = completedSegments.reduce(0.0) { $0 + $1.actualDuration }
         let targetSum = completedSegments.reduce(0.0) { $0 + $1.targetDuration }
         let roxTotal = completedSegments.filter { $0.kind.isRoxzone }.reduce(0.0) { $0 + $1.actualDuration }
+        let totalDelta = total - targetSum
         finishedSummaryClock = SplitlineFormatters.formatClock(total, alwaysIncludeHours: total >= 3600)
-        finishedSummaryDelta = total - targetSum
+        finishedSummaryDelta = totalDelta
         finishedRoxzoneClock = SplitlineFormatters.formatClock(roxTotal)
+        finishedCoachTakeaway = LiveWatchCoachEngine.postRaceTakeaway(completedSegments: completedSegments, totalDelta: totalDelta)
+        activeCoachAlert = nil
+        activeCoachAlertExpiry = nil
         isRunning = false
         WKInterfaceDevice.current().play(.success)
+        if voiceCoachEnabled {
+            speak("Race complete in \(finishedSummaryClock ?? ""). \(finishedCoachTakeaway ?? "")")
+        }
         endHealthKitWorkout()
         sendCompletedToPhone()
     }
@@ -250,6 +481,9 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         isRunning = false
         isPaused = false
         completedSegments = []
+        activeCoachAlert = nil
+        activeCoachAlertExpiry = nil
+        speechSynthesizer.stopSpeaking(at: .immediate)
         workoutSession?.end()
         workoutSession = nil
         workoutBuilder = nil

@@ -128,6 +128,8 @@ class ModePickerDelegate extends WatchUi.BehaviorDelegate {
 
     function onMenu() as Boolean {
         var menu = new WatchUi.Menu2({ :title => "Race Setup" });
+        menu.addItem(new WatchUi.MenuItem("Station Coach", "8 Stations · Rules & Form", :station_coach, null));
+        menu.addItem(new WatchUi.MenuItem("Live Coach", _model.coachEnabled ? "ON · Alerts & Cues" : "OFF · Silent", :toggle_coach, null));
         menu.addItem(new WatchUi.MenuItem("Full Race", "8x1km + 8 Stations", :fmt_full, null));
         menu.addItem(new WatchUi.MenuItem("Half Sim", "4x1km + 4 Stations", :fmt_half, null));
         menu.addItem(new WatchUi.MenuItem("Doubles", "Partner Split Plan", :fmt_doubles, null));
@@ -170,7 +172,14 @@ class ModeSetupMenuDelegate extends WatchUi.Menu2InputDelegate {
 
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
-        if (id == :fmt_full) {
+        if (id == :station_coach) {
+            StationCoachCardView.pushStationMenu(_model);
+            return;
+        } else if (id == :toggle_coach) {
+            _model.toggleCoach();
+            item.setSubLabel(_model.coachEnabled ? "ON · Alerts & Cues" : "OFF · Silent");
+            WatchUi.requestUpdate();
+        } else if (id == :fmt_full) {
             _model.setFormatIndex(0);
             WatchUi.popView(WatchUi.SLIDE_DOWN);
             WatchUi.requestUpdate();

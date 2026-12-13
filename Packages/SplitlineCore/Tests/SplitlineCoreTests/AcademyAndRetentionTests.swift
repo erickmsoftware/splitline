@@ -180,4 +180,44 @@ struct AcademyAndRetentionTests {
         #expect(decoded.experienceLevel == .returning)
         #expect(WatchEcosystemPreference.iPhoneOnly.shortLabel == "IPHONE ONLY")
     }
+
+    @Test("LiveWatchCoachEngine produces adaptive directives, division specs, and post-race takeaways")
+    func liveWatchCoachDirectivesSpecsAndTakeaways() {
+        let roxSeg = RaceSegmentPlan(id: "tz1", order: 2, kind: .roxzone(1), title: "Roxzone 1", specLabel: "Transition", distanceMeters: 60, targetDuration: 20)
+        let roxBurn = LiveWatchCoachEngine.liveDirective(segment: roxSeg, segmentElapsed: 28, cumulativeDelta: 5, heartRate: 158, driftSecPerKm: nil)
+        #expect(roxBurn.badge == "ROXZONE BURN")
+        #expect(roxBurn.tone == .alert)
+
+        let runSeg = RaceSegmentPlan(id: "r3", order: 5, kind: .run(3), title: "Run 3", specLabel: "1000m", distanceMeters: 1000, targetDuration: 245)
+        let redline = LiveWatchCoachEngine.liveDirective(segment: runSeg, segmentElapsed: 90, cumulativeDelta: 0, heartRate: 178, driftSecPerKm: 4)
+        #expect(redline.badge == "REDLINE Z5")
+        #expect(redline.tone == .alert)
+
+        let driftDir = LiveWatchCoachEngine.liveDirective(segment: runSeg, segmentElapsed: 100, cumulativeDelta: 0, heartRate: 162, driftSecPerKm: 16)
+        #expect(driftDir.badge == "DRIFT +16s")
+        #expect(driftDir.tone == .caution)
+
+        let aheadDir = LiveWatchCoachEngine.liveDirective(segment: runSeg, segmentElapsed: 100, cumulativeDelta: -25, heartRate: 155, driftSecPerKm: 3)
+        #expect(aheadDir.badge == "AHEAD · PROTECT")
+        #expect(aheadDir.tone == .optimal)
+
+        let behindDir = LiveWatchCoachEngine.liveDirective(segment: runSeg, segmentElapsed: 100, cumulativeDelta: 26, heartRate: 162, driftSecPerKm: 5)
+        #expect(behindDir.badge == "BEHIND PLAN")
+        #expect(behindDir.tone == .caution)
+
+        #expect(LiveWatchCoachEngine.divisionSpec(for: .sledPush, division: .proMen).contains("202"))
+        #expect(LiveWatchCoachEngine.divisionSpec(for: .wallBalls, division: .openWomen).contains("75 reps"))
+
+        let roxHeavySegs = [
+            RecordedSegment(id: "r1", order: 1, kind: .run(1), title: "Run 1", specLabel: "1km", distanceMeters: 1000, targetDuration: 240, actualDuration: 240, averageHeartRate: 158),
+            RecordedSegment(id: "tz1", order: 2, kind: .roxzone(1), title: "Roxzone", specLabel: "TZ", distanceMeters: 60, targetDuration: 20, actualDuration: 45, averageHeartRate: 160)
+        ]
+        #expect(LiveWatchCoachEngine.postRaceTakeaway(completedSegments: roxHeavySegs, totalDelta: 25) == "Jog Roxzone transitions to save 2–4 min.")
+
+        let fastSegs = [
+            RecordedSegment(id: "r1", order: 1, kind: .run(1), title: "Run 1", specLabel: "1km", distanceMeters: 1000, targetDuration: 250, actualDuration: 230, averageHeartRate: 156),
+            RecordedSegment(id: "r2", order: 2, kind: .run(2), title: "Run 2", specLabel: "1km", distanceMeters: 1000, targetDuration: 255, actualDuration: 235, averageHeartRate: 160)
+        ]
+        #expect(LiveWatchCoachEngine.postRaceTakeaway(completedSegments: fastSegs, totalDelta: -40) == "Ahead of plan — ready to lower goal by 2 min.")
+    }
 }

@@ -130,19 +130,35 @@ class RaceHudView extends WatchUi.View {
         dc.setColor(0xFF5722, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.73).toNumber(), Graphics.FONT_XTINY, hrText, Graphics.TEXT_JUSTIFY_CENTER);
 
-        // LAP -> NEXT cue
-        var next = _model.getNextStage();
-        var nextText = "LAP · FINISH RACE";
-        if (next != null) {
-            var n = next as StagePlanItem;
-            if (w < 420) {
-                nextText = "LAP -> " + n.code + " " + formatClock(n.targetSec);
-            } else {
-                nextText = "LAP -> NEXT: " + n.title + " (" + formatClock(n.targetSec) + ")";
+        // Bottom area: Live Coach Alert Banner (when active) OR LAP -> NEXT cue
+        if (_model.hasActiveCoachBanner()) {
+            var bW = (w * 0.72).toNumber();
+            var bH = (h * 0.13).toNumber();
+            var bX = cx - (bW / 2);
+            var bY = (h * 0.78).toNumber();
+            dc.setColor(0x131519, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(bX, bY, bW, bH, 8);
+            dc.setPenWidth(1);
+            dc.setColor(_model.coachBannerColor, Graphics.COLOR_TRANSPARENT);
+            dc.drawRoundedRectangle(bX, bY, bW, bH, 8);
+
+            dc.drawText(cx, bY + (bH * 0.30).toNumber(), Graphics.FONT_XTINY, _model.coachBannerTitle, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, bY + (bH * 0.72).toNumber(), Graphics.FONT_XTINY, _model.coachBannerSub, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        } else {
+            var next = _model.getNextStage();
+            var nextText = "LAP · FINISH RACE";
+            if (next != null) {
+                var n = next as StagePlanItem;
+                if (w < 420) {
+                    nextText = "LAP -> " + n.code + " " + formatClock(n.targetSec);
+                } else {
+                    nextText = "LAP -> NEXT: " + n.title + " (" + formatClock(n.targetSec) + ")";
+                }
             }
+            dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, (h * 0.82).toNumber(), Graphics.FONT_XTINY, nextText, Graphics.TEXT_JUSTIFY_CENTER);
         }
-        dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.82).toNumber(), Graphics.FONT_XTINY, nextText, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     private function drawPaceAndZones(dc as Graphics.Dc, w as Number, h as Number, cx as Number, cur as StagePlanItem, accent as Number) as Void {
@@ -186,35 +202,41 @@ class RaceHudView extends WatchUi.View {
     }
 
     private function drawFormCoach(dc as Graphics.Dc, w as Number, h as Number, cx as Number, cur as StagePlanItem, accent as Number) as Void {
-        dc.setColor(0x38BDF8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.12).toNumber(), Graphics.FONT_XTINY, "ON-WRIST COACH", Graphics.TEXT_JUSTIFY_CENTER);
+        var lines = _model.getLiveCoachLines();
+        var statusColor = _model.getLiveCoachColor();
+
+        dc.setColor(statusColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.11).toNumber(), Graphics.FONT_XTINY, lines[0], Graphics.TEXT_JUSTIFY_CENTER);
 
         dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.22).toNumber(), Graphics.FONT_SMALL, cur.title.toUpper(), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.20).toNumber(), Graphics.FONT_SMALL, cur.title.toUpper(), Graphics.TEXT_JUSTIFY_CENTER);
 
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.32).toNumber(), Graphics.FONT_XTINY, cur.spec + " · TGT " + formatClock(cur.targetSec), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.30).toNumber(), Graphics.FONT_XTINY, cur.spec + " · TGT " + formatClock(cur.targetSec), Graphics.TEXT_JUSTIFY_CENTER);
 
-        // 2-line actionable cue box
+        // 2-line adaptive directive box
         var boxW = (w * 0.78).toNumber();
-        var boxH = (h * 0.26).toNumber();
+        var boxH = (h * 0.25).toNumber();
         var boxX = cx - (boxW / 2);
-        var boxY = (h * 0.43).toNumber();
+        var boxY = (h * 0.40).toNumber();
         dc.setColor(0x131519, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(boxX, boxY, boxW, boxH, 10);
         dc.setPenWidth(1);
-        dc.setColor(0x38BDF8, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(statusColor, Graphics.COLOR_TRANSPARENT);
         dc.drawRoundedRectangle(boxX, boxY, boxW, boxH, 10);
 
-        var cue = _model.getStageCoachCue(cur);
         dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, boxY + (boxH * 0.30).toNumber(), Graphics.FONT_XTINY, cue[0], Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.drawText(cx, boxY + (boxH * 0.70).toNumber(), Graphics.FONT_XTINY, cue[1], Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(cx, boxY + (boxH * 0.30).toNumber(), Graphics.FONT_XTINY, lines[1], Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(cx, boxY + (boxH * 0.70).toNumber(), Graphics.FONT_XTINY, lines[2], Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        // Judge No-Rep / Rule guard
+        dc.setColor(0xF5B700, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.70).toNumber(), Graphics.FONT_XTINY, _model.getStageNoRepTrap(cur), Graphics.TEXT_JUSTIFY_CENTER);
 
         var next = _model.getNextStage();
         var footer = next != null ? ("NEXT: " + (next as StagePlanItem).title) : "FINAL STAGE";
         dc.setColor(0x8A93A4, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.76).toNumber(), Graphics.FONT_XTINY, footer, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.80).toNumber(), Graphics.FONT_XTINY, footer, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     private function drawSplitLedger(dc as Graphics.Dc, w as Number, h as Number, cx as Number) as Void {

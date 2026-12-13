@@ -24,6 +24,7 @@
 		6C5FBD971C4B35FF831A577E /* SplitlineWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D18A7A05DE7A1C6DCF9802A3 /* SplitlineWatchApp.swift */; };
 		78BAE33A64EB638208DC120E /* SplitlineTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D8526779136346DF1C1D5E8 /* SplitlineTheme.swift */; };
 		7AC9A6CDE10C2CE06F7AE366 /* ConnectIQ in Frameworks */ = {isa = PBXBuildFile; productRef = 9D14CEF483628076E3120471 /* ConnectIQ */; };
+		7B08BDDBFE446463C8102921 /* WatchCoachGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F96C640C8A0AE1B6375FB72 /* WatchCoachGuideView.swift */; };
 		7EF40643B49BE1B01E547121 /* LogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EF5CD3D6C53C73A1F7AD470 /* LogsView.swift */; };
 		81B50FE4F38256708C23D420 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A3FB28E1CF78DD7D4C2C3199 /* PrivacyInfo.xcprivacy */; };
 		88BB474EF4BC567ACC92DBE2 /* HyroxGlossarySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83E80C79F739E442DF4E5D9F /* HyroxGlossarySheet.swift */; };
@@ -106,6 +107,7 @@
 		101EA22A7C4E3DA9138C9DD4 /* RacePlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RacePlanView.swift; sourceTree = "<group>"; };
 		1A06AF79EEFEE356A3FD7409 /* KeychainHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainHelper.swift; sourceTree = "<group>"; };
 		1D6E828E6E10EBF0DEF9269B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		1F96C640C8A0AE1B6375FB72 /* WatchCoachGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchCoachGuideView.swift; sourceTree = "<group>"; };
 		2A48FEE9F505888B50AE8C63 /* SplitlineCountdownWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitlineCountdownWidget.swift; sourceTree = "<group>"; };
 		2D8526779136346DF1C1D5E8 /* SplitlineTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitlineTheme.swift; sourceTree = "<group>"; };
 		2F0A82D1292D6EADD8446D66 /* SegmentOverrideSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SegmentOverrideSheet.swift; sourceTree = "<group>"; };
@@ -286,6 +288,7 @@
 				833541C695B0BD982786A552 /* SplitlineWatch.entitlements */,
 				D18A7A05DE7A1C6DCF9802A3 /* SplitlineWatchApp.swift */,
 				3565B0A6E34A9FADB9D97C78 /* WatchActiveRaceView.swift */,
+				1F96C640C8A0AE1B6375FB72 /* WatchCoachGuideView.swift */,
 				3C51B49270864B2C31F11376 /* WatchLauncherView.swift */,
 				93398898EF8A4082CA538BF2 /* WatchSessionController.swift */,
 			);
@@ -527,6 +530,7 @@
 			files = (
 				6C5FBD971C4B35FF831A577E /* SplitlineWatchApp.swift in Sources */,
 				9F89C29D8A2DD28EF00F386B /* WatchActiveRaceView.swift in Sources */,
+				7B08BDDBFE446463C8102921 /* WatchCoachGuideView.swift in Sources */,
 				070D3C715F85FC12A02AEB92 /* WatchLauncherView.swift in Sources */,
 				66615FE8D0E68ECD12FAFEB7 /* WatchSessionController.swift in Sources */,
 			);

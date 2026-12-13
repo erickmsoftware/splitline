@@ -63,11 +63,15 @@ class RaceSummaryView extends WatchUi.View {
         var driftSign = _model.lastFinishDriftSec >= 0 ? "+" : "";
         var driftStr = "DRIFT " + driftSign + _model.lastFinishDriftSec.toString() + "s";
         dc.setColor(0x8A93A4, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.75).toNumber(), Graphics.FONT_XTINY, hrStr + " · " + driftStr, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.71).toNumber(), Graphics.FONT_XTINY, hrStr + " · " + driftStr, Graphics.TEXT_JUSTIFY_CENTER);
+
+        // Personalized coach takeaway
+        dc.setColor(0x38BDF8, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, (h * 0.79).toNumber(), Graphics.FONT_XTINY, _model.getPostRaceCoachTakeaway(), Graphics.TEXT_JUSTIFY_CENTER);
 
         // Dismiss cue
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.85).toNumber(), Graphics.FONT_XTINY, "KEY · DONE", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.87).toNumber(), Graphics.FONT_XTINY, "KEY · DONE", Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     private function formatClock(seconds as Number) as String {
