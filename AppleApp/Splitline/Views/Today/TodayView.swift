@@ -13,6 +13,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     brandTopBar
                     commandHeader
+                    weeklyMomentumCard
                     racePrepStrip
                     concurrentLoadCard
                     prescribedWorkoutCard
@@ -94,6 +95,66 @@ struct TodayView: View {
             }
         }
         .padding(.top, 2)
+    }
+
+    private var weeklyMomentumCard: some View {
+        let retention = appState.retentionSnapshot
+        return Button {
+            appState.selectedTab = .coach
+        } label: {
+            ChronoPanel(padding: 12) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            MicroLabel("WEEKLY MOMENTUM & ACADEMY", color: SplitlineTheme.cyan)
+                            Text(retention.nextCoachActionTitle)
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(SplitlineTheme.chalk)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Text("\(retention.activeWeekStreak)W STREAK")
+                            .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                            .foregroundStyle(retention.activeWeekStreak > 0 ? SplitlineTheme.mint : SplitlineTheme.amber)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background((retention.activeWeekStreak > 0 ? SplitlineTheme.mint : SplitlineTheme.amber).opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .lineLimit(1)
+                    }
+
+                    HStack(spacing: 4) {
+                        ForEach(0..<retention.weeklyTarget, id: \.self) { idx in
+                            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                                .fill(idx < retention.currentWeekSessions ? SplitlineTheme.volt : Color.white.opacity(0.10))
+                                .frame(height: 5)
+                        }
+                    }
+
+                    HStack(spacing: 12) {
+                        Text("\(retention.currentWeekSessions)/\(retention.weeklyTarget) THIS WEEK")
+                            .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.volt)
+                            .lineLimit(1)
+                        Text("·")
+                            .foregroundStyle(SplitlineTheme.slate)
+                        Text("ACADEMY \(retention.academyCompletedCount)/\(retention.academyTotalCount)")
+                            .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
+                            .foregroundStyle(SplitlineTheme.slate)
+                            .lineLimit(1)
+                        Spacer()
+                        HStack(spacing: 3) {
+                            Text("Open Coach")
+                                .font(.caption2.weight(.bold))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .bold))
+                        }
+                        .foregroundStyle(SplitlineTheme.cyan)
+                    }
+                }
+            }
+        }
+        .buttonStyle(ChronoPressStyle())
     }
 
     private var racePrepStrip: some View {

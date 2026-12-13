@@ -1,9 +1,17 @@
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.WatchUi;
 
 class RaceInputDelegate extends WatchUi.BehaviorDelegate {
+    private const DEBOUNCE_ADVANCE_MS = 350;
+    private const DEBOUNCE_MENU_MS = 400;
+    private const DEBOUNCE_PAGE_MS = 200;
+
     private var _model as RaceModel;
     private var _view as RaceHudView;
+    private var _lastAdvanceMs as Number = 0;
+    private var _lastMenuMs as Number = 0;
+    private var _lastPageMs as Number = 0;
 
     function initialize(model as RaceModel, view as RaceHudView) {
         BehaviorDelegate.initialize();
@@ -11,8 +19,12 @@ class RaceInputDelegate extends WatchUi.BehaviorDelegate {
         _view = view;
     }
 
-    // Physical LAP / BACK button advances stage so sweaty/chalky hands never touch the screen
-    function onBack() as Boolean {
+    private function advanceStageOnce() as Boolean {
+        var now = System.getTimer();
+        if (now - _lastAdvanceMs < DEBOUNCE_ADVANCE_MS) {
+            return true;
+        }
+        _lastAdvanceMs = now;
         var keepGoing = _model.advanceStage();
         if (!keepGoing) {
             WatchUi.popView(WatchUi.SLIDE_RIGHT);
@@ -20,37 +32,45 @@ class RaceInputDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
+    // Physical LAP / BACK button advances stage so sweaty/chalky hands never touch the screen
+    function onBack() as Boolean {
+        return advanceStageOnce();
+    }
+
     function onSelect() as Boolean {
+        var now = System.getTimer();
+        if (now - _lastMenuMs < DEBOUNCE_MENU_MS) {
+            return true;
+        }
+        _lastMenuMs = now;
         openActionMenu();
         return true;
     }
 
     function onNextPage() as Boolean {
+        var now = System.getTimer();
+        if (now - _lastPageMs < DEBOUNCE_PAGE_MS) {
+            return true;
+        }
+        _lastPageMs = now;
         _view.nextPage();
         return true;
     }
 
     function onPreviousPage() as Boolean {
+        var now = System.getTimer();
+        if (now - _lastPageMs < DEBOUNCE_PAGE_MS) {
+            return true;
+        }
+        _lastPageMs = now;
         _view.prevPage();
         return true;
     }
 
-    function onKeyPressed(keyEvent as WatchUi.KeyEvent) as Boolean {
-        var key = keyEvent.getKey();
-        if (key == WatchUi.KEY_LAP || key == WatchUi.KEY_ESC) {
-            return onBack();
-        }
-        if (key == WatchUi.KEY_ENTER || key == WatchUi.KEY_START) {
-            openActionMenu();
-            return true;
-        }
-        if (key == WatchUi.KEY_DOWN) {
-            _view.nextPage();
-            return true;
-        }
-        if (key == WatchUi.KEY_UP) {
-            _view.prevPage();
-            return true;
+    // Handle dedicated physical KEY_LAP only; BehaviorDelegate handles BACK/SELECT/UP/DOWN without double-firing
+    function onKey(keyEvent as WatchUi.KeyEvent) as Boolean {
+        if (keyEvent.getKey() == WatchUi.KEY_LAP) {
+            return advanceStageOnce();
         }
         return false;
     }

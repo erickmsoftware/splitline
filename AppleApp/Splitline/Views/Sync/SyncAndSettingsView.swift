@@ -17,6 +17,7 @@ struct SyncAndSettingsView: View {
                     subscriptionCard
                     appleWatchHealthCard
                     garminBridgeCard
+                    trainingCadenceCard
                     athleteCalibrationCard
                     advancedAndDataCard
                 }
@@ -113,6 +114,11 @@ struct SyncAndSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(SplitlineTheme.slate)
 
+                Text("Tip: On Forerunner 570/970 & Fenix 8, Connect IQ activity apps appear under Activities → + Add → Other (pin Splitline to Favorites).")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(SplitlineTheme.cyan)
+                    .fixedSize(horizontal: false, vertical: true)
+
                 HStack(spacing: 10) {
                     HardwareGhostButton(title: "Import .FIT", systemImage: "square.and.arrow.down") {
                         showingFITImporter = true
@@ -140,6 +146,70 @@ struct SyncAndSettingsView: View {
                     ) {
                         appState.garminBridge.disconnectDevice()
                         appState.showToast("Garmin watch unpaired")
+                    }
+                }
+            }
+        }
+    }
+
+    private var trainingCadenceCard: some View {
+        ChronoPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                MicroLabel("TRAINING CADENCE & REMINDERS", color: SplitlineTheme.cyan)
+
+                Stepper(
+                    value: Binding(
+                        get: { appState.weeklyWorkoutTarget },
+                        set: { appState.setWeeklyWorkoutTarget($0) }
+                    ),
+                    in: 2...7
+                ) {
+                    HStack {
+                        Text("Weekly Session Target")
+                            .font(.subheadline)
+                            .foregroundStyle(SplitlineTheme.slate)
+                        Spacer()
+                        Text("\(appState.weeklyWorkoutTarget) / WK")
+                            .font(SplitlineTheme.chronoDigits(14, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.volt)
+                    }
+                }
+
+                HairlineDivider()
+
+                Toggle(
+                    "Mon / Wed / Sat Nudges",
+                    isOn: Binding(
+                        get: { appState.trainingReminderEnabled },
+                        set: { enabled in
+                            appState.updateTrainingReminder(enabled: enabled, hour: appState.trainingReminderHour)
+                        }
+                    )
+                )
+                .font(.subheadline)
+                .foregroundStyle(SplitlineTheme.slate)
+                .tint(SplitlineTheme.volt)
+
+                if appState.trainingReminderEnabled {
+                    HairlineDivider()
+                    Stepper(
+                        value: Binding(
+                            get: { appState.trainingReminderHour },
+                            set: { hour in
+                                appState.updateTrainingReminder(enabled: true, hour: hour)
+                            }
+                        ),
+                        in: 5...21
+                    ) {
+                        HStack {
+                            Text("Reminder Time")
+                                .font(.subheadline)
+                                .foregroundStyle(SplitlineTheme.slate)
+                            Spacer()
+                            Text(String(format: "%02d:00", appState.trainingReminderHour))
+                                .font(SplitlineTheme.chronoDigits(14, weight: .bold))
+                                .foregroundStyle(SplitlineTheme.chalk)
+                        }
                     }
                 }
             }

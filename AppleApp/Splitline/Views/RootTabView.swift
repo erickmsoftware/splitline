@@ -15,6 +15,12 @@ struct RootTabView: View {
                     }
                     .tag(MainTab.today)
 
+                CoachHubView()
+                    .tabItem {
+                        Label(MainTab.coach.title, systemImage: MainTab.coach.systemImage)
+                    }
+                    .tag(MainTab.coach)
+
                 RacePlanView()
                     .tabItem {
                         Label(MainTab.plan.title, systemImage: MainTab.plan.systemImage)
@@ -115,6 +121,11 @@ struct RootTabView: View {
             }
             .environment(appState)
             .preferredColorScheme(.dark)
+        }
+        .sheet(item: $state.selectedTutorial) { tutorial in
+            StationTutorialSheet(tutorial: tutorial)
+                .environment(appState)
+                .preferredColorScheme(.dark)
         }
         .fullScreenCover(isPresented: $state.showingOnboarding) {
             OnboardingFlowView()

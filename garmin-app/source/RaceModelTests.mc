@@ -51,3 +51,32 @@ function testDivisionLabels(logger as Test.Logger) as Boolean {
     Test.assertEqual(model.getDivisionLabel(), "PRO M");
     return true;
 }
+
+(:test)
+function testFormatCyclingAndDivisionSelection(logger as Test.Logger) as Boolean {
+    var model = new RaceModel();
+    model.setFormatIndex(0);
+    Test.assertEqual(model.formatIndex, 0);
+
+    model.nextFormat();
+    Test.assertEqual(model.formatIndex, 1);
+    model.nextFormat();
+    Test.assertEqual(model.formatIndex, 2);
+    model.nextFormat();
+    Test.assertEqual(model.formatIndex, 0);
+
+    model.prevFormat();
+    Test.assertEqual(model.formatIndex, 2);
+    model.prevFormat();
+    Test.assertEqual(model.formatIndex, 1);
+    model.prevFormat();
+    Test.assertEqual(model.formatIndex, 0);
+
+    model.setDivisionIndex(3);
+    Test.assertEqual(model.getDivisionLabel(), "PRO W");
+    model.setDivisionIndex(99); // Out-of-bounds must be ignored
+    Test.assertEqual(model.divisionIndex, 3);
+    model.setFormatIndex(-1); // Out-of-bounds must be ignored
+    Test.assertEqual(model.formatIndex, 0);
+    return true;
+}

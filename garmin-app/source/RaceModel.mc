@@ -174,10 +174,36 @@ class RaceModel {
         rebuildDefaultStages();
     }
 
-    public function cycleFormat() as Void {
+    public function nextFormat() as Void {
         formatIndex = (formatIndex + 1) % 3;
         hasSyncedPlan = false;
         rebuildDefaultStages();
+    }
+
+    public function prevFormat() as Void {
+        formatIndex = (formatIndex + 2) % 3;
+        hasSyncedPlan = false;
+        rebuildDefaultStages();
+    }
+
+    public function cycleFormat() as Void {
+        nextFormat();
+    }
+
+    public function setFormatIndex(idx as Number) as Void {
+        if (idx >= 0 && idx <= 2) {
+            formatIndex = idx;
+            hasSyncedPlan = false;
+            rebuildDefaultStages();
+        }
+    }
+
+    public function setDivisionIndex(idx as Number) as Void {
+        if (idx >= 0 && idx <= 4) {
+            divisionIndex = idx;
+            hasSyncedPlan = false;
+            rebuildDefaultStages();
+        }
     }
 
     public function getFormatLabel() as String {

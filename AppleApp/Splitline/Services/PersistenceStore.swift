@@ -9,6 +9,12 @@ struct PersistedState: Codable, Sendable {
     var hasCompletedOnboarding: Bool
     var checklistCompletedIDs: Set<String>
     var manualStationPRs: [Int: TimeInterval]
+    var completedLessonIDs: Set<String>
+    var completedPlanWorkoutIDs: Set<String>
+    var completedQuizIDs: Set<String>
+    var weeklyWorkoutTarget: Int
+    var trainingReminderEnabled: Bool
+    var trainingReminderHour: Int
 
     init(
         profile: AthleteProfile,
@@ -17,7 +23,13 @@ struct PersistedState: Codable, Sendable {
         selectedFormat: RaceFormat,
         hasCompletedOnboarding: Bool = false,
         checklistCompletedIDs: Set<String> = [],
-        manualStationPRs: [Int: TimeInterval] = [:]
+        manualStationPRs: [Int: TimeInterval] = [:],
+        completedLessonIDs: Set<String> = [],
+        completedPlanWorkoutIDs: Set<String> = [],
+        completedQuizIDs: Set<String> = [],
+        weeklyWorkoutTarget: Int = 4,
+        trainingReminderEnabled: Bool = false,
+        trainingReminderHour: Int = 7
     ) {
         self.profile = profile
         self.sessions = sessions
@@ -26,6 +38,12 @@ struct PersistedState: Codable, Sendable {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.checklistCompletedIDs = checklistCompletedIDs
         self.manualStationPRs = manualStationPRs
+        self.completedLessonIDs = completedLessonIDs
+        self.completedPlanWorkoutIDs = completedPlanWorkoutIDs
+        self.completedQuizIDs = completedQuizIDs
+        self.weeklyWorkoutTarget = weeklyWorkoutTarget
+        self.trainingReminderEnabled = trainingReminderEnabled
+        self.trainingReminderHour = trainingReminderHour
     }
 
     init(from decoder: any Decoder) throws {
@@ -37,6 +55,12 @@ struct PersistedState: Codable, Sendable {
         hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? true
         checklistCompletedIDs = try container.decodeIfPresent(Set<String>.self, forKey: .checklistCompletedIDs) ?? []
         manualStationPRs = try container.decodeIfPresent([Int: TimeInterval].self, forKey: .manualStationPRs) ?? [:]
+        completedLessonIDs = try container.decodeIfPresent(Set<String>.self, forKey: .completedLessonIDs) ?? []
+        completedPlanWorkoutIDs = try container.decodeIfPresent(Set<String>.self, forKey: .completedPlanWorkoutIDs) ?? []
+        completedQuizIDs = try container.decodeIfPresent(Set<String>.self, forKey: .completedQuizIDs) ?? []
+        weeklyWorkoutTarget = try container.decodeIfPresent(Int.self, forKey: .weeklyWorkoutTarget) ?? 4
+        trainingReminderEnabled = try container.decodeIfPresent(Bool.self, forKey: .trainingReminderEnabled) ?? false
+        trainingReminderHour = try container.decodeIfPresent(Int.self, forKey: .trainingReminderHour) ?? 7
     }
 }
 

@@ -5,15 +5,17 @@ import SwiftUI
 
 enum MainTab: Int, CaseIterable, Identifiable {
     case today = 0
-    case plan = 1
-    case splits = 2
-    case gear = 3
+    case coach = 1
+    case plan = 2
+    case splits = 3
+    case gear = 4
 
     var id: Int { rawValue }
 
     var title: String {
         switch self {
         case .today: "Today"
+        case .coach: "Coach"
         case .plan: "Race Plan"
         case .splits: "Splits"
         case .gear: "Watches"
@@ -23,6 +25,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .today: "gauge.with.needle"
+        case .coach: "figure.strengthtraining.traditional"
         case .plan: "stopwatch"
         case .splits: "chart.xyaxis.line"
         case .gear: "applewatch.radiowaves.left.and.right"
@@ -42,11 +45,18 @@ final class AppState {
     var loadSnapshot: ConcurrentLoadSnapshot
     var checklistCompletedIDs: Set<String>
     var manualStationPRs: [Int: TimeInterval]
+    var completedLessonIDs: Set<String>
+    var completedPlanWorkoutIDs: Set<String>
+    var completedQuizIDs: Set<String>
+    var weeklyWorkoutTarget: Int
+    var trainingReminderEnabled: Bool
+    var trainingReminderHour: Int
 
     // Modal & navigation presentations
     var activeLivePlan: RacePlan?
     var newlyCompletedSession: RaceSession?
     var selectedDetailSession: RaceSession?
+    var selectedTutorial: StationTutorial?
     var showingPaywall: Bool = false
     var showingOnboarding: Bool = false
     var showingComparison: Bool = false
@@ -66,6 +76,7 @@ final class AppState {
     let watchConnectivity = PhoneWatchConnectivity()
     let garminBridge = GarminCompanionBridge()
     let storeKit = StoreKitManager()
+    let reminderManager = TrainingReminderManager()
 
     init() {
         let loaded = PersistenceStore.load()
@@ -82,6 +93,12 @@ final class AppState {
         self.showingOnboarding = !(loaded?.hasCompletedOnboarding ?? false)
         self.checklistCompletedIDs = loaded?.checklistCompletedIDs ?? []
         self.manualStationPRs = loaded?.manualStationPRs ?? [:]
+        self.completedLessonIDs = loaded?.completedLessonIDs ?? []
+        self.completedPlanWorkoutIDs = loaded?.completedPlanWorkoutIDs ?? []
+        self.completedQuizIDs = loaded?.completedQuizIDs ?? []
+        self.weeklyWorkoutTarget = loaded?.weeklyWorkoutTarget ?? 4
+        self.trainingReminderEnabled = loaded?.trainingReminderEnabled ?? false
+        self.trainingReminderHour = loaded?.trainingReminderHour ?? 7
         self.geminiApiKey = KeychainHelper.loadGeminiKey()
 
         self.activePlan = PacingEngine.generatePlan(
@@ -125,6 +142,14 @@ final class AppState {
                 showingOnboarding = true
             case "today":
                 selectedTab = .today
+            case "coach":
+                selectedTab = .coach
+            case "tutorial":
+                selectedTab = .coach
+                selectedTutorial = BeginnerAcademyEngine.stationTutorials(
+                    for: profile.division,
+                    useMetric: profile.useMetricUnits
+                ).first(where: { $0.station == .sledPush })
             case "plan":
                 selectedTab = .plan
             case "splits":
@@ -396,6 +421,99 @@ final class AppState {
         activeLivePlan = drillPlan
     }
 
+    // MARK: - Coaching Academy & Retention
+
+    var eightWeekPlan: [TrainingWeekPlan] {
+        CoachingAndRetentionEngine.generateEightWeekPlan(profile: profile)
+    }
+
+    var retentionSnapshot: RetentionSnapshot {
+        CoachingAndRetentionEngine.evaluateRetention(
+            sessions: sessions,
+            profile: profile,
+            completedLessonIDs: completedLessonIDs,
+            completedPlanWorkoutIDs: completedPlanWorkoutIDs,
+            completedQuizIDs: completedQuizIDs,
+            weeklyTarget: weeklyWorkoutTarget
+        )
+    }
+
+    func toggleLessonCompleted(_ id: String) {
+        if completedLessonIDs.contains(id) {
+            completedLessonIDs.remove(id)
+        } else {
+            completedLessonIDs.insert(id)
+        }
+        persist()
+    }
+
+    func togglePlanWorkoutCompleted(_ id: String) {
+        if completedPlanWorkoutIDs.contains(id) {
+            completedPlanWorkoutIDs.remove(id)
+        } else {
+            completedPlanWorkoutIDs.insert(id)
+        }
+        persist()
+    }
+
+    func markQuizPassed(_ id: String) {
+        if !completedQuizIDs.contains(id) {
+            completedQuizIDs.insert(id)
+            persist()
+        }
+    }
+
+    func setWeeklyWorkoutTarget(_ target: Int) {
+        weeklyWorkoutTarget = max(2, min(7, target))
+        persist()
+    }
+
+    func applyEstimatedGoal(_ estimate: FirstRaceEstimate) {
+        selectedFormat = .fullRace
+        profile.goalFinishSeconds = estimate.estimatedFinishSeconds
+        profile.archetype = estimate.recommendedArchetype
+        customOverrides.removeAll()
+        rebuildPlanAndLoad()
+        showToast("Goal updated to \(SplitlineFormatters.formatClock(estimate.estimatedFinishSeconds, alwaysIncludeHours: true)) (\(estimate.recommendedArchetype.displayName))")
+    }
+
+    func launchCoachSession(_ item: CoachSessionItem) {
+        if let format = item.launchFormat {
+            launchLiveSession(format: format)
+        } else if let station = item.drillStation {
+            launchStationDrill(station: station, includeCompromisedRun: station != .wallBalls)
+        } else {
+            launchLiveSession(format: .compromisedIntervals)
+        }
+    }
+
+    func updateTrainingReminder(enabled: Bool, hour: Int) {
+        let clampedHour = max(5, min(21, hour))
+        trainingReminderHour = clampedHour
+        if !enabled {
+            trainingReminderEnabled = false
+            reminderManager.cancelReminders()
+            persist()
+            showToast("Training reminders turned off")
+            return
+        }
+
+        Task {
+            let active = await reminderManager.configureReminders(
+                enabled: true,
+                hour: clampedHour,
+                raceName: profile.targetRaceName
+            )
+            self.trainingReminderEnabled = active
+            self.persist()
+            if active {
+                self.showToast("Mon / Wed / Sat reminders scheduled at \(clampedHour):00")
+            } else {
+                self.showToast("Enable Notifications in iOS Settings for training reminders")
+            }
+        }
+    }
+
     func showToast(_ message: String) {
         toastBanner = message
         Task {
@@ -434,7 +552,13 @@ final class AppState {
                 selectedFormat: selectedFormat,
                 hasCompletedOnboarding: hasCompletedOnboarding,
                 checklistCompletedIDs: checklistCompletedIDs,
-                manualStationPRs: manualStationPRs
+                manualStationPRs: manualStationPRs,
+                completedLessonIDs: completedLessonIDs,
+                completedPlanWorkoutIDs: completedPlanWorkoutIDs,
+                completedQuizIDs: completedQuizIDs,
+                weeklyWorkoutTarget: weeklyWorkoutTarget,
+                trainingReminderEnabled: trainingReminderEnabled,
+                trainingReminderHour: trainingReminderHour
             )
         )
         publishWidgetSnapshot()

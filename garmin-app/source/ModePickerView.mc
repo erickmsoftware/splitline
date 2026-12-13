@@ -1,5 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.WatchUi;
 
 class ModePickerView extends WatchUi.View {
@@ -52,12 +53,20 @@ class ModePickerView extends WatchUi.View {
         dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, boxY + (boxH / 2), Graphics.FONT_SMALL, _model.getFormatLabel(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
+        // 3-dot format indicator right below the mode pill
+        for (var p = 0; p < 3; p++) {
+            var dx = cx + ((p - 1) * 14);
+            var dy = boxY + boxH + 10;
+            dc.setColor(p == _model.formatIndex ? 0xD4FF00 : 0x3A404D, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(dx, dy, p == _model.formatIndex ? 3 : 2);
+        }
+
         // Action prompt
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.77).toNumber(), Graphics.FONT_XTINY, "START · LAUNCH", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.78).toNumber(), Graphics.FONT_XTINY, "START · LAUNCH", Graphics.TEXT_JUSTIFY_CENTER);
 
         dc.setColor(0x8A93A4, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.85).toNumber(), Graphics.FONT_XTINY, "UP/DN · MODE", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.86).toNumber(), Graphics.FONT_XTINY, "UP/DN · MODE", Graphics.TEXT_JUSTIFY_CENTER);
     }
 
     private function formatClock(seconds as Number) as String {
@@ -72,7 +81,12 @@ class ModePickerView extends WatchUi.View {
 }
 
 class ModePickerDelegate extends WatchUi.BehaviorDelegate {
+    private const DEBOUNCE_NAV_MS = 220;
+    private const DEBOUNCE_SELECT_MS = 500;
+
     private var _model as RaceModel;
+    private var _lastNavMs as Number = 0;
+    private var _lastSelectMs as Number = 0;
 
     function initialize(model as RaceModel) {
         BehaviorDelegate.initialize();
@@ -80,34 +94,45 @@ class ModePickerDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
+        var now = System.getTimer();
+        if (now - _lastSelectMs < DEBOUNCE_SELECT_MS) {
+            return true;
+        }
+        _lastSelectMs = now;
         startSelectedMode();
         return true;
     }
 
     function onNextPage() as Boolean {
-        _model.cycleFormat();
+        var now = System.getTimer();
+        if (now - _lastNavMs < DEBOUNCE_NAV_MS) {
+            return true;
+        }
+        _lastNavMs = now;
+        _model.nextFormat();
         WatchUi.requestUpdate();
         return true;
     }
 
     function onPreviousPage() as Boolean {
-        _model.cycleFormat();
+        var now = System.getTimer();
+        if (now - _lastNavMs < DEBOUNCE_NAV_MS) {
+            return true;
+        }
+        _lastNavMs = now;
+        _model.prevFormat();
         WatchUi.requestUpdate();
         return true;
     }
 
-    function onKeyPressed(keyEvent as WatchUi.KeyEvent) as Boolean {
-        var key = keyEvent.getKey();
-        if (key == WatchUi.KEY_ENTER || key == WatchUi.KEY_START) {
-            startSelectedMode();
-            return true;
-        }
-        if (key == WatchUi.KEY_UP || key == WatchUi.KEY_DOWN) {
-            _model.cycleFormat();
-            WatchUi.requestUpdate();
-            return true;
-        }
-        return false;
+    function onMenu() as Boolean {
+        var menu = new WatchUi.Menu2({ :title => "Setup" });
+        menu.addItem(new WatchUi.MenuItem("Full Race", "8x1km + 8 Stations", :fmt_full, null));
+        menu.addItem(new WatchUi.MenuItem("Half Sim", "4x1km + 4 Stations", :fmt_half, null));
+        menu.addItem(new WatchUi.MenuItem("Doubles", "Partner Split Plan", :fmt_doubles, null));
+        menu.addItem(new WatchUi.MenuItem("Division", _model.getDivisionLabel(), :cycle_div, null));
+        WatchUi.pushView(menu, new ModeSetupMenuDelegate(_model), WatchUi.SLIDE_UP);
+        return true;
     }
 
     private function startSelectedMode() as Void {
@@ -115,5 +140,36 @@ class ModePickerDelegate extends WatchUi.BehaviorDelegate {
         var hudView = new RaceHudView(_model);
         var hudDelegate = new RaceInputDelegate(_model, hudView);
         WatchUi.pushView(hudView, hudDelegate, WatchUi.SLIDE_LEFT);
+    }
+}
+
+class ModeSetupMenuDelegate extends WatchUi.Menu2InputDelegate {
+    private var _model as RaceModel;
+
+    function initialize(model as RaceModel) {
+        Menu2InputDelegate.initialize();
+        _model = model;
+    }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        if (id == :fmt_full) {
+            _model.setFormatIndex(0);
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            WatchUi.requestUpdate();
+        } else if (id == :fmt_half) {
+            _model.setFormatIndex(1);
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            WatchUi.requestUpdate();
+        } else if (id == :fmt_doubles) {
+            _model.setFormatIndex(2);
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            WatchUi.requestUpdate();
+        } else if (id == :cycle_div) {
+            var nextDiv = (_model.divisionIndex + 1) % 5;
+            _model.setDivisionIndex(nextDiv);
+            item.setSubLabel(_model.getDivisionLabel());
+            WatchUi.requestUpdate();
+        }
     }
 }
