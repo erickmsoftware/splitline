@@ -10,6 +10,7 @@ import ConnectIQ
 final class GarminCompanionBridge: NSObject {
     static let garminAppUUID = "e4b91d7a-3f20-4c88-a712-9d0c6e51b304"
     static let callbackURLScheme = "splitline-ciq"
+    private static let savedDeviceKey = "splitline_saved_iq_device_v1"
 
     var lastExportedURL: URL?
     var lastSyncPacketSizeBytes: Int = 0
@@ -25,6 +26,8 @@ final class GarminCompanionBridge: NSObject {
     }()
     var statusText: String = "Connect IQ Ready · .FIT & Packet Bridge"
 
+    var onSessionReceived: ((WatchCompletedSessionPayload) -> Void)?
+
     #if canImport(ConnectIQ)
     private var pairedDevice: IQDevice?
     private var isSDKInitialized = false
@@ -33,14 +36,25 @@ final class GarminCompanionBridge: NSObject {
     override init() {
         super.init()
         initializeSDKIfAvailable()
+        restoreSavedDeviceIfAvailable()
     }
 
     func initializeSDKIfAvailable() {
         #if canImport(ConnectIQ)
         guard !isSDKInitialized else { return }
-        ConnectIQ.sharedInstance().initialize(withUrlScheme: Self.callbackURLScheme, uiDelegate: nil)
+        ConnectIQ.sharedInstance().initialize(withUrlScheme: Self.callbackURLScheme, uiOverrideDelegate: nil)
         isSDKInitialized = true
-        statusText = "Connect IQ Mobile SDK Ready"
+        statusText = "Connect IQ SDK Ready"
+        #endif
+    }
+
+    private func restoreSavedDeviceIfAvailable() {
+        #if canImport(ConnectIQ)
+        guard let data = UserDefaults.standard.data(forKey: Self.savedDeviceKey),
+              let device = try? NSKeyedUnarchiver.unarchivedObject(ofClass: IQDevice.self, from: data) else {
+            return
+        }
+        register(device: device)
         #endif
     }
 
@@ -60,14 +74,28 @@ final class GarminCompanionBridge: NSObject {
         #if canImport(ConnectIQ)
         if let devices = ConnectIQ.sharedInstance().parseDeviceSelectionResponse(from: url) as? [IQDevice],
            let first = devices.first {
-            pairedDevice = first
-            pairedDeviceName = first.friendlyName
-            statusText = "Paired · \(first.friendlyName ?? "Garmin Watch")"
+            if let archived = try? NSKeyedArchiver.archivedData(withRootObject: first, requiringSecureCoding: true) {
+                UserDefaults.standard.set(archived, forKey: Self.savedDeviceKey)
+            }
+            register(device: first)
             return true
         }
         #endif
         return false
     }
+
+    #if canImport(ConnectIQ)
+    private func register(device: IQDevice) {
+        pairedDevice = device
+        pairedDeviceName = device.friendlyName
+        statusText = "Paired · \(device.friendlyName ?? "Garmin Watch")"
+        ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: self)
+        if let uuid = UUID(uuidString: Self.garminAppUUID),
+           let watchApp = IQApp(uuid: uuid, store: uuid, device: device) {
+            ConnectIQ.sharedInstance().register(forAppMessages: watchApp, delegate: self)
+        }
+    }
+    #endif
 
     func prepareSyncPayload(for plan: RacePlan) {
         do {
@@ -87,17 +115,19 @@ final class GarminCompanionBridge: NSObject {
         #if canImport(ConnectIQ)
         guard let device = pairedDevice,
               let uuid = UUID(uuidString: Self.garminAppUUID),
-              let watchApp = IQApp(uuid: uuid, store: nil) else {
-            statusText = "Pair Garmin Watch first to push wirelessly"
+              let watchApp = IQApp(uuid: uuid, store: uuid, device: device) else {
+            statusText = "Pair Garmin Watch in Watches tab for wireless push"
             return
         }
         let payload = makePlistSafePayload(for: plan)
+        let deviceLabel = device.friendlyName ?? "Garmin"
+        let segmentCount = plan.segments.count
         ConnectIQ.sharedInstance().sendMessage(payload, to: watchApp, progress: nil) { [weak self] result in
             Task { @MainActor in
                 if result == .success {
-                    self?.statusText = "Pushed \(plan.segments.count) splits to \(device.friendlyName ?? "Garmin")"
+                    self?.statusText = "Pushed \(segmentCount) splits to \(deviceLabel)"
                 } else {
-                    self?.statusText = "Garmin BLE push queued/retry"
+                    self?.statusText = "Garmin BLE push queued/retry (\(NSStringFromSendMessageResult(result)))"
                 }
             }
         }
@@ -170,3 +200,35 @@ final class GarminCompanionBridge: NSObject {
         )
     }
 }
+
+#if canImport(ConnectIQ)
+extension GarminCompanionBridge: IQDeviceEventDelegate, IQAppMessageDelegate {
+    nonisolated func deviceStatusChanged(_ device: IQDevice!, status: IQDeviceStatus) {
+        let name = device.friendlyName ?? "Garmin Watch"
+        Task { @MainActor in
+            switch status {
+            case .connected:
+                self.statusText = "Connected · \(name)"
+            case .notConnected:
+                self.statusText = "Paired (Disconnected) · \(name)"
+            case .bluetoothNotReady:
+                self.statusText = "Bluetooth Off · \(name)"
+            default:
+                break
+            }
+        }
+    }
+
+    nonisolated func receivedMessage(_ message: Any!, from app: IQApp!) {
+        guard let dict = message as? [String: Any],
+              JSONSerialization.isValidJSONObject(dict),
+              let data = try? JSONSerialization.data(withJSONObject: dict),
+              let decoded = try? WatchSyncCodec.decodeCompleted(from: data) else {
+            return
+        }
+        Task { @MainActor in
+            self.onSessionReceived?(decoded)
+        }
+    }
+}
+#endif

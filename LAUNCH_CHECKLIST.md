@@ -4,14 +4,12 @@ Follow these steps in order using your **Apple Developer** and **Garmin Develope
 
 ---
 
-## 1. Deploy Static Marketing & Legal Site (`site/`)
-Both Apple App Store Connect and Garmin Connect IQ require live HTTPS URLs for Privacy Policy, Terms of Use, and Support.
-1. Update the support contact line in `site/support.html` with your public support email.
-2. Deploy `site/` to Cloudflare Pages, Vercel, or GitHub Pages (zero build step needed—pure static HTML/CSS/PNG).
-3. Record your live URLs:
-   - Privacy Policy: `https://<your-domain>/privacy.html`
-   - Terms of Use: `https://<your-domain>/terms.html`
-   - Support: `https://<your-domain>/support.html`
+## 1. Live Marketing & Legal URLs (`site/` → GitHub Pages)
+Both Apple App Store Connect and Garmin Connect IQ require live HTTPS URLs for Privacy Policy, Terms of Use, and Support:
+- **Marketing / Overview:** `https://erickmsoftware.github.io/splitline/`
+- **Privacy Policy:** `https://erickmsoftware.github.io/splitline/privacy.html`
+- **Terms of Use:** `https://erickmsoftware.github.io/splitline/terms.html`
+- **Support:** `https://erickmsoftware.github.io/splitline/support.html`
 
 ---
 

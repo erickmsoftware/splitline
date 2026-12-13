@@ -2,6 +2,14 @@
 
 ---
 
+## 0. Hosted Store & Legal URLs (GitHub Pages)
+- **Marketing URL:** `https://erickmsoftware.github.io/splitline/`
+- **Privacy Policy URL:** `https://erickmsoftware.github.io/splitline/privacy.html`
+- **Terms of Use (EULA) URL:** `https://erickmsoftware.github.io/splitline/terms.html`
+- **Support URL:** `https://erickmsoftware.github.io/splitline/support.html`
+
+---
+
 ## 1. Apple App Store Listing (`com.splitline.app`)
 
 ### App Name (30 chars max)

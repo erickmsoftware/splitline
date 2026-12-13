@@ -9,6 +9,8 @@ options:
 packages:
   SplitlineCore:
     path: Packages/SplitlineCore
+  ConnectIQ:
+    path: Vendor/ConnectIQ-iOS
 
 targets:
   Splitline:
@@ -19,6 +21,7 @@ targets:
       - path: AppleApp/Splitline
     dependencies:
       - package: SplitlineCore
+      - package: ConnectIQ
       - target: SplitlineWatch
         embed: true
       - target: SplitlineWidgets

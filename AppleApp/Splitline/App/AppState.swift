@@ -95,6 +95,9 @@ final class AppState {
         watchConnectivity.onSessionReceived = { [weak self] payload in
             self?.ingestWatchCompletedPayload(payload)
         }
+        garminBridge.onSessionReceived = { [weak self] payload in
+            self?.ingestWatchCompletedPayload(payload)
+        }
         garminBridge.prepareSyncPayload(for: activePlan)
         #if DEBUG
         applyDebugLaunchArgumentsIfPresent()

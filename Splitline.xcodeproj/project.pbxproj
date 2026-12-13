@@ -20,6 +20,7 @@
 		6ADB135F33BF0CA8299BFE60 /* ChronoComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96374C5E9BA9AECC1E295DBC /* ChronoComponents.swift */; };
 		6C5FBD971C4B35FF831A577E /* SplitlineWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D18A7A05DE7A1C6DCF9802A3 /* SplitlineWatchApp.swift */; };
 		78BAE33A64EB638208DC120E /* SplitlineTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D8526779136346DF1C1D5E8 /* SplitlineTheme.swift */; };
+		7AC9A6CDE10C2CE06F7AE366 /* ConnectIQ in Frameworks */ = {isa = PBXBuildFile; productRef = 9D14CEF483628076E3120471 /* ConnectIQ */; };
 		7EF40643B49BE1B01E547121 /* LogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EF5CD3D6C53C73A1F7AD470 /* LogsView.swift */; };
 		8D7F403264079BF31F8EED19 /* SyncAndSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 350FE0EFD71720C65CDC10A6 /* SyncAndSettingsView.swift */; };
 		942EFC0DE98EC5F41D23A866 /* SplitlineCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9BE6E49EF431D7820356D9BD /* SplitlineCore */; };
@@ -125,6 +126,7 @@
 		D472CE6731EF3C5E6E9F6908 /* OnboardingFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingFlowView.swift; sourceTree = "<group>"; };
 		D64B5BBD6729AEABE9822550 /* PersistenceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceStore.swift; sourceTree = "<group>"; };
 		D6A6F5E2F282CC11BC05A634 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		D9E4EF03CBFFB4AF6E494177 /* ConnectIQ-iOS */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "ConnectIQ-iOS"; path = "Vendor/ConnectIQ-iOS"; sourceTree = SOURCE_ROOT; };
 		E3368EDE11F45F40515DFBA3 /* SplitlineWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitlineWidgetsBundle.swift; sourceTree = "<group>"; };
 		E824599F3BAFFF61EBDEC022 /* Splitline.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Splitline.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E84C0D364BFEA9FA2DD16C23 /* LiveActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityManager.swift; sourceTree = "<group>"; };
@@ -146,6 +148,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E74B9CE3094F0D237F27D7E0 /* SplitlineCore in Frameworks */,
+				7AC9A6CDE10C2CE06F7AE366 /* ConnectIQ in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -219,6 +222,7 @@
 		B5D9F355DB5F5730AE713B44 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
+				D9E4EF03CBFFB4AF6E494177 /* ConnectIQ-iOS */,
 				6170AE57060965918DCBAD1A /* SplitlineCore */,
 			);
 			path = Packages;
@@ -352,6 +356,7 @@
 			name = Splitline;
 			packageProductDependencies = (
 				65A9B50BF7E8C9DE607B21D5 /* SplitlineCore */,
+				9D14CEF483628076E3120471 /* ConnectIQ */,
 			);
 			productName = Splitline;
 			productReference = E824599F3BAFFF61EBDEC022 /* Splitline.app */;
@@ -417,6 +422,7 @@
 			mainGroup = 418B0FF7AAE044969BA55696;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				B6B79B9150659A4F98B41976 /* XCLocalSwiftPackageReference "Vendor/ConnectIQ-iOS" */,
 				AA0447A8DB97BA6169AACD2C /* XCLocalSwiftPackageReference "Packages/SplitlineCore" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -827,6 +833,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/SplitlineCore;
 		};
+		B6B79B9150659A4F98B41976 /* XCLocalSwiftPackageReference "Vendor/ConnectIQ-iOS" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "Vendor/ConnectIQ-iOS";
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -841,6 +851,10 @@
 		9BE6E49EF431D7820356D9BD /* SplitlineCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SplitlineCore;
+		};
+		9D14CEF483628076E3120471 /* ConnectIQ */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ConnectIQ;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
