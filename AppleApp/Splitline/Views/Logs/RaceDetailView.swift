@@ -11,6 +11,9 @@ struct RaceDetailView: View {
     @State private var isRunningGemini = false
     @State private var showingShareSheet = false
     @State private var exportedFITURL: URL?
+    @State private var notesDraft: String = ""
+    @State private var rpeValue: Int = 8
+    @State private var isEditingNotes = false
 
     private var drift: CompromisedDriftSummary {
         PacingEngine.analyzeDrift(session: session)
@@ -26,6 +29,7 @@ struct RaceDetailView: View {
                 heroSummaryPanel
                 compromisedDriftChartCard
                 tacticalDebriefCard
+                sessionNotesAndCalibrateCard
                 fullSegmentTable
             }
             .padding(.horizontal, 16)
@@ -59,6 +63,8 @@ struct RaceDetailView: View {
             if insights.isEmpty {
                 insights = DebriefEngine.analyze(session: session, useMetricUnits: appState.profile.useMetricUnits)
             }
+            notesDraft = session.notes ?? ""
+            rpeValue = session.rpe ?? 8
         }
         .sheet(isPresented: $showingShareSheet) {
             ShareSplitCardView(session: session, drift: drift)
@@ -307,6 +313,71 @@ struct RaceDetailView: View {
                     if idx < insights.count - 1 {
                         HairlineDivider()
                     }
+                }
+            }
+        }
+    }
+
+    private var sessionNotesAndCalibrateCard: some View {
+        ChronoPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    MicroLabel("SESSION LOG & PLAN CALIBRATION", color: SplitlineTheme.cyan)
+                    Spacer()
+                    Button(isEditingNotes ? "Save Note" : "Edit") {
+                        if isEditingNotes {
+                            appState.updateSessionMetadata(id: session.id, notes: notesDraft, rpe: rpeValue)
+                            appState.showToast("Session log updated")
+                        }
+                        isEditingNotes.toggle()
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(SplitlineTheme.volt)
+                }
+
+                HStack {
+                    Text("Perceived Effort (RPE)")
+                        .font(.caption)
+                        .foregroundStyle(SplitlineTheme.slate)
+                    Spacer()
+                    Text("\(rpeValue) / 10")
+                        .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.chalk)
+                }
+
+                if isEditingNotes {
+                    Stepper("Adjust RPE (\(rpeValue)/10)", value: $rpeValue, in: 1...10)
+                        .font(.caption)
+                        .foregroundStyle(SplitlineTheme.slate)
+
+                    TextField("Pacing, sled grip, or fueling notes...", text: $notesDraft, axis: .vertical)
+                        .lineLimit(2...4)
+                        .font(.caption)
+                        .foregroundStyle(SplitlineTheme.chalk)
+                        .padding(10)
+                        .background(SplitlineTheme.obsidian)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                } else if !notesDraft.isEmpty {
+                    Text(notesDraft)
+                        .font(.caption)
+                        .foregroundStyle(SplitlineTheme.chalk.opacity(0.9))
+                } else {
+                    Text("Tap Edit to record RPE and post-race execution notes.")
+                        .font(.caption)
+                        .foregroundStyle(SplitlineTheme.slateMuted)
+                }
+
+                HairlineDivider()
+
+                HardwareGhostButton(
+                    title: "Calibrate Next Race Plan (-2%)",
+                    systemImage: "slider.horizontal.3",
+                    tint: SplitlineTheme.volt
+                ) {
+                    appState.calibratePlanFromSession(session)
+                    appState.selectedDetailSession = nil
+                    appState.newlyCompletedSession = nil
+                    appState.selectedTab = .plan
                 }
             }
         }

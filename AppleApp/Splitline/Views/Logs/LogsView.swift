@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 import SplitlineCore
 import UniformTypeIdentifiers
@@ -17,6 +18,8 @@ struct LogsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     filterChips
+
+                    prBoardBanner
 
                     if appState.sessions.count >= 2 {
                         compareBanner
@@ -72,12 +75,19 @@ struct LogsView: View {
                         .foregroundStyle(SplitlineTheme.cyan)
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         showingFITImporter = true
                     } label: {
-                        Label("Import .FIT", systemImage: "square.and.arrow.down")
-                            .font(.caption.weight(.semibold))
+                        Image(systemName: "square.and.arrow.down")
+                    }
+                    .foregroundStyle(SplitlineTheme.cyan)
+
+                    Button {
+                        appState.showingLogRace = true
+                    } label: {
+                        Label("Log", systemImage: "plus")
+                            .font(.caption.weight(.bold))
                     }
                     .foregroundStyle(SplitlineTheme.volt)
                 }
@@ -94,8 +104,49 @@ struct LogsView: View {
         }
     }
 
+    private var fastestFullRaceID: UUID? {
+        appState.sessions
+            .filter { $0.format == .fullRace && $0.totalDuration > 0 }
+            .min { $0.totalDuration < $1.totalDuration }?
+            .id
+    }
+
+    private var prBoardBanner: some View {
+        let overview = StationBenchmarkEngine.evaluate(
+            sessions: appState.sessions,
+            activePlan: appState.activePlan,
+            division: appState.profile.division,
+            manualPRs: appState.manualStationPRs
+        )
+        return Button {
+            appState.showingBenchmarks = true
+        } label: {
+            ChronoPanel(padding: 13) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        MicroLabel("STATION PR BOARD · \(appState.profile.division.shortCode)", color: SplitlineTheme.volt)
+                        Text(overview.overallTier.rawValue)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                    }
+                    Spacer()
+                    if let bestRace = overview.bestFullRaceSeconds {
+                        Text(SplitlineFormatters.formatClock(bestRace, alwaysIncludeHours: bestRace >= 3600))
+                            .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.mint)
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(SplitlineTheme.slate)
+                }
+            }
+        }
+        .buttonStyle(ChronoPressStyle())
+    }
+
     private var compareBanner: some View {
         let fullRaces = appState.sessions.filter { $0.format == .fullRace }.sorted { $0.date > $1.date }
+        let chronological = fullRaces.sorted { $0.date < $1.date }
         let newest = fullRaces.first ?? appState.sessions[0]
         let older = fullRaces.count >= 2 ? fullRaces[1] : appState.sessions[1]
         let delta = newest.totalDuration - older.totalDuration
@@ -104,23 +155,51 @@ struct LogsView: View {
             appState.showingComparison = true
         } label: {
             ChronoPanel(elevated: true, padding: 13) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        MicroLabel("HEAD-TO-HEAD PROGRESSION", color: SplitlineTheme.cyan)
-                        Text("\(newest.title) vs \(older.title)")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(SplitlineTheme.chalk)
-                            .lineLimit(1)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            MicroLabel("HEAD-TO-HEAD PROGRESSION", color: SplitlineTheme.cyan)
+                            Text("\(newest.title) vs \(older.title)")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(SplitlineTheme.chalk)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        DeltaPill(seconds: delta)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.slate)
                     }
-                    Spacer()
-                    DeltaPill(seconds: delta)
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(SplitlineTheme.slate)
+
+                    if chronological.count >= 2 {
+                        let minSec = (chronological.map(\.totalDuration).min() ?? 4000) - 60
+                        let maxSec = (chronological.map(\.totalDuration).max() ?? 5000) + 60
+                        Chart {
+                            ForEach(Array(chronological.enumerated()), id: \.element.id) { idx, item in
+                                LineMark(
+                                    x: .value("Race", idx),
+                                    y: .value("Time", item.totalDuration)
+                                )
+                                .foregroundStyle(SplitlineTheme.cyan)
+                                .lineStyle(StrokeStyle(lineWidth: 2))
+
+                                PointMark(
+                                    x: .value("Race", idx),
+                                    y: .value("Time", item.totalDuration)
+                                )
+                                .foregroundStyle(item.id == fastestFullRaceID ? SplitlineTheme.volt : SplitlineTheme.cyan)
+                                .symbolSize(item.id == fastestFullRaceID ? 50 : 28)
+                            }
+                        }
+                        .chartYScale(domain: minSec...maxSec)
+                        .chartXAxis(.hidden)
+                        .chartYAxis(.hidden)
+                        .frame(height: 38)
+                    }
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChronoPressStyle())
     }
 
     private var filterChips: some View {
@@ -171,6 +250,16 @@ struct LogsView: View {
                     Text(session.division.shortCode)
                         .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
                         .foregroundStyle(SplitlineTheme.slate)
+
+                    if session.id == fastestFullRaceID {
+                        Text("PR")
+                            .font(SplitlineTheme.chronoDigits(9, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.obsidian)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(SplitlineTheme.volt)
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                    }
 
                     if session.isDemoData {
                         Text("SAMPLE")

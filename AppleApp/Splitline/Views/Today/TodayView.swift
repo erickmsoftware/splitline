@@ -13,9 +13,11 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     brandTopBar
                     commandHeader
+                    racePrepStrip
                     concurrentLoadCard
                     prescribedWorkoutCard
                     quickLaunchStrip
+                    stationBricksStrip
                     recentSessionCard
                 }
                 .padding(.horizontal, 16)
@@ -94,39 +96,93 @@ struct TodayView: View {
         .padding(.top, 2)
     }
 
+    private var racePrepStrip: some View {
+        let playbook = RacePlaybookEngine.build(for: appState.activePlan, profile: appState.profile)
+        let packed = playbook.gearChecklist.filter { appState.checklistCompletedIDs.contains($0.id) }.count
+        let overview = StationBenchmarkEngine.evaluate(
+            sessions: appState.sessions,
+            activePlan: appState.activePlan,
+            division: appState.profile.division,
+            manualPRs: appState.manualStationPRs
+        )
+
+        return HStack(spacing: 10) {
+            Button {
+                appState.showingPlaybook = true
+            } label: {
+                ChronoPanel(padding: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            MicroLabel("RACE PLAYBOOK", color: SplitlineTheme.volt)
+                            Spacer()
+                            Text("\(packed)/\(playbook.gearChecklist.count)")
+                                .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                .foregroundStyle(packed == playbook.gearChecklist.count ? SplitlineTheme.mint : SplitlineTheme.volt)
+                        }
+                        Text("Fueling & Gear Brief")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .buttonStyle(ChronoPressStyle())
+
+            Button {
+                appState.showingBenchmarks = true
+            } label: {
+                ChronoPanel(padding: 12) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            MicroLabel("PR BOARD", color: SplitlineTheme.cyan)
+                            Spacer()
+                            Text(overview.overallTier.rawValue.components(separatedBy: " · ").first ?? "PR")
+                                .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                                .foregroundStyle(SplitlineTheme.cyan)
+                        }
+                        Text("Benchmarks & Splits")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .buttonStyle(ChronoPressStyle())
+        }
+    }
+
     private var concurrentLoadCard: some View {
         let snap = appState.loadSnapshot
         return ChronoPanel {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
                         MicroLabel("CONCURRENT LOAD · 7D")
                         Text(snap.state.badgeTitle)
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
+                        HStack(spacing: 10) {
+                            Text("HRV \(Int((snap.latestHRV ?? 64).rounded())) ms")
+                            Text("·")
+                            Text("RHR \(snap.latestRHR ?? 49) bpm")
+                        }
+                        .font(SplitlineTheme.chronoDigits(10.5, weight: .semibold))
+                        .foregroundStyle(SplitlineTheme.slate)
                     }
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 1) {
-                        MicroLabel("READINESS")
-                        Text("\(snap.readinessScore)")
-                            .font(SplitlineTheme.chronoDigits(24, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(snap.readinessScore >= 75 ? SplitlineTheme.mint : SplitlineTheme.amber)
-                    }
+                    ChronoReadinessDial(score: snap.readinessScore)
                 }
 
                 PrecisionLoadBar(
                     label: "AEROBIC / RUN STRAIN",
                     value: snap.runLoad7d,
-                    tint: SplitlineTheme.cyan,
-                    detail: "HRV \(Int((snap.latestHRV ?? 64).rounded())) ms"
+                    tint: SplitlineTheme.cyan
                 )
 
                 PrecisionLoadBar(
                     label: "MUSCULAR / STATION STRAIN",
                     value: snap.strengthLoad7d,
-                    tint: SplitlineTheme.ember,
-                    detail: "RHR \(snap.latestRHR ?? 49) bpm"
+                    tint: SplitlineTheme.ember
                 )
 
                 HairlineDivider()
@@ -257,6 +313,49 @@ struct TodayView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    private var stationBricksStrip: some View {
+        let brickStations: [HybridStation] = [.skiErg, .sledPush, .burpeeBroadJump, .sandbagLunges, .wallBalls]
+
+        return VStack(alignment: .leading, spacing: 8) {
+            MicroLabel("1-TAP COMPROMISED STATION BRICKS")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(brickStations) { station in
+                        let hasRun = station != .wallBalls
+                        Button {
+                            appState.launchStationDrill(station: station, includeCompromisedRun: hasRun)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(station.compactCode)
+                                    .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                    .foregroundStyle(SplitlineTheme.ember)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 3)
+                                    .background(SplitlineTheme.ember.opacity(0.16))
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                                Text(hasRun ? "\(station.shortName) + 1km" : "100 Wall Balls")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(SplitlineTheme.chalk)
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(SplitlineTheme.volt)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .background(SplitlineTheme.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(SplitlineTheme.hairline, lineWidth: 0.75)
+                            )
+                        }
+                        .buttonStyle(ChronoPressStyle())
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder

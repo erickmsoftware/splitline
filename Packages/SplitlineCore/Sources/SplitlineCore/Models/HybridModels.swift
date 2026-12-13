@@ -389,6 +389,7 @@ public enum SessionSource: String, Codable, Sendable {
     case garminConnectIQ
     case iPhoneLive
     case garminFITImport
+    case manual
 
     public var badgeText: String {
         switch self {
@@ -396,6 +397,7 @@ public enum SessionSource: String, Codable, Sendable {
         case .garminConnectIQ: "GARMIN CIQ"
         case .iPhoneLive: "IPHONE LIVE"
         case .garminFITImport: "GARMIN .FIT"
+        case .manual: "OFFICIAL LOG"
         }
     }
 }
@@ -456,6 +458,7 @@ public struct RaceSession: Identifiable, Codable, Hashable, Sendable {
     public var targetDuration: TimeInterval
     public var segments: [RecordedSegment]
     public var notes: String?
+    public var rpe: Int?
     public var isDemoData: Bool
 
     public init(
@@ -468,6 +471,7 @@ public struct RaceSession: Identifiable, Codable, Hashable, Sendable {
         targetDuration: TimeInterval,
         segments: [RecordedSegment],
         notes: String? = nil,
+        rpe: Int? = nil,
         isDemoData: Bool = false
     ) {
         self.id = id
@@ -479,7 +483,23 @@ public struct RaceSession: Identifiable, Codable, Hashable, Sendable {
         self.targetDuration = targetDuration
         self.segments = segments
         self.notes = notes
+        self.rpe = rpe
         self.isDemoData = isDemoData
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        date = try container.decode(Date.self, forKey: .date)
+        division = try container.decode(RaceDivision.self, forKey: .division)
+        format = try container.decode(RaceFormat.self, forKey: .format)
+        source = try container.decode(SessionSource.self, forKey: .source)
+        targetDuration = try container.decode(TimeInterval.self, forKey: .targetDuration)
+        segments = try container.decode([RecordedSegment].self, forKey: .segments)
+        notes = try container.decodeIfPresent(String.self, forKey: .notes)
+        rpe = try container.decodeIfPresent(Int.self, forKey: .rpe)
+        isDemoData = try container.decodeIfPresent(Bool.self, forKey: .isDemoData) ?? false
     }
 
     public var totalDuration: TimeInterval {

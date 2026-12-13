@@ -86,6 +86,21 @@ struct RootTabView: View {
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
+        .sheet(isPresented: $state.showingPlaybook) {
+            RacePlaybookView()
+                .environment(appState)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $state.showingBenchmarks) {
+            StationBenchmarksView()
+                .environment(appState)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $state.showingLogRace) {
+            LogRaceSheet()
+                .environment(appState)
+                .preferredColorScheme(.dark)
+        }
         .sheet(item: $state.selectedDetailSession) { session in
             NavigationStack {
                 RaceDetailView(session: session)

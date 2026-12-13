@@ -5,6 +5,7 @@ struct RacePlanView: View {
     @Environment(AppState.self) private var appState
     @State private var editingSegment: RaceSegmentPlan?
     @State private var goalSliderSeconds: Double = 4380
+    @State private var showingWristband = false
 
     private var goalRange: ClosedRange<Double> {
         switch appState.selectedFormat {
@@ -37,14 +38,29 @@ struct RacePlanView: View {
             .navigationTitle("Race Plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    Button {
+                        appState.showingPlaybook = true
+                    } label: {
+                        Label("Playbook", systemImage: "list.clipboard")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(SplitlineTheme.cyan)
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     if !appState.customOverrides.isEmpty {
-                        Button("Reset Overrides") {
+                        Button("Reset") {
                             appState.clearAllOverrides()
                         }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(SplitlineTheme.ember)
                     }
+                    Button {
+                        showingWristband = true
+                    } label: {
+                        Image(systemName: "rectangle.and.paperclip")
+                    }
+                    .foregroundStyle(SplitlineTheme.volt)
                 }
             }
             .onAppear {
@@ -58,6 +74,10 @@ struct RacePlanView: View {
                     appState.setOverride(segmentID: seg.id, duration: newDuration)
                 }
                 .preferredColorScheme(.dark)
+            }
+            .sheet(isPresented: $showingWristband) {
+                PacingWristbandSheet(plan: appState.activePlan, useMetric: appState.profile.useMetricUnits)
+                    .preferredColorScheme(.dark)
             }
         }
     }
@@ -99,6 +119,8 @@ struct RacePlanView: View {
                 }
                 .tint(SplitlineTheme.volt)
                 .sensoryFeedback(.selection, trigger: Int(goalSliderSeconds))
+
+                RaceAnatomyRibbon(plan: plan)
 
                 HairlineDivider()
 
@@ -200,8 +222,19 @@ struct RacePlanView: View {
         }
     }
 
+    private var cumulativeMap: [String: TimeInterval] {
+        var acc: TimeInterval = 0
+        var map: [String: TimeInterval] = [:]
+        for seg in appState.activePlan.segments {
+            acc += seg.targetDuration
+            map[seg.id] = acc
+        }
+        return map
+    }
+
     private var timingSheet: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let cumulativeByID = cumulativeMap
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 MicroLabel("SEGMENT TIMING SHEET · TAP TO CALIBRATE")
                 Spacer()
@@ -255,6 +288,10 @@ struct RacePlanView: View {
                                         Text("+\(Int(penalty.rounded()))s drift")
                                             .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
                                             .foregroundStyle(SplitlineTheme.ember)
+                                    } else if let cum = cumulativeByID[seg.id] {
+                                        Text("@ \(SplitlineFormatters.formatClock(cum, alwaysIncludeHours: cum >= 3600))")
+                                            .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
+                                            .foregroundStyle(SplitlineTheme.slate)
                                     }
                                 }
                             }

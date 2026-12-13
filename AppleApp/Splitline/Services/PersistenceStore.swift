@@ -7,19 +7,25 @@ struct PersistedState: Codable, Sendable {
     var customOverrides: [String: TimeInterval]
     var selectedFormat: RaceFormat
     var hasCompletedOnboarding: Bool
+    var checklistCompletedIDs: Set<String>
+    var manualStationPRs: [Int: TimeInterval]
 
     init(
         profile: AthleteProfile,
         sessions: [RaceSession],
         customOverrides: [String: TimeInterval],
         selectedFormat: RaceFormat,
-        hasCompletedOnboarding: Bool = false
+        hasCompletedOnboarding: Bool = false,
+        checklistCompletedIDs: Set<String> = [],
+        manualStationPRs: [Int: TimeInterval] = [:]
     ) {
         self.profile = profile
         self.sessions = sessions
         self.customOverrides = customOverrides
         self.selectedFormat = selectedFormat
         self.hasCompletedOnboarding = hasCompletedOnboarding
+        self.checklistCompletedIDs = checklistCompletedIDs
+        self.manualStationPRs = manualStationPRs
     }
 
     init(from decoder: any Decoder) throws {
@@ -29,6 +35,8 @@ struct PersistedState: Codable, Sendable {
         customOverrides = try container.decode([String: TimeInterval].self, forKey: .customOverrides)
         selectedFormat = try container.decode(RaceFormat.self, forKey: .selectedFormat)
         hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? true
+        checklistCompletedIDs = try container.decodeIfPresent(Set<String>.self, forKey: .checklistCompletedIDs) ?? []
+        manualStationPRs = try container.decodeIfPresent([Int: TimeInterval].self, forKey: .manualStationPRs) ?? [:]
     }
 }
 

@@ -40,6 +40,8 @@ final class AppState {
     var selectedFormat: RaceFormat
     var activePlan: RacePlan
     var loadSnapshot: ConcurrentLoadSnapshot
+    var checklistCompletedIDs: Set<String>
+    var manualStationPRs: [Int: TimeInterval]
 
     // Modal & navigation presentations
     var activeLivePlan: RacePlan?
@@ -48,6 +50,9 @@ final class AppState {
     var showingPaywall: Bool = false
     var showingOnboarding: Bool = false
     var showingComparison: Bool = false
+    var showingPlaybook: Bool = false
+    var showingLogRace: Bool = false
+    var showingBenchmarks: Bool = false
     var hasCompletedOnboarding: Bool = false
     var toastBanner: String?
 
@@ -75,6 +80,8 @@ final class AppState {
         self.selectedFormat = initialFormat
         self.hasCompletedOnboarding = loaded?.hasCompletedOnboarding ?? false
         self.showingOnboarding = !(loaded?.hasCompletedOnboarding ?? false)
+        self.checklistCompletedIDs = loaded?.checklistCompletedIDs ?? []
+        self.manualStationPRs = loaded?.manualStationPRs ?? [:]
         self.geminiApiKey = KeychainHelper.loadGeminiKey()
 
         self.activePlan = PacingEngine.generatePlan(
@@ -134,6 +141,15 @@ final class AppState {
             case "detail":
                 selectedTab = .splits
                 selectedDetailSession = sessions.first { $0.format == .fullRace } ?? sessions.first
+            case "playbook":
+                selectedTab = .today
+                showingPlaybook = true
+            case "benchmarks":
+                selectedTab = .splits
+                showingBenchmarks = true
+            case "lograce":
+                selectedTab = .splits
+                showingLogRace = true
             default:
                 break
             }
@@ -267,6 +283,119 @@ final class AppState {
         persist()
     }
 
+    func toggleChecklistItem(_ id: String) {
+        if checklistCompletedIDs.contains(id) {
+            checklistCompletedIDs.remove(id)
+        } else {
+            checklistCompletedIDs.insert(id)
+        }
+        persist()
+    }
+
+    func resetChecklist() {
+        checklistCompletedIDs.removeAll()
+        persist()
+        showToast("Race checklist reset")
+    }
+
+    func setManualStationPR(_ station: HybridStation, duration: TimeInterval?) {
+        if let duration, duration > 0 {
+            manualStationPRs[station.rawValue] = duration.rounded()
+            showToast("Saved \(station.shortName) PR · \(SplitlineFormatters.formatClock(duration))")
+        } else {
+            manualStationPRs.removeValue(forKey: station.rawValue)
+            showToast("Cleared manual \(station.shortName) PR")
+        }
+        persist()
+    }
+
+    func updateSessionMetadata(id: UUID, notes: String?, rpe: Int?) {
+        guard let idx = sessions.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = notes?.trimmingCharacters(in: .whitespacesAndNewlines)
+        sessions[idx].notes = (trimmed?.isEmpty == false) ? trimmed : nil
+        sessions[idx].rpe = rpe
+        persist()
+    }
+
+    func calibratePlanFromSession(_ session: RaceSession, targetImprovementPercent: Double = 0.02) {
+        let baseGoal = session.totalDuration * (1.0 - targetImprovementPercent)
+        let calibratedGoal = max(900, (baseGoal / 30.0).rounded() * 30.0)
+        selectedFormat = session.format
+        profile.division = session.division
+        if session.format == .fullRace {
+            profile.goalFinishSeconds = calibratedGoal
+        }
+        customOverrides.removeAll()
+        rebuildPlanAndLoad()
+        showToast("Plan calibrated to \(SplitlineFormatters.formatClock(calibratedGoal, alwaysIncludeHours: calibratedGoal >= 3600)) (-2%)")
+    }
+
+    func launchStationDrill(station: HybridStation, includeCompromisedRun: Bool) {
+        let fullPlan = PacingEngine.generatePlan(
+            name: profile.targetRaceName,
+            goalSeconds: profile.goalFinishSeconds,
+            division: profile.division,
+            format: .fullRace,
+            archetype: profile.archetype,
+            useMetricUnits: profile.useMetricUnits
+        )
+        let stationTarget = fullPlan.segments.first(where: { $0.kind.stationValue == station })?.targetDuration
+            ?? (180 * station.baselineShareWeight * profile.division.stationDifficultyFactor)
+        let runTarget = fullPlan.segments.first(where: { $0.kind.isRun })?.targetDuration ?? 260
+        let spec = profile.division.stationSpec(for: station, useMetric: profile.useMetricUnits)
+
+        var drillSegments: [RaceSegmentPlan] = [
+            RaceSegmentPlan(
+                id: "drill-st-\(station.rawValue)",
+                order: 1,
+                kind: .station(station),
+                title: station.displayName,
+                specLabel: spec,
+                distanceMeters: 0,
+                targetDuration: stationTarget.rounded()
+            )
+        ]
+
+        if includeCompromisedRun {
+            let driftPenalty = (station.compromisedRunPenaltyWeight * 10.0).rounded()
+            drillSegments.append(
+                RaceSegmentPlan(
+                    id: "drill-tz-1",
+                    order: 2,
+                    kind: .roxzone(1),
+                    title: "Roxzone Exit",
+                    specLabel: "Transition",
+                    distanceMeters: 0,
+                    targetDuration: 22
+                )
+            )
+            drillSegments.append(
+                RaceSegmentPlan(
+                    id: "drill-run-1",
+                    order: 3,
+                    kind: .run(1),
+                    title: "Compromised 1 km",
+                    specLabel: profile.useMetricUnits ? "1,000 m" : "0.62 mi",
+                    distanceMeters: 1000,
+                    targetDuration: (runTarget + driftPenalty).rounded(),
+                    baselinePaceSecPerKm: runTarget,
+                    compromisedPenaltySecPerKm: driftPenalty
+                )
+            )
+        }
+
+        let total = drillSegments.reduce(0.0) { $0 + $1.targetDuration }
+        let drillPlan = RacePlan(
+            name: includeCompromisedRun ? "\(station.shortName) Brick" : "\(station.shortName) Focus",
+            division: profile.division,
+            format: .compromisedIntervals,
+            archetype: profile.archetype,
+            goalSeconds: total,
+            segments: drillSegments
+        )
+        activeLivePlan = drillPlan
+    }
+
     func showToast(_ message: String) {
         toastBanner = message
         Task {
@@ -303,7 +432,9 @@ final class AppState {
                 sessions: sessions,
                 customOverrides: customOverrides,
                 selectedFormat: selectedFormat,
-                hasCompletedOnboarding: hasCompletedOnboarding
+                hasCompletedOnboarding: hasCompletedOnboarding,
+                checklistCompletedIDs: checklistCompletedIDs,
+                manualStationPRs: manualStationPRs
             )
         )
         publishWidgetSnapshot()
