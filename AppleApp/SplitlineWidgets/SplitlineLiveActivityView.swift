@@ -1,0 +1,138 @@
+import ActivityKit
+import SplitlineCore
+import SwiftUI
+import WidgetKit
+
+struct SplitlineLiveActivity: Widget {
+    private let obsidian = Color(red: 0.039, green: 0.043, blue: 0.051)
+    private let volt = Color(red: 0.831, green: 1.0, blue: 0.0)
+    private let ember = Color(red: 1.0, green: 0.341, blue: 0.133)
+    private let cyan = Color(red: 0.220, green: 0.741, blue: 0.973)
+    private let mint = Color(red: 0.180, green: 0.898, blue: 0.616)
+    private let amber = Color(red: 0.961, green: 0.718, blue: 0.0)
+
+    private func categoryColor(_ category: String) -> Color {
+        switch category {
+        case "run": cyan
+        case "roxzone": amber
+        default: ember
+        }
+    }
+
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: SplitlineLiveAttributes.self) { context in
+            let accent = categoryColor(context.state.stageCategory)
+            let deltaColor = context.state.cumulativeDeltaSec <= 0 ? mint : ember
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(context.state.stageCode)
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(accent.opacity(0.16))
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+
+                    Text(context.state.stageTitle.uppercased())
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+
+                    Spacer()
+
+                    Text("STAGE \(context.state.stageIndex + 1)/\(context.attributes.totalStages)")
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+
+                HStack(alignment: .firstTextBaseline) {
+                    if context.state.isPaused {
+                        Text(SplitlineFormatters.formatClock(TimeInterval(context.state.pausedElapsedSec)))
+                            .font(.system(size: 32, weight: .bold, design: .monospaced))
+                            .foregroundStyle(amber)
+                    } else {
+                        Text(context.state.stageStartDate, style: .timer)
+                            .font(.system(size: 32, weight: .bold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                    }
+
+                    Spacer()
+
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("TARGET \(SplitlineFormatters.formatClock(TimeInterval(context.state.targetDurationSec)))")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        Text(SplitlineFormatters.formatDelta(TimeInterval(context.state.cumulativeDeltaSec)))
+                            .font(.system(size: 13, weight: .bold, design: .monospaced))
+                            .foregroundStyle(deltaColor)
+                    }
+                }
+            }
+            .padding(14)
+            .activityBackgroundTint(obsidian)
+            .activitySystemActionForegroundColor(volt)
+        } dynamicIsland: { context in
+            let accent = categoryColor(context.state.stageCategory)
+            let deltaColor = context.state.cumulativeDeltaSec <= 0 ? mint : ember
+
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    HStack(spacing: 6) {
+                        Text(context.state.stageCode)
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(accent)
+                        Text(context.state.stageTitle)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                    }
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    if context.state.isPaused {
+                        Text("PAUSED")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(amber)
+                    } else {
+                        Text(context.state.stageStartDate, style: .timer)
+                            .font(.system(size: 16, weight: .bold, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(volt)
+                    }
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    HStack {
+                        Text("\(context.state.stageSpec) · STAGE \(context.state.stageIndex + 1)/\(context.attributes.totalStages)")
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(SplitlineFormatters.formatDelta(TimeInterval(context.state.cumulativeDeltaSec)))
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(deltaColor)
+                    }
+                }
+            } compactLeading: {
+                Text(context.state.stageCode)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(accent)
+            } compactTrailing: {
+                if context.state.isPaused {
+                    Text("II")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundStyle(amber)
+                } else {
+                    Text(context.state.stageStartDate, style: .timer)
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(volt)
+                        .frame(width: 44)
+                }
+            } minimal: {
+                Text(context.state.stageCode)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(volt)
+            }
+        }
+    }
+}

@@ -1,0 +1,370 @@
+:root {
+  --obsidian: #0a0b0d;
+  --surface: #131519;
+  --surface-elevated: #1b1e24;
+  --hairline: rgba(255, 255, 255, 0.09);
+  --hairline-strong: rgba(255, 255, 255, 0.18);
+  --chalk: #f2f4f8;
+  --slate: #8a93a4;
+  --volt: #d4ff00;
+  --ember: #ff5722;
+  --cyan: #38bdf8;
+  --mint: #2ee59d;
+  --amber: #f5b700;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--obsidian);
+  color: var(--chalk);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono {
+  font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.container {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.topbar {
+  border-bottom: 1px solid var(--hairline);
+  background: rgba(10, 11, 13, 0.92);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  backdrop-filter: blur(12px);
+}
+
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 64px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--chalk);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  font-size: 14px;
+}
+
+.brand img {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline-strong);
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.nav-links a {
+  color: var(--slate);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.nav-links a:hover {
+  color: var(--chalk);
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--volt);
+}
+
+.eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 12px;
+  background: var(--volt);
+}
+
+.hero {
+  padding: 72px 0 56px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 44px;
+  align-items: center;
+}
+
+.hero h1 {
+  margin: 14px 0 18px;
+  font-size: clamp(36px, 5vw, 56px);
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  font-weight: 800;
+}
+
+.hero p {
+  color: var(--slate);
+  font-size: 18px;
+  margin: 0 0 28px;
+  max-width: 560px;
+}
+
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 13px 20px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn-volt {
+  background: var(--volt);
+  color: var(--obsidian);
+}
+
+.btn-ghost {
+  background: var(--surface-elevated);
+  color: var(--chalk);
+  border: 1px solid var(--hairline-strong);
+}
+
+.stat-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--hairline);
+}
+
+.stat-label {
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.stat-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--chalk);
+}
+
+.phone-showcase {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.phone-frame {
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 22px;
+  padding: 8px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.phone-frame img {
+  width: 100%;
+  display: block;
+  border-radius: 16px;
+}
+
+.section {
+  padding: 64px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.section-header {
+  margin-bottom: 32px;
+}
+
+.section-header h2 {
+  margin: 10px 0 8px;
+  font-size: 32px;
+  letter-spacing: -0.02em;
+}
+
+.section-header p {
+  margin: 0;
+  color: var(--slate);
+  max-width: 640px;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  padding: 22px;
+}
+
+.card-code {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  margin-bottom: 8px;
+}
+
+.card h3 {
+  margin: 0 0 8px;
+  font-size: 19px;
+}
+
+.card p {
+  margin: 0;
+  color: var(--slate);
+  font-size: 14.5px;
+}
+
+.banner-box {
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.banner-box img {
+  width: 100%;
+  display: block;
+}
+
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.price-card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  padding: 24px;
+}
+
+.price-card.featured {
+  background: var(--surface-elevated);
+  border-color: var(--volt);
+}
+
+.price-amount {
+  font-size: 32px;
+  font-weight: 800;
+  margin: 10px 0 6px;
+}
+
+.price-card ul {
+  margin: 16px 0 0;
+  padding-left: 18px;
+  color: var(--slate);
+  font-size: 14px;
+}
+
+.price-card li + li {
+  margin-top: 6px;
+}
+
+.legal-shell {
+  padding: 56px 0 80px;
+  max-width: 780px;
+}
+
+.legal-shell h1 {
+  font-size: 36px;
+  margin: 12px 0 10px;
+  letter-spacing: -0.02em;
+}
+
+.legal-shell h2 {
+  font-size: 20px;
+  margin: 30px 0 10px;
+  color: var(--chalk);
+}
+
+.legal-shell p,
+.legal-shell li {
+  color: var(--slate);
+  font-size: 15px;
+}
+
+.footer {
+  padding: 36px 0 48px;
+  color: var(--slate);
+  font-size: 13px;
+}
+
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+}
+
+.footer-links {
+  display: flex;
+  gap: 20px;
+}
+
+.footer-links a {
+  color: var(--slate);
+  text-decoration: none;
+}
+
+.footer-links a:hover {
+  color: var(--volt);
+}
+
+@media (max-width: 860px) {
+  .hero-grid,
+  .card-grid,
+  .pricing-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,611 @@
+import Toybox.Activity;
+import Toybox.ActivityRecording;
+import Toybox.Application;
+import Toybox.Application.Properties;
+import Toybox.Application.Storage;
+import Toybox.Attention;
+import Toybox.Communications;
+import Toybox.FitContributor;
+import Toybox.Lang;
+import Toybox.Position;
+import Toybox.Sensor;
+import Toybox.System;
+import Toybox.Timer;
+import Toybox.UserProfile;
+import Toybox.WatchUi;
+
+enum SegmentCategory {
+    CAT_RUN = 0,
+    CAT_ROXZONE = 1,
+    CAT_STATION = 2
+}
+
+class StagePlanItem {
+    public var code as String;
+    public var title as String;
+    public var spec as String;
+    public var category as Number;
+    public var targetSec as Number;
+
+    function initialize(c as String, t as String, s as String, cat as Number, tgt as Number) {
+        code = c;
+        title = t;
+        spec = s;
+        category = cat;
+        targetSec = tgt;
+    }
+}
+
+class SplitRecord {
+    public var code as String;
+    public var title as String;
+    public var actualSec as Number;
+    public var targetSec as Number;
+    public var deltaSec as Number;
+    public var category as Number;
+    public var avgHr as Number;
+
+    function initialize(c as String, t as String, actual as Number, tgt as Number, cat as Number, hr as Number) {
+        code = c;
+        title = t;
+        actualSec = actual;
+        targetSec = tgt;
+        deltaSec = actual - tgt;
+        category = cat;
+        avgHr = hr;
+    }
+}
+
+class RaceModel {
+    private const KEY_SYNCED_PLAN = "splitline_synced_plan_v1";
+
+    public var formatIndex as Number = 0; // 0 = Full, 1 = Half, 2 = Doubles
+    public var divisionIndex as Number = 0; // 0 = Open M, 1 = Open W, 2 = Pro M, 3 = Pro W, 4 = Doubles
+    public var goalSeconds as Number = 4380;
+    public var roxAlertSeconds as Number = 25;
+    public var hasSyncedPlan as Boolean = false;
+
+    public var stages as Array<StagePlanItem> = [];
+    public var splits as Array<SplitRecord> = [];
+
+    public var isRunning as Boolean = false;
+    public var isPaused as Boolean = false;
+    public var currentStageIdx as Number = 0;
+
+    public var stageStartElapsedMs as Number = 0;
+    public var pausedAccStageMs as Number = 0;
+    public var resumeTickMs as Number = 0;
+    public var totalBeforeStageMs as Number = 0;
+
+    public var liveHeartRate as Number = 0;
+    public var liveSpeedMps as Float = 0.0f;
+    public var totalDistanceMeters as Float = 0.0f;
+    public var stageStartDistanceMeters as Float = 0.0f;
+    public var hrZones as Array<Number> = [115, 134, 152, 168, 180, 192];
+
+    private var _stageHrSum as Number = 0;
+    private var _stageHrCount as Number = 0;
+    public var run1PaceSecPerKm as Number = 0;
+    public var totalRoxzoneSeconds as Number = 0;
+    public var latestDriftSecPerKm as Number = 0;
+    private var _roxAlertFired as Boolean = false;
+
+    private var _session as ActivityRecording.Session?;
+    private var _fitSegField as FitContributor.Field?;
+    private var _fitRoxField as FitContributor.Field?;
+    private var _fitDriftField as FitContributor.Field?;
+    private var _uiTimer as Timer.Timer?;
+
+    function initialize() {
+        loadUserHrZones();
+        reloadFromProperties();
+        loadSavedPlanIfPresent();
+    }
+
+    private function loadUserHrZones() as Void {
+        var zones = UserProfile.getHeartRateZones(UserProfile.HR_ZONE_SPORT_RUNNING);
+        if (zones != null && zones.size() >= 6) {
+            hrZones = zones;
+        }
+    }
+
+    public function reloadFromProperties() as Void {
+        var gm = Properties.getValue("goalMinutes");
+        if (gm instanceof Number) {
+            goalSeconds = gm * 60;
+        }
+        var dv = Properties.getValue("divisionIndex");
+        if (dv instanceof Number) {
+            divisionIndex = dv;
+        }
+        var fm = Properties.getValue("formatIndex");
+        if (fm instanceof Number) {
+            formatIndex = fm;
+        }
+        var rx = Properties.getValue("roxAlertSeconds");
+        if (rx instanceof Number) {
+            roxAlertSeconds = rx;
+        }
+        rebuildDefaultStages();
+    }
+
+    private function loadSavedPlanIfPresent() as Void {
+        var stored = Storage.getValue(KEY_SYNCED_PLAN);
+        if (stored instanceof Dictionary) {
+            applySyncedPlan(stored);
+        }
+    }
+
+    public function applySyncedPlan(raw as Object) as Void {
+        if (!(raw instanceof Dictionary)) {
+            return;
+        }
+        var dict = raw as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>;
+        Storage.setValue(KEY_SYNCED_PLAN, dict);
+        var goalVal = dict["goal"];
+        if (goalVal instanceof Number) {
+            goalSeconds = goalVal;
+        }
+        var segs = dict["segs"];
+        if (segs instanceof Array && segs.size() > 0) {
+            var parsed = [] as Array<StagePlanItem>;
+            for (var i = 0; i < segs.size(); i++) {
+                var item = segs[i];
+                if (item instanceof Dictionary) {
+                    var c = item["c"] instanceof String ? (item["c"] as String) : "STG";
+                    var n = item["n"] instanceof String ? (item["n"] as String) : c;
+                    var s = item["s"] instanceof String ? (item["s"] as String) : "";
+                    var t = item["t"] instanceof Number ? (item["t"] as Number) : 180;
+                    var cat = CAT_STATION;
+                    if (c.find("R") == 0) {
+                        cat = CAT_RUN;
+                    } else if (c.find("TZ") == 0) {
+                        cat = CAT_ROXZONE;
+                    }
+                    parsed.add(new StagePlanItem(c, n, s, cat, t));
+                }
+            }
+            if (parsed.size() > 0) {
+                stages = parsed;
+                hasSyncedPlan = true;
+                return;
+            }
+        }
+        rebuildDefaultStages();
+    }
+
+    public function cycleFormat() as Void {
+        formatIndex = (formatIndex + 1) % 3;
+        hasSyncedPlan = false;
+        rebuildDefaultStages();
+    }
+
+    public function getFormatLabel() as String {
+        if (formatIndex == 1) { return "HALF SIM"; }
+        if (formatIndex == 2) { return "DOUBLES"; }
+        return "FULL RACE";
+    }
+
+    public function getDivisionLabel() as String {
+        if (divisionIndex == 1) { return "OPEN W"; }
+        if (divisionIndex == 2) { return "PRO M"; }
+        if (divisionIndex == 3) { return "PRO W"; }
+        if (divisionIndex == 4) { return "DOUBLES"; }
+        return "OPEN M";
+    }
+
+    public function rebuildDefaultStages() as Void {
+        stages = [];
+        var effectiveGoal = goalSeconds;
+        if (formatIndex == 1) {
+            effectiveGoal = (goalSeconds * 0.50).toNumber();
+        } else if (formatIndex == 2) {
+            effectiveGoal = (goalSeconds * 0.91).toNumber();
+        }
+
+        var stationNames = [
+            "SkiErg", "Sled Push", "Sled Pull", "Burpee BJ",
+            "Row", "Farmers", "Lunges", "Wall Balls"
+        ] as Array<String>;
+        var stationCodes = ["SK", "SP", "SL", "BJ", "RW", "FC", "SB", "WB"] as Array<String>;
+        var stationSpecs = [
+            "1000m", getSledPushSpec(), getSledPullSpec(), "80m",
+            "1000m", getFarmersSpec(), getLungesSpec(), getWallBallsSpec()
+        ] as Array<String>;
+
+        var count = (formatIndex == 1) ? 4 : 8;
+        var roxSec = 18;
+        var active = effectiveGoal - (count * roxSec);
+        if (active < count * 120) { active = count * 120; }
+
+        var runBudget = (active * 0.53).toNumber();
+        var stBudget = active - runBudget;
+        var avgRun = runBudget / count;
+        var avgSt = stBudget / count;
+
+        for (var i = 0; i < count; i++) {
+            var stIdx = i;
+            if (formatIndex == 1) {
+                if (i == 1) { stIdx = 1; }
+                else if (i == 2) { stIdx = 4; }
+                else if (i == 3) { stIdx = 7; }
+            }
+            var runNum = i + 1;
+            var driftAdd = (i * 4) - 12; // Progressive compromised run pacing
+            var runTarget = avgRun + driftAdd;
+            if (runTarget < 150) { runTarget = 150; }
+
+            stages.add(new StagePlanItem("R" + runNum.toString(), "Run " + runNum.toString(), "1,000 m", CAT_RUN, runTarget));
+            stages.add(new StagePlanItem("TZ" + runNum.toString(), "Roxzone", "Transition", CAT_ROXZONE, roxSec));
+            stages.add(new StagePlanItem(stationCodes[stIdx], stationNames[stIdx], stationSpecs[stIdx], CAT_STATION, avgSt));
+        }
+    }
+
+    private function getSledPushSpec() as String {
+        if (divisionIndex == 2) { return "50m · 202kg"; }
+        if (divisionIndex == 1) { return "50m · 102kg"; }
+        return "50m · 152kg";
+    }
+
+    private function getSledPullSpec() as String {
+        if (divisionIndex == 2) { return "50m · 153kg"; }
+        if (divisionIndex == 1) { return "50m · 78kg"; }
+        return "50m · 103kg";
+    }
+
+    private function getFarmersSpec() as String {
+        if (divisionIndex == 2) { return "200m · 2x32kg"; }
+        if (divisionIndex == 1) { return "200m · 2x16kg"; }
+        return "200m · 2x24kg";
+    }
+
+    private function getLungesSpec() as String {
+        if (divisionIndex == 2) { return "100m · 30kg"; }
+        if (divisionIndex == 1) { return "100m · 10kg"; }
+        return "100m · 20kg";
+    }
+
+    private function getWallBallsSpec() as String {
+        if (divisionIndex == 2) { return "100 · 9kg"; }
+        if (divisionIndex == 1) { return "75 · 4kg"; }
+        return "100 · 6kg";
+    }
+
+    // MARK: - Live Session Lifecycle
+
+    public function startRace() as Void {
+        if (stages.size() == 0) {
+            rebuildDefaultStages();
+        }
+        splits = [];
+        currentStageIdx = 0;
+        isRunning = true;
+        isPaused = false;
+        pausedAccStageMs = 0;
+        totalBeforeStageMs = 0;
+        run1PaceSecPerKm = 0;
+        totalRoxzoneSeconds = 0;
+        latestDriftSecPerKm = 0;
+        _stageHrSum = 0;
+        _stageHrCount = 0;
+        _roxAlertFired = false;
+
+        var now = System.getTimer();
+        stageStartElapsedMs = now;
+        resumeTickMs = now;
+
+        startHardwareSensors();
+        startFitSession();
+
+        _uiTimer = new Timer.Timer();
+        (_uiTimer as Timer.Timer).start(method(:onUiTick), 250, true);
+        vibrateForCategory(CAT_RUN);
+    }
+
+    private function startHardwareSensors() as Void {
+        Sensor.setEnabledSensors([Sensor.SENSOR_HEARTRATE]);
+        Sensor.enableSensorEvents(method(:onSensorEvent));
+        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPositionEvent));
+    }
+
+    public function cleanupHardware() as Void {
+        if (_uiTimer != null) {
+            (_uiTimer as Timer.Timer).stop();
+            _uiTimer = null;
+        }
+        Sensor.enableSensorEvents(null);
+        Position.enableLocationEvents(Position.LOCATION_DISABLE, null);
+    }
+
+    private function startFitSession() as Void {
+        if (_session != null) {
+            return;
+        }
+        var s = ActivityRecording.createSession({
+            :name => "Splitline Hybrid",
+            :sport => Activity.SPORT_TRAINING,
+            :subSport => Activity.SUB_SPORT_CARDIO_TRAINING
+        });
+        _fitSegField = s.createField("splitline_stage", 0, FitContributor.DATA_TYPE_UINT8, {
+            :mesgType => FitContributor.MESG_TYPE_RECORD
+        });
+        _fitRoxField = s.createField("roxzone_total", 1, FitContributor.DATA_TYPE_UINT16, {
+            :mesgType => FitContributor.MESG_TYPE_SESSION
+        });
+        _fitDriftField = s.createField("comp_drift", 2, FitContributor.DATA_TYPE_SINT16, {
+            :mesgType => FitContributor.MESG_TYPE_SESSION
+        });
+        s.start();
+        _session = s;
+        if (_fitSegField != null) {
+            (_fitSegField as FitContributor.Field).setData(1);
+        }
+    }
+
+    public function onUiTick() as Void {
+        if (!isRunning || isPaused) {
+            return;
+        }
+        var cur = getCurrentStage();
+        if (cur.category == CAT_ROXZONE && !_roxAlertFired) {
+            if (getCurrentStageSeconds() >= roxAlertSeconds) {
+                _roxAlertFired = true;
+                vibrateAlert();
+            }
+        }
+        WatchUi.requestUpdate();
+    }
+
+    public function onSensorEvent(info as Sensor.Info) as Void {
+        if (info.heartRate != null) {
+            var hr = info.heartRate as Number;
+            liveHeartRate = hr;
+            if (isRunning && !isPaused) {
+                _stageHrSum += hr;
+                _stageHrCount += 1;
+            }
+        }
+    }
+
+    public function onPositionEvent(info as Position.Info) as Void {
+        if (info.speed != null) {
+            liveSpeedMps = info.speed as Float;
+        }
+        var actInfo = Activity.getActivityInfo();
+        if (actInfo != null && actInfo.elapsedDistance != null) {
+            totalDistanceMeters = actInfo.elapsedDistance as Float;
+        }
+    }
+
+    public function getCurrentStage() as StagePlanItem {
+        if (currentStageIdx < stages.size()) {
+            return stages[currentStageIdx];
+        }
+        return stages[stages.size() - 1];
+    }
+
+    public function getNextStage() as StagePlanItem? {
+        if (currentStageIdx + 1 < stages.size()) {
+            return stages[currentStageIdx + 1];
+        }
+        return null;
+    }
+
+    public function getCurrentStageMs() as Number {
+        if (isPaused) {
+            return pausedAccStageMs;
+        }
+        var now = System.getTimer();
+        var delta = now - resumeTickMs;
+        if (delta < 0) { delta = 0; }
+        return pausedAccStageMs + delta;
+    }
+
+    public function getCurrentStageSeconds() as Number {
+        return getCurrentStageMs() / 1000;
+    }
+
+    public function getTotalElapsedSeconds() as Number {
+        return (totalBeforeStageMs + getCurrentStageMs()) / 1000;
+    }
+
+    public function getTargetUpToCurrentSeconds() as Number {
+        var sum = 0;
+        for (var i = 0; i <= currentStageIdx && i < stages.size(); i++) {
+            sum += stages[i].targetSec;
+        }
+        return sum;
+    }
+
+    public function getCumulativeDeltaSeconds() as Number {
+        return getTotalElapsedSeconds() - getTargetUpToCurrentSeconds();
+    }
+
+    public function getStageDistanceMeters() as Number {
+        var d = totalDistanceMeters - stageStartDistanceMeters;
+        if (d < 0.0f) { return 0; }
+        return d.toNumber();
+    }
+
+    public function getCurrentHrZone() as Number {
+        for (var i = 0; i < hrZones.size(); i++) {
+            if (liveHeartRate < hrZones[i]) {
+                return i == 0 ? 1 : i;
+            }
+        }
+        return 5;
+    }
+
+    public function togglePause() as Void {
+        var now = System.getTimer();
+        if (isPaused) {
+            resumeTickMs = now;
+            isPaused = false;
+            if (_session != null) { (_session as ActivityRecording.Session).start(); }
+            vibrateClick();
+        } else {
+            var delta = now - resumeTickMs;
+            if (delta > 0) { pausedAccStageMs += delta; }
+            isPaused = true;
+            if (_session != null) { (_session as ActivityRecording.Session).stop(); }
+            vibrateClick();
+        }
+        WatchUi.requestUpdate();
+    }
+
+    public function advanceStage() as Boolean {
+        if (!isRunning) {
+            return false;
+        }
+        var now = System.getTimer();
+        var stageMs = getCurrentStageMs();
+        var stageSec = stageMs / 1000;
+        if (stageSec < 1) { stageSec = 1; }
+
+        var cur = getCurrentStage();
+        var avgHr = _stageHrCount > 0 ? (_stageHrSum / _stageHrCount) : liveHeartRate;
+
+        splits.add(new SplitRecord(cur.code, cur.title, stageSec, cur.targetSec, cur.category, avgHr));
+
+        if (cur.category == CAT_ROXZONE) {
+            totalRoxzoneSeconds += stageSec;
+        } else if (cur.category == CAT_RUN) {
+            if (run1PaceSecPerKm == 0) {
+                run1PaceSecPerKm = stageSec;
+            } else {
+                latestDriftSecPerKm = stageSec - run1PaceSecPerKm;
+            }
+        }
+
+        if (_session != null) {
+            (_session as ActivityRecording.Session).addLap();
+        }
+
+        totalBeforeStageMs += stageMs;
+        pausedAccStageMs = 0;
+        resumeTickMs = now;
+        stageStartElapsedMs = now;
+        stageStartDistanceMeters = totalDistanceMeters;
+        _stageHrSum = 0;
+        _stageHrCount = 0;
+        _roxAlertFired = false;
+        isPaused = false;
+
+        if (currentStageIdx + 1 < stages.size()) {
+            currentStageIdx += 1;
+            if (_fitSegField != null) {
+                (_fitSegField as FitContributor.Field).setData(currentStageIdx + 1);
+            }
+            vibrateForCategory(getCurrentStage().category);
+            WatchUi.requestUpdate();
+            return true;
+        } else {
+            finishAndSave();
+            return false;
+        }
+    }
+
+    public function undoLastSplit() as Void {
+        var count = splits.size();
+        if (count == 0 || currentStageIdx == 0) {
+            return;
+        }
+        var last = splits[count - 1];
+        splits = splits.slice(0, count - 1) as Array<SplitRecord>;
+        currentStageIdx -= 1;
+        if (last.category == CAT_ROXZONE) {
+            totalRoxzoneSeconds -= last.actualSec;
+            if (totalRoxzoneSeconds < 0) { totalRoxzoneSeconds = 0; }
+        }
+        var restoredMs = last.actualSec * 1000;
+        totalBeforeStageMs -= restoredMs;
+        if (totalBeforeStageMs < 0) { totalBeforeStageMs = 0; }
+        pausedAccStageMs = restoredMs + getCurrentStageMs();
+        resumeTickMs = System.getTimer();
+        isPaused = false;
+        vibrateClick();
+        WatchUi.requestUpdate();
+    }
+
+    public function finishAndSave() as Void {
+        isRunning = false;
+        cleanupHardware();
+
+        if (_fitRoxField != null) {
+            (_fitRoxField as FitContributor.Field).setData(totalRoxzoneSeconds);
+        }
+        if (_fitDriftField != null) {
+            (_fitDriftField as FitContributor.Field).setData(latestDriftSecPerKm);
+        }
+        if (_session != null) {
+            (_session as ActivityRecording.Session).stop();
+            (_session as ActivityRecording.Session).save();
+            _session = null;
+        }
+        transmitSessionToPhone();
+        vibrateForCategory(CAT_RUN);
+    }
+
+    public function discardRace() as Void {
+        isRunning = false;
+        cleanupHardware();
+        if (_session != null) {
+            (_session as ActivityRecording.Session).stop();
+            (_session as ActivityRecording.Session).discard();
+            _session = null;
+        }
+    }
+
+    private function transmitSessionToPhone() as Void {
+        var wireSegs = [] as Array<Communications.TransmitType>;
+        for (var i = 0; i < splits.size(); i++) {
+            var sp = splits[i];
+            wireSegs.add({
+                "c" => sp.code,
+                "a" => sp.actualSec,
+                "hr" => sp.avgHr
+            } as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>);
+        }
+        var payload = {
+            "title" => "Garmin · " + getFormatLabel(),
+            "div" => getDivisionLabel(),
+            "fmt" => formatIndex == 1 ? "halfSim" : (formatIndex == 2 ? "doubles" : "fullRace"),
+            "src" => "garmin",
+            "goal" => goalSeconds,
+            "segs" => wireSegs
+        } as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>;
+        Communications.transmit(payload, null, new SplitlineTransmitListener());
+    }
+
+    private function vibrateForCategory(cat as Number) as Void {
+        if (!(Attention has :vibrate)) { return; }
+        if (cat == CAT_ROXZONE) {
+            Attention.vibrate([new Attention.VibeProfile(80, 140), new Attention.VibeProfile(0, 70), new Attention.VibeProfile(80, 140)]);
+        } else if (cat == CAT_STATION) {
+            Attention.vibrate([new Attention.VibeProfile(100, 220)]);
+        } else {
+            Attention.vibrate([new Attention.VibeProfile(70, 150)]);
+        }
+    }
+
+    private function vibrateAlert() as Void {
+        if (Attention has :vibrate) {
+            Attention.vibrate([new Attention.VibeProfile(100, 120), new Attention.VibeProfile(0, 60), new Attention.VibeProfile(100, 120)]);
+        }
+    }
+
+    private function vibrateClick() as Void {
+        if (Attention has :vibrate) {
+            Attention.vibrate([new Attention.VibeProfile(50, 70)]);
+        }
+    }
+}
+
+class SplitlineTransmitListener extends Communications.ConnectionListener {
+    function initialize() {
+        ConnectionListener.initialize();
+    }
+
+    function onComplete() as Void {}
+    function onError() as Void {}
+}

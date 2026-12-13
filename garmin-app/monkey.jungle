@@ -1,0 +1,18 @@
+project.manifest = manifest.xml
+
+base.sourcePath = source
+base.resourcePath = resources
+
+# 54x54 launcher icon bucket
+fr170.resourcePath = resources;resources-icon-54
+fr170m.resourcePath = resources;resources-icon-54
+fr57042mm.resourcePath = resources;resources-icon-54
+venu441mm.resourcePath = resources;resources-icon-54
+vivoactive6.resourcePath = resources;resources-icon-54
+
+# 60x60 launcher icon bucket
+approachs7243mm.resourcePath = resources;resources-icon-60
+fenix843mm.resourcePath = resources;resources-icon-60
+fenix943mm.resourcePath = resources;resources-icon-60
+fenix9pro43mm.resourcePath = resources;resources-icon-60
+fenixe.resourcePath = resources;resources-icon-60

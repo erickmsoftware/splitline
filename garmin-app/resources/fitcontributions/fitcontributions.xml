@@ -1,0 +1,9 @@
+<fitContributions>
+    <fitField id="0" displayInChart="true" sortOrder="0" precision="0"
+        chartTitle="@Strings.FitSegIndexTitle" dataLabel="@Strings.FitSegIndexTitle"
+        unitLabel="@Strings.FitUnitStage" fillColor="#D4FF00" />
+    <fitField id="1" displayInActivitySummary="true" sortOrder="1" precision="0"
+        dataLabel="@Strings.FitRoxTotalTitle" unitLabel="@Strings.FitUnitSec" />
+    <fitField id="2" displayInActivitySummary="true" sortOrder="2" precision="0"
+        dataLabel="@Strings.FitCompDriftTitle" unitLabel="@Strings.FitUnitSecKm" />
+</fitContributions>

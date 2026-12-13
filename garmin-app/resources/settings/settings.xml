@@ -1,0 +1,33 @@
+<resources>
+    <properties>
+        <property id="goalMinutes" type="number">73</property>
+        <property id="divisionIndex" type="number">0</property>
+        <property id="formatIndex" type="number">0</property>
+        <property id="roxAlertSeconds" type="number">25</property>
+    </properties>
+
+    <settings>
+        <setting propertyKey="@Properties.goalMinutes" title="@Strings.PropGoalMinutesTitle">
+            <settingConfig type="numeric" min="25" max="150" />
+        </setting>
+        <setting propertyKey="@Properties.divisionIndex" title="@Strings.PropDivisionTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.PropDivisionOpenM</listEntry>
+                <listEntry value="1">@Strings.PropDivisionOpenW</listEntry>
+                <listEntry value="2">@Strings.PropDivisionProM</listEntry>
+                <listEntry value="3">@Strings.PropDivisionProW</listEntry>
+                <listEntry value="4">@Strings.PropDivisionDoubles</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.formatIndex" title="@Strings.PropFormatTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.PropFormatFull</listEntry>
+                <listEntry value="1">@Strings.PropFormatHalf</listEntry>
+                <listEntry value="2">@Strings.PropFormatDoubles</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.roxAlertSeconds" title="@Strings.PropRoxAlertTitle">
+            <settingConfig type="numeric" min="10" max="90" />
+        </setting>
+    </settings>
+</resources>

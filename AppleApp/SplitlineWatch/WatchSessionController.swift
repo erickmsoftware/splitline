@@ -1,0 +1,332 @@
+import Foundation
+import HealthKit
+import Observation
+import SplitlineCore
+import WatchConnectivity
+import WatchKit
+
+@MainActor
+@Observable
+final class WatchSessionController: NSObject, WCSessionDelegate {
+    nonisolated private static let cachedPlanKey = "splitline_cached_watch_plan_v1"
+
+    var selectedFormat: RaceFormat = .fullRace
+    var syncedPlan: RacePlan
+    var isRunning: Bool = false
+    var isPaused: Bool = false
+    var currentIndex: Int = 0
+    var accumulatedBeforeSegment: TimeInterval = 0
+    var currentSegmentStart: Date = Date()
+    var pausedAccumulatedInSegment: TimeInterval = 0
+    var completedSegments: [RecordedSegment] = []
+
+    var liveHeartRate: Int = 0
+    var liveSegmentHRSamples: [Int] = []
+    var run1BaselinePace: Double?
+    var lastSyncMessage: String = "Standalone Ready"
+    var finishedSummaryClock: String?
+
+    private let healthStore = HKHealthStore()
+    private var workoutSession: HKWorkoutSession?
+    private var workoutBuilder: HKLiveWorkoutBuilder?
+
+    override init() {
+        if let data = UserDefaults.standard.data(forKey: Self.cachedPlanKey),
+           let decoded = try? WatchSyncCodec.decodePlan(from: data) {
+            let division = RaceDivision.allCases.first { $0.shortCode == decoded.div } ?? .openMen
+            let format = RaceFormat(rawValue: decoded.fmt) ?? .fullRace
+            self.selectedFormat = format
+            self.syncedPlan = PacingEngine.generatePlan(
+                name: "Synced Plan",
+                goalSeconds: TimeInterval(decoded.goal),
+                division: division,
+                format: format,
+                archetype: .balancedHybrid
+            )
+            self.lastSyncMessage = "Synced \(division.shortCode)"
+        } else {
+            self.syncedPlan = PacingEngine.generatePlan(
+                name: "Default Plan",
+                goalSeconds: 4380,
+                division: .openMen,
+                format: .fullRace,
+                archetype: .balancedHybrid
+            )
+        }
+
+        super.init()
+
+        if WCSession.isSupported() {
+            let session = WCSession.default
+            session.delegate = self
+            session.activate()
+        }
+    }
+
+    func switchFormat(_ format: RaceFormat) {
+        selectedFormat = format
+        let goal: TimeInterval = switch format {
+        case .fullRace: 4380
+        case .doubles: 4080
+        case .halfSim: 2220
+        case .compromisedIntervals: 1920
+        }
+        syncedPlan = PacingEngine.generatePlan(
+            name: format.displayName,
+            goalSeconds: goal,
+            division: syncedPlan.division,
+            format: format,
+            archetype: syncedPlan.archetype
+        )
+    }
+
+    var currentSegment: RaceSegmentPlan {
+        syncedPlan.segments[min(currentIndex, max(0, syncedPlan.segments.count - 1))]
+    }
+
+    var nextSegment: RaceSegmentPlan? {
+        let next = currentIndex + 1
+        return next < syncedPlan.segments.count ? syncedPlan.segments[next] : nil
+    }
+
+    func segmentElapsed(at now: Date) -> TimeInterval {
+        if isPaused { return pausedAccumulatedInSegment }
+        return pausedAccumulatedInSegment + max(0, now.timeIntervalSince(currentSegmentStart))
+    }
+
+    func startSession() {
+        currentIndex = 0
+        accumulatedBeforeSegment = 0
+        pausedAccumulatedInSegment = 0
+        currentSegmentStart = Date()
+        completedSegments = []
+        liveSegmentHRSamples = []
+        run1BaselinePace = nil
+        finishedSummaryClock = nil
+        isPaused = false
+        isRunning = true
+
+        WKInterfaceDevice.current().play(.start)
+        startHealthKitWorkoutIfAvailable()
+    }
+
+    func togglePause() {
+        let now = Date()
+        if isPaused {
+            currentSegmentStart = now
+            isPaused = false
+            workoutSession?.resume()
+            WKInterfaceDevice.current().play(.click)
+        } else {
+            pausedAccumulatedInSegment += max(0, now.timeIntervalSince(currentSegmentStart))
+            isPaused = true
+            workoutSession?.pause()
+            WKInterfaceDevice.current().play(.stop)
+        }
+    }
+
+    func advanceStage() {
+        let now = Date()
+        let actual = max(1, segmentElapsed(at: now))
+        let seg = currentSegment
+        let avgHR = liveSegmentHRSamples.isEmpty ? (liveHeartRate > 0 ? liveHeartRate : nil) : (liveSegmentHRSamples.reduce(0, +) / liveSegmentHRSamples.count)
+
+        if seg.kind == .run(1), seg.distanceMeters > 0 {
+            run1BaselinePace = actual / (Double(seg.distanceMeters) / 1000.0)
+        }
+
+        completedSegments.append(
+            RecordedSegment(
+                id: seg.id,
+                order: seg.order,
+                kind: seg.kind,
+                title: seg.title,
+                specLabel: seg.specLabel,
+                distanceMeters: seg.distanceMeters,
+                targetDuration: seg.targetDuration,
+                actualDuration: actual.rounded(),
+                averageHeartRate: avgHR
+            )
+        )
+
+        accumulatedBeforeSegment += actual
+        liveSegmentHRSamples.removeAll()
+
+        if currentIndex + 1 < syncedPlan.segments.count {
+            currentIndex += 1
+            pausedAccumulatedInSegment = 0
+            currentSegmentStart = now
+            isPaused = false
+            playHaptic(for: currentSegment.kind)
+        } else {
+            finishAndSaveSession()
+        }
+    }
+
+    func undoLastSplit() {
+        guard let last = completedSegments.popLast() else { return }
+        let now = Date()
+        currentIndex = max(0, currentIndex - 1)
+        accumulatedBeforeSegment = max(0, accumulatedBeforeSegment - last.actualDuration)
+        pausedAccumulatedInSegment = last.actualDuration + segmentElapsed(at: now)
+        currentSegmentStart = now
+        isPaused = false
+        WKInterfaceDevice.current().play(.retry)
+    }
+
+    func finishAndSaveSession() {
+        let now = Date()
+        if completedSegments.count == currentIndex && currentIndex < syncedPlan.segments.count {
+            let rem = segmentElapsed(at: now)
+            if rem >= 2 {
+                let seg = currentSegment
+                completedSegments.append(
+                    RecordedSegment(
+                        id: seg.id,
+                        order: seg.order,
+                        kind: seg.kind,
+                        title: seg.title,
+                        specLabel: seg.specLabel,
+                        distanceMeters: seg.distanceMeters,
+                        targetDuration: seg.targetDuration,
+                        actualDuration: rem.rounded(),
+                        averageHeartRate: liveHeartRate > 0 ? liveHeartRate : nil
+                    )
+                )
+            }
+        }
+
+        let total = completedSegments.reduce(0.0) { $0 + $1.actualDuration }
+        finishedSummaryClock = SplitlineFormatters.formatClock(total, alwaysIncludeHours: total >= 3600)
+        isRunning = false
+        WKInterfaceDevice.current().play(.success)
+        endHealthKitWorkout()
+        sendCompletedToPhone()
+    }
+
+    func discardSession() {
+        isRunning = false
+        isPaused = false
+        completedSegments = []
+        workoutSession?.end()
+        workoutSession = nil
+        workoutBuilder = nil
+    }
+
+    private func playHaptic(for kind: SegmentKind) {
+        switch kind {
+        case .roxzone: WKInterfaceDevice.current().play(.notification)
+        case .station: WKInterfaceDevice.current().play(.directionUp)
+        case .run: WKInterfaceDevice.current().play(.start)
+        }
+    }
+
+    private func sendCompletedToPhone() {
+        guard WCSession.isSupported() else { return }
+        let wireSegs = completedSegments.map {
+            WatchCompletedSegmentWire(c: $0.kind.code, a: Int($0.actualDuration.rounded()), hr: $0.averageHeartRate)
+        }
+        let payload = WatchCompletedSessionPayload(
+            title: "Apple Watch · \(syncedPlan.format.shortLabel)",
+            div: syncedPlan.division.shortCode,
+            fmt: syncedPlan.format.rawValue,
+            src: "appleWatch",
+            goal: Int(syncedPlan.goalSeconds.rounded()),
+            segs: wireSegs
+        )
+        if let data = try? WatchSyncCodec.encodeCompleted(payload) {
+            WCSession.default.transferUserInfo(["splitline_completed_v1": data])
+        }
+    }
+
+    // MARK: - HealthKit Live Workout (Real Hardware / Safe on Simulator)
+
+    private func startHealthKitWorkoutIfAvailable() {
+        #if targetEnvironment(simulator)
+        liveHeartRate = 154
+        #else
+        guard HKHealthStore.isHealthDataAvailable() else { return }
+        let config = HKWorkoutConfiguration()
+        config.activityType = .mixedCardio
+        config.locationType = .indoor
+
+        do {
+            let session = try HKWorkoutSession(healthStore: healthStore, configuration: config)
+            let builder = session.associatedWorkoutBuilder()
+            builder.dataSource = HKLiveWorkoutDataSource(healthStore: healthStore, workoutConfiguration: config)
+            session.delegate = self
+            builder.delegate = self
+            self.workoutSession = session
+            self.workoutBuilder = builder
+            let start = Date()
+            session.startActivity(with: start)
+            builder.beginCollection(withStart: start) { _, _ in }
+        } catch {
+            // Non-fatal fallback
+        }
+        #endif
+    }
+
+    private func endHealthKitWorkout() {
+        #if !targetEnvironment(simulator)
+        let end = Date()
+        workoutSession?.end()
+        workoutBuilder?.endCollection(withEnd: end) { [weak self] _, _ in
+            self?.workoutBuilder?.finishWorkout { _, _ in }
+        }
+        #endif
+    }
+
+    // MARK: - WCSessionDelegate
+
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: (any Error)?) {}
+
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        guard let data = applicationContext["splitline_plan_v1"] as? Data else { return }
+        ingestPlanData(data)
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessageData messageData: Data) {
+        ingestPlanData(messageData)
+    }
+
+    private nonisolated func ingestPlanData(_ data: Data) {
+        guard let decoded = try? WatchSyncCodec.decodePlan(from: data) else { return }
+        UserDefaults.standard.set(data, forKey: Self.cachedPlanKey)
+        let division = RaceDivision.allCases.first { $0.shortCode == decoded.div } ?? .openMen
+        let format = RaceFormat(rawValue: decoded.fmt) ?? .fullRace
+        let rebuilt = PacingEngine.generatePlan(
+            name: "Synced Plan",
+            goalSeconds: TimeInterval(decoded.goal),
+            division: division,
+            format: format,
+            archetype: .balancedHybrid
+        )
+        Task { @MainActor in
+            self.selectedFormat = format
+            self.syncedPlan = rebuilt
+            self.lastSyncMessage = "Synced \(division.shortCode)"
+        }
+    }
+}
+
+#if !targetEnvironment(simulator)
+extension WatchSessionController: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {}
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: any Error) {}
+
+    nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
+
+    nonisolated func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>) {
+        guard let hrType = HKQuantityType.quantityType(forIdentifier: .heartRate),
+              collectedTypes.contains(hrType),
+              let stats = workoutBuilder.statistics(for: hrType),
+              let quantity = stats.mostRecentQuantity() else { return }
+        let bpm = Int(quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute())).rounded())
+        Task { @MainActor in
+            self.liveHeartRate = bpm
+            self.liveSegmentHRSamples.append(bpm)
+        }
+    }
+}
+#endif
