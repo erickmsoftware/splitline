@@ -80,9 +80,9 @@ struct RaceDetailView: View {
 
     private var heroSummaryPanel: some View {
         let total = max(1, session.totalDuration)
-        let runPct = session.totalRunDuration / total
-        let stPct = session.totalStationDuration / total
-        let roxPct = session.totalRoxzoneDuration / total
+        let runPct = min(1, max(0, session.totalRunDuration / total))
+        let stPct = min(1, max(0, session.totalStationDuration / total))
+        let roxPct = min(1, max(0, session.totalRoxzoneDuration / total))
 
         return ChronoPanel(elevated: true) {
             VStack(alignment: .leading, spacing: 14) {
@@ -110,13 +110,13 @@ struct RaceDetailView: View {
                     HStack(spacing: 2) {
                         RoundedRectangle(cornerRadius: 3)
                             .fill(SplitlineTheme.cyan)
-                            .frame(width: max(4, geo.size.width * runPct))
+                            .frame(width: max(0, geo.size.width * runPct))
                         RoundedRectangle(cornerRadius: 3)
                             .fill(SplitlineTheme.ember)
-                            .frame(width: max(4, geo.size.width * stPct))
+                            .frame(width: max(0, geo.size.width * stPct))
                         RoundedRectangle(cornerRadius: 3)
                             .fill(SplitlineTheme.amber)
-                            .frame(width: max(4, geo.size.width * roxPct))
+                            .frame(width: max(0, geo.size.width * roxPct))
                     }
                 }
                 .frame(height: 8)
@@ -170,11 +170,14 @@ struct RaceDetailView: View {
                 }
 
                 if runSegments.count >= 2 {
-                    let minPace = max(160, (runSegments.compactMap(\.paceSecPerKm).min() ?? 240) - 20)
-                    let maxPace = (runSegments.compactMap(\.paceSecPerKm).max() ?? 330) + 20
+                    let paces = runSegments.compactMap(\.paceSecPerKm).filter { $0.isFinite && $0 >= 0 }
+                    let rawMin = paces.min() ?? 240
+                    let rawMax = paces.max() ?? 330
+                    let minPace = max(0, rawMin - 20)
+                    let maxPace = max(minPace + 30, rawMax + 20)
 
                     Chart {
-                        RuleMark(y: .value("Run 1 Baseline", drift.run1PaceSecPerKm))
+                        RuleMark(y: .value("Run 1 Baseline", min(maxPace, max(minPace, drift.run1PaceSecPerKm))))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                             .foregroundStyle(SplitlineTheme.volt.opacity(0.65))
 
@@ -183,7 +186,7 @@ struct RaceDetailView: View {
                             BarMark(
                                 x: .value("Run", run.kind.code),
                                 yStart: .value("Baseline", minPace),
-                                yEnd: .value("Pace", pace),
+                                yEnd: .value("Pace", max(minPace, pace)),
                                 width: .fixed(20)
                             )
                             .foregroundStyle(

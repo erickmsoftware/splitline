@@ -174,9 +174,11 @@ struct RaceComparisonView: View {
                 }
 
                 if runRows.count >= 2 {
-                    let allDurations = runRows.flatMap { [$0.newerDuration, $0.olderDuration] }
-                    let minY = max(160, (allDurations.min() ?? 240) - 18)
-                    let maxY = (allDurations.max() ?? 330) + 18
+                    let allDurations = runRows.flatMap { [$0.newerDuration, $0.olderDuration] }.filter { $0.isFinite && $0 >= 0 }
+                    let rawMin = allDurations.min() ?? 240
+                    let rawMax = allDurations.max() ?? 330
+                    let minY = max(0, rawMin - 18)
+                    let maxY = max(minY + 30, rawMax + 18)
 
                     Chart {
                         ForEach(runRows) { row in

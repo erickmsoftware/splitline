@@ -172,8 +172,11 @@ struct LogsView: View {
                     }
 
                     if chronological.count >= 2 {
-                        let minSec = (chronological.map(\.totalDuration).min() ?? 4000) - 60
-                        let maxSec = (chronological.map(\.totalDuration).max() ?? 5000) + 60
+                        let durations = chronological.map(\.totalDuration).filter { $0.isFinite && $0 >= 0 }
+                        let rawMin = durations.min() ?? 4000
+                        let rawMax = durations.max() ?? 5000
+                        let minSec = max(0, rawMin - 60)
+                        let maxSec = max(minSec + 60, rawMax + 60)
                         Chart {
                             ForEach(Array(chronological.enumerated()), id: \.element.id) { idx, item in
                                 LineMark(

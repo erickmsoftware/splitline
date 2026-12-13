@@ -17,6 +17,7 @@ struct LiveRaceSessionView: View {
     @State private var isPaused: Bool = false
     @State private var completedSegments: [RecordedSegment] = []
     @State private var showFinishConfirm = false
+    @State private var isFinishing = false
     @State private var advanceTrigger: Int = 0
     @State private var audioCuesEnabled: Bool = true
     @State private var voiceCoachEnabled: Bool = false
@@ -431,9 +432,12 @@ struct LiveRaceSessionView: View {
     }
 
     private func finishAndSave(at now: Date) {
+        guard !isFinishing else { return }
+        isFinishing = true
+
         if completedSegments.count == currentIndex && currentIndex < plan.segments.count {
             let remainingElapsed = segmentElapsed(at: now)
-            if remainingElapsed >= 2 {
+            if remainingElapsed >= 2 || completedSegments.isEmpty {
                 let seg = currentPlanSegment
                 completedSegments.append(
                     RecordedSegment(
@@ -444,7 +448,7 @@ struct LiveRaceSessionView: View {
                         specLabel: seg.specLabel,
                         distanceMeters: seg.distanceMeters,
                         targetDuration: seg.targetDuration,
-                        actualDuration: remainingElapsed.rounded()
+                        actualDuration: max(1, remainingElapsed.rounded())
                     )
                 )
             }
@@ -460,11 +464,12 @@ struct LiveRaceSessionView: View {
             targetDuration: max(1, targetSum),
             segments: completedSegments
         )
-        appState.saveCompletedSession(session)
+        speechCoach.stop()
+        liveActivity.end()
         if audioCuesEnabled {
             AudioServicesPlaySystemSound(1025)
         }
-        liveActivity.end()
+        appState.completeLiveSession(session)
         dismiss()
     }
 

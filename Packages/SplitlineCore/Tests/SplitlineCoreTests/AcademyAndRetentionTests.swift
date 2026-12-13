@@ -120,4 +120,29 @@ struct AcademyAndRetentionTests {
         #expect(snapshot.milestones.first { $0.id == "ms-rules" }?.isUnlocked == true)
         #expect(snapshot.milestones.first { $0.id == "ms-cadence" }?.isUnlocked == false)
     }
+
+    @Test("Drift & Debrief engines stay finite on ultra-short 1-5s live test splits")
+    func shortLiveSplitSafety() {
+        let shortSegs = [
+            RecordedSegment(id: "sr1", order: 1, kind: .run(1), title: "Run 1", specLabel: "1,000 m", distanceMeters: 1000, targetDuration: 260, actualDuration: 5),
+            RecordedSegment(id: "ssk", order: 2, kind: .station(.skiErg), title: "SkiErg", specLabel: "1,000 m", distanceMeters: 0, targetDuration: 240, actualDuration: 3),
+            RecordedSegment(id: "sr2", order: 3, kind: .run(2), title: "Run 2", specLabel: "1,000 m", distanceMeters: 1000, targetDuration: 265, actualDuration: 4)
+        ]
+        let session = RaceSession(
+            title: "Quick Test",
+            date: Date(),
+            division: .openMen,
+            format: .fullRace,
+            source: .iPhoneLive,
+            targetDuration: 765,
+            segments: shortSegs
+        )
+        let drift = PacingEngine.analyzeDrift(session: session)
+        let insights = DebriefEngine.analyze(session: session)
+
+        #expect(drift.run1PaceSecPerKm.isFinite)
+        #expect(drift.averageCompromisedPaceSecPerKm.isFinite)
+        #expect(drift.averageDriftSecPerKm.isFinite)
+        #expect(insights.count == 3)
+    }
 }

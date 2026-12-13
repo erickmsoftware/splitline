@@ -58,7 +58,7 @@ final class HealthKitManager {
     }
 
     func saveHybridWorkout(session: RaceSession) async {
-        guard isAvailable && isAuthorized else { return }
+        guard isAvailable && isAuthorized && session.totalDuration >= 1 else { return }
         let start = session.date.addingTimeInterval(-session.totalDuration)
         let config = HKWorkoutConfiguration()
         config.activityType = .mixedCardio

@@ -166,6 +166,21 @@ final class AppState {
             case "detail":
                 selectedTab = .splits
                 selectedDetailSession = sessions.first { $0.format == .fullRace } ?? sessions.first
+            case "shortdetail":
+                selectedTab = .splits
+                selectedDetailSession = RaceSession(
+                    title: "Short Live Workout Test · FULL",
+                    date: Date(),
+                    division: profile.division,
+                    format: .fullRace,
+                    source: .iPhoneLive,
+                    targetDuration: 600,
+                    segments: [
+                        RecordedSegment(id: "short-r1", order: 1, kind: .run(1), title: "Run 1", specLabel: "1,000 m", distanceMeters: 1000, targetDuration: 260, actualDuration: 5),
+                        RecordedSegment(id: "short-sk", order: 2, kind: .station(.skiErg), title: "SkiErg", specLabel: "1,000 m", distanceMeters: 0, targetDuration: 240, actualDuration: 4),
+                        RecordedSegment(id: "short-r2", order: 3, kind: .run(2), title: "Run 2", specLabel: "1,000 m", distanceMeters: 1000, targetDuration: 265, actualDuration: 6)
+                    ]
+                )
             case "playbook":
                 selectedTab = .today
                 showingPlaybook = true
@@ -261,6 +276,20 @@ final class AppState {
         newlyCompletedSession = session
         Task {
             await healthKit.saveHybridWorkout(session: session)
+        }
+    }
+
+    func completeLiveSession(_ session: RaceSession) {
+        sessions.insert(session, at: 0)
+        recomputeLoadSnapshot()
+        persist()
+        activeLivePlan = nil
+        Task {
+            await healthKit.saveHybridWorkout(session: session)
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            self.newlyCompletedSession = session
         }
     }
 
