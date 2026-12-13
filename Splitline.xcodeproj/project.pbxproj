@@ -14,6 +14,7 @@
 		1DD96C7D6C07F3FE6E1CEE3D /* OnboardingFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D472CE6731EF3C5E6E9F6908 /* OnboardingFlowView.swift */; };
 		210F069DA66B5F7F2214836B /* RacePlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 101EA22A7C4E3DA9138C9DD4 /* RacePlanView.swift */; };
 		2BD85BF5A50F67799BD68F89 /* RaceDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C8DCB47CA8C653ECF7592D1 /* RaceDetailView.swift */; };
+		3133D78883156DDF277B60C5 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 361A2749096BA4FF46BFA55C /* PrivacyInfo.xcprivacy */; };
 		3F9F427E1D4C70BE2A369103 /* SegmentOverrideSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F0A82D1292D6EADD8446D66 /* SegmentOverrideSheet.swift */; };
 		454AE90345F1A08E92050916 /* SplitlineCountdownWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A48FEE9F505888B50AE8C63 /* SplitlineCountdownWidget.swift */; };
 		66615FE8D0E68ECD12FAFEB7 /* WatchSessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93398898EF8A4082CA538BF2 /* WatchSessionController.swift */; };
@@ -22,6 +23,7 @@
 		78BAE33A64EB638208DC120E /* SplitlineTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D8526779136346DF1C1D5E8 /* SplitlineTheme.swift */; };
 		7AC9A6CDE10C2CE06F7AE366 /* ConnectIQ in Frameworks */ = {isa = PBXBuildFile; productRef = 9D14CEF483628076E3120471 /* ConnectIQ */; };
 		7EF40643B49BE1B01E547121 /* LogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EF5CD3D6C53C73A1F7AD470 /* LogsView.swift */; };
+		81B50FE4F38256708C23D420 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A3FB28E1CF78DD7D4C2C3199 /* PrivacyInfo.xcprivacy */; };
 		8D7F403264079BF31F8EED19 /* SyncAndSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 350FE0EFD71720C65CDC10A6 /* SyncAndSettingsView.swift */; };
 		942EFC0DE98EC5F41D23A866 /* SplitlineCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9BE6E49EF431D7820356D9BD /* SplitlineCore */; };
 		9A7103148B2150B72EEC180E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 60871D71D5F9AA11A75931FC /* Assets.xcassets */; };
@@ -36,6 +38,7 @@
 		C734656C21CC8F463564F175 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1D6E828E6E10EBF0DEF9269B /* Assets.xcassets */; };
 		CCF2A5C9407336E1243DB9E7 /* LiveRaceSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95EE5A3B996C4D0925A29E96 /* LiveRaceSessionView.swift */; };
 		D2186024470A96F11D1265C3 /* PhoneWatchConnectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50C3474EA77076ED9B961D0C /* PhoneWatchConnectivity.swift */; };
+		D47B75BEE13C095FB5BD6D8F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6395CC02667C660C120A9003 /* PrivacyInfo.xcprivacy */; };
 		DE1682819D719A4852A2C6C9 /* RaceComparisonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BBE0756311B500414978845 /* RaceComparisonView.swift */; };
 		DEC70D7ABECEBCC141278C55 /* SplitlineCore in Frameworks */ = {isa = PBXBuildFile; productRef = 47C66E2AB8EC5A4B6E0D9E2C /* SplitlineCore */; };
 		E37428678CE164B991D343C9 /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68DC96A28596A9A1F9ACACA0 /* RootTabView.swift */; };
@@ -101,6 +104,7 @@
 		32151A4CCBFF950373073829 /* SplitlineApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitlineApp.swift; sourceTree = "<group>"; };
 		350FE0EFD71720C65CDC10A6 /* SyncAndSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncAndSettingsView.swift; sourceTree = "<group>"; };
 		3565B0A6E34A9FADB9D97C78 /* WatchActiveRaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchActiveRaceView.swift; sourceTree = "<group>"; };
+		361A2749096BA4FF46BFA55C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		3C51B49270864B2C31F11376 /* WatchLauncherView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLauncherView.swift; sourceTree = "<group>"; };
 		40EB4EB038142A6DE8C0948E /* ShareSplitCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSplitCardView.swift; sourceTree = "<group>"; };
 		4F5368E75742E85AF6A364AD /* GarminCompanionBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GarminCompanionBridge.swift; sourceTree = "<group>"; };
@@ -110,6 +114,7 @@
 		5BBE0756311B500414978845 /* RaceComparisonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaceComparisonView.swift; sourceTree = "<group>"; };
 		60871D71D5F9AA11A75931FC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6170AE57060965918DCBAD1A /* SplitlineCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SplitlineCore; path = Packages/SplitlineCore; sourceTree = SOURCE_ROOT; };
+		6395CC02667C660C120A9003 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		68DC96A28596A9A1F9ACACA0 /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootTabView.swift; sourceTree = "<group>"; };
 		833541C695B0BD982786A552 /* SplitlineWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SplitlineWatch.entitlements; sourceTree = "<group>"; };
 		8EF5CD3D6C53C73A1F7AD470 /* LogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsView.swift; sourceTree = "<group>"; };
@@ -119,6 +124,7 @@
 		96374C5E9BA9AECC1E295DBC /* ChronoComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChronoComponents.swift; sourceTree = "<group>"; };
 		9832AD85CC386C11034645EC /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
 		9F7FF78A308E96E96AAC2FF3 /* SplitlineWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SplitlineWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A3FB28E1CF78DD7D4C2C3199 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		BB5C4DB3F4B71722FAE79808 /* SplitlineWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SplitlineWidgets.entitlements; sourceTree = "<group>"; };
 		C02DF910B7F3CAA5203F126D /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		C7187AC7BF2AF5C6A7C69E5A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -233,6 +239,7 @@
 			children = (
 				1D6E828E6E10EBF0DEF9269B /* Assets.xcassets */,
 				C7187AC7BF2AF5C6A7C69E5A /* Info.plist */,
+				A3FB28E1CF78DD7D4C2C3199 /* PrivacyInfo.xcprivacy */,
 				FC5ECD19C437449CBE8034BC /* Splitline.entitlements */,
 				17618398FADE087D2BF57722 /* App */,
 				CF129EFA0CEFAFD6AA67F4A0 /* Services */,
@@ -247,6 +254,7 @@
 			isa = PBXGroup;
 			children = (
 				60871D71D5F9AA11A75931FC /* Assets.xcassets */,
+				6395CC02667C660C120A9003 /* PrivacyInfo.xcprivacy */,
 				833541C695B0BD982786A552 /* SplitlineWatch.entitlements */,
 				D18A7A05DE7A1C6DCF9802A3 /* SplitlineWatchApp.swift */,
 				3565B0A6E34A9FADB9D97C78 /* WatchActiveRaceView.swift */,
@@ -297,6 +305,7 @@
 			isa = PBXGroup;
 			children = (
 				06F0E0C24A4B7D0B3E0D234A /* Info.plist */,
+				361A2749096BA4FF46BFA55C /* PrivacyInfo.xcprivacy */,
 				2A48FEE9F505888B50AE8C63 /* SplitlineCountdownWidget.swift */,
 				F626371CACA9FF127D3B3338 /* SplitlineLiveActivityView.swift */,
 				BB5C4DB3F4B71722FAE79808 /* SplitlineWidgets.entitlements */,
@@ -387,6 +396,7 @@
 			buildConfigurationList = 0829B45E6D0B7609E0C1DBEE /* Build configuration list for PBXNativeTarget "SplitlineWidgets" */;
 			buildPhases = (
 				79C22C319DE85D3F40099B45 /* Sources */,
+				F709322427C8151A9943AFC6 /* Resources */,
 				ECA1363A2E9A5CB520495EA6 /* Frameworks */,
 			);
 			buildRules = (
@@ -410,6 +420,18 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					26C5AC6359CE61EAB567BF80 = {
+						DevelopmentTeam = QA54PKWZ5Z;
+						ProvisioningStyle = Automatic;
+					};
+					4AB7792201DFC8B7A3E3B387 = {
+						DevelopmentTeam = QA54PKWZ5Z;
+						ProvisioningStyle = Automatic;
+					};
+					ECF4FE64E6A8F9027DE94E7E = {
+						DevelopmentTeam = QA54PKWZ5Z;
+						ProvisioningStyle = Automatic;
+					};
 				};
 			};
 			buildConfigurationList = F2E8DC7F061A8665782D1219 /* Build configuration list for PBXProject "Splitline" */;
@@ -443,6 +465,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				9A7103148B2150B72EEC180E /* Assets.xcassets in Resources */,
+				D47B75BEE13C095FB5BD6D8F /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -451,6 +474,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				C734656C21CC8F463564F175 /* Assets.xcassets in Resources */,
+				81B50FE4F38256708C23D420 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F709322427C8151A9943AFC6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3133D78883156DDF277B60C5 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -585,12 +617,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = AppleApp/SplitlineWatch/SplitlineWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = QA54PKWZ5Z;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Splitline;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Splitline records heart rate and workout telemetry during hybrid sessions.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Splitline saves completed hybrid sessions to Apple Health.";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.erickmurillo.splitline;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.watchkitapp;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -670,6 +706,10 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = AppleApp/Splitline/Splitline.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = QA54PKWZ5Z;
+				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AppleApp/Splitline/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Splitline;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
@@ -686,6 +726,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -699,12 +740,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = AppleApp/SplitlineWatch/SplitlineWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = QA54PKWZ5Z;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Splitline;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Splitline records heart rate and workout telemetry during hybrid sessions.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Splitline saves completed hybrid sessions to Apple Health.";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.erickmurillo.splitline;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.watchkitapp;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -719,6 +764,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AppleApp/SplitlineWidgets/SplitlineWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = QA54PKWZ5Z;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = AppleApp/SplitlineWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -727,6 +775,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.widgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -740,6 +789,9 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AppleApp/SplitlineWidgets/SplitlineWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = QA54PKWZ5Z;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = AppleApp/SplitlineWidgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -748,6 +800,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.widgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -763,6 +816,10 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = AppleApp/Splitline/Splitline.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = QA54PKWZ5Z;
+				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AppleApp/Splitline/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Splitline;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
@@ -779,6 +836,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
