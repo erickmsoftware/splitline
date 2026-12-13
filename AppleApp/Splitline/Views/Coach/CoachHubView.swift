@@ -352,24 +352,24 @@ struct CoachHubView: View {
 
             ForEach(tutorials) { tutorial in
                 let isMastered = appState.completedLessonIDs.contains(tutorial.id)
+                let guide = StationVisualGuideEngine.guide(
+                    for: tutorial.station,
+                    division: appState.profile.division,
+                    useMetric: appState.profile.useMetricUnits
+                )
                 Button {
                     appState.selectedTutorial = tutorial
                 } label: {
                     ChronoPanel {
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 8) {
-                                Text(String(format: "%02d · %@", tutorial.orderNumber, tutorial.station.compactCode))
+                                Text(tutorial.officialSpec)
                                     .font(SplitlineTheme.chronoDigits(11, weight: .bold))
                                     .foregroundStyle(SplitlineTheme.ember)
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 3)
                                     .background(SplitlineTheme.ember.opacity(0.15))
                                     .clipShape(RoundedRectangle(cornerRadius: 5))
-                                    .lineLimit(1)
-
-                                Text(tutorial.officialSpec)
-                                    .font(SplitlineTheme.chronoDigits(11, weight: .bold))
-                                    .foregroundStyle(SplitlineTheme.chalk)
                                     .lineLimit(1)
 
                                 Spacer()
@@ -387,7 +387,9 @@ struct CoachHubView: View {
                                 }
                             }
 
-                            HStack {
+                            HStack(spacing: 12) {
+                                StationThumbnailBadge(guide: guide, orderNumber: tutorial.orderNumber)
+
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(tutorial.station.displayName)
                                         .font(.subheadline.weight(.bold))
@@ -398,7 +400,7 @@ struct CoachHubView: View {
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
                                 }
-                                Spacer()
+                                Spacer(minLength: 4)
                                 Image(systemName: "chevron.right")
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(SplitlineTheme.slate)
@@ -415,6 +417,14 @@ struct CoachHubView: View {
 
     private var hyrox101Section: some View {
         VStack(alignment: .leading, spacing: 16) {
+            HyroxCourseMapCard(
+                division: appState.profile.division,
+                useMetric: appState.profile.useMetricUnits
+            ) { station in
+                appState.selectedTutorial = BeginnerAcademyEngine
+                    .stationTutorials(for: appState.profile.division, useMetric: appState.profile.useMetricUnits)
+                    .first(where: { $0.station == station })
+            }
             firstRaceEstimatorCard
             foundationsLessonsCard
             rulesSelfCheckCard

@@ -273,60 +273,79 @@ struct RacePlanView: View {
             ChronoPanel(padding: 0) {
                 VStack(spacing: 0) {
                     ForEach(Array(appState.activePlan.segments.enumerated()), id: \.element.id) { idx, seg in
-                        Button {
-                            if !appState.storeKit.effectiveProAccess && !seg.isCustomOverride && appState.customOverrides.count >= 1 {
-                                appState.showToast("Splitline Pro unlocks unlimited segment locks")
-                                appState.showingPaywall = true
-                            } else {
-                                editingSegment = seg
-                            }
-                        } label: {
-                            HStack(spacing: 10) {
-                                SegmentCodeBadge(kind: seg.kind)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 6) {
-                                        Text(seg.title)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(SplitlineTheme.chalk)
-                                        if seg.isCustomOverride {
-                                            Text("LOCKED")
-                                                .font(SplitlineTheme.chronoDigits(9, weight: .bold))
-                                                .foregroundStyle(SplitlineTheme.volt)
-                                                .padding(.horizontal, 4)
-                                                .padding(.vertical, 1)
-                                                .background(SplitlineTheme.volt.opacity(0.14))
-                                                .clipShape(RoundedRectangle(cornerRadius: 3))
-                                        }
-                                    }
-                                    Text(seg.specLabel)
-                                        .font(.caption2)
-                                        .foregroundStyle(SplitlineTheme.slate)
+                        HStack(spacing: 8) {
+                            Button {
+                                if !appState.storeKit.effectiveProAccess && !seg.isCustomOverride && appState.customOverrides.count >= 1 {
+                                    appState.showToast("Splitline Pro unlocks unlimited segment locks")
+                                    appState.showingPaywall = true
+                                } else {
+                                    editingSegment = seg
                                 }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    SegmentCodeBadge(kind: seg.kind)
 
-                                Spacer()
-
-                                VStack(alignment: .trailing, spacing: 2) {
-                                    Text(SplitlineFormatters.formatClock(seg.targetDuration))
-                                        .font(SplitlineTheme.chronoDigits(16, weight: .bold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(SplitlineTheme.chalk)
-                                    if let penalty = seg.compromisedPenaltySecPerKm, penalty >= 2 {
-                                        Text("+\(Int(penalty.rounded()))s drift")
-                                            .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
-                                            .foregroundStyle(SplitlineTheme.ember)
-                                    } else if let cum = cumulativeByID[seg.id] {
-                                        Text("@ \(SplitlineFormatters.formatClock(cum, alwaysIncludeHours: cum >= 3600))")
-                                            .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
+                                            Text(seg.title)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(SplitlineTheme.chalk)
+                                            if seg.isCustomOverride {
+                                                Text("LOCKED")
+                                                    .font(SplitlineTheme.chronoDigits(9, weight: .bold))
+                                                    .foregroundStyle(SplitlineTheme.volt)
+                                                    .padding(.horizontal, 4)
+                                                    .padding(.vertical, 1)
+                                                    .background(SplitlineTheme.volt.opacity(0.14))
+                                                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                                            }
+                                        }
+                                        Text(seg.specLabel)
+                                            .font(.caption2)
                                             .foregroundStyle(SplitlineTheme.slate)
                                     }
+
+                                    Spacer()
+
+                                    VStack(alignment: .trailing, spacing: 2) {
+                                        Text(SplitlineFormatters.formatClock(seg.targetDuration))
+                                            .font(SplitlineTheme.chronoDigits(16, weight: .bold))
+                                            .monospacedDigit()
+                                            .foregroundStyle(SplitlineTheme.chalk)
+                                        if let penalty = seg.compromisedPenaltySecPerKm, penalty >= 2 {
+                                            Text("+\(Int(penalty.rounded()))s drift")
+                                                .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
+                                                .foregroundStyle(SplitlineTheme.ember)
+                                        } else if let cum = cumulativeByID[seg.id] {
+                                            Text("@ \(SplitlineFormatters.formatClock(cum, alwaysIncludeHours: cum >= 3600))")
+                                                .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
+                                                .foregroundStyle(SplitlineTheme.slate)
+                                        }
+                                    }
                                 }
+                                .contentShape(Rectangle())
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 11)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+
+                            if let station = seg.kind.stationValue {
+                                Button {
+                                    appState.selectedTutorial = BeginnerAcademyEngine
+                                        .stationTutorials(for: appState.profile.division, useMetric: appState.profile.useMetricUnits)
+                                        .first(where: { $0.station == station })
+                                } label: {
+                                    Image(systemName: "figure.strengthtraining.traditional")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundStyle(SplitlineTheme.cyan)
+                                        .frame(width: 28, height: 28)
+                                        .background(SplitlineTheme.cyan.opacity(0.14))
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("View \(seg.title) form guide")
+                            }
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
 
                         if idx < appState.activePlan.segments.count - 1 {
                             HairlineDivider()

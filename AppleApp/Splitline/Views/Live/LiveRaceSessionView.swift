@@ -17,6 +17,7 @@ struct LiveRaceSessionView: View {
     @State private var isPaused: Bool = false
     @State private var completedSegments: [RecordedSegment] = []
     @State private var showFinishConfirm = false
+    @State private var activeFormTutorial: StationTutorial?
     @State private var isFinishing = false
     @State private var advanceTrigger: Int = 0
     @State private var audioCuesEnabled: Bool = true
@@ -72,6 +73,11 @@ struct LiveRaceSessionView: View {
             Button("Save Completed Splits") { finishAndSave(at: Date()) }
             Button("Discard Session", role: .destructive) { dismiss() }
             Button("Resume", role: .cancel) {}
+        }
+        .sheet(item: $activeFormTutorial) { tutorial in
+            StationTutorialSheet(tutorial: tutorial)
+                .environment(appState)
+                .preferredColorScheme(.dark)
         }
     }
 
@@ -192,6 +198,22 @@ struct LiveRaceSessionView: View {
                 Text("STAGE \(currentIndex + 1) OF \(plan.segments.count)")
                     .font(SplitlineTheme.chronoDigits(11, weight: .bold))
                     .foregroundStyle(SplitlineTheme.slate)
+                if let station = seg.kind.stationValue {
+                    Button {
+                        activeFormTutorial = BeginnerAcademyEngine
+                            .stationTutorials(for: appState.profile.division, useMetric: appState.profile.useMetricUnits)
+                            .first(where: { $0.station == station })
+                    } label: {
+                        Label("Form", systemImage: "figure.strengthtraining.traditional")
+                            .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(SplitlineTheme.cyan.opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
 
             Text(seg.title.uppercased())

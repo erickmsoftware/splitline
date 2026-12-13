@@ -7,6 +7,16 @@ struct StationTutorialSheet: View {
 
     let tutorial: StationTutorial
 
+    @State private var selectedStepIndex: Int = 0
+
+    private var visualGuide: StationVisualGuide {
+        StationVisualGuideEngine.guide(
+            for: tutorial.station,
+            division: appState.profile.division,
+            useMetric: appState.profile.useMetricUnits
+        )
+    }
+
     private var isMastered: Bool {
         appState.completedLessonIDs.contains(tutorial.id)
     }
@@ -20,8 +30,14 @@ struct StationTutorialSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     headerCard
+                    StationFormHeroCard(
+                        tutorial: tutorial,
+                        guide: visualGuide,
+                        selectedStepIndex: $selectedStepIndex
+                    )
                     standardCard
                     executionStepsCard
+                    FormPassVsNoRepCard(guide: visualGuide, useMetric: appState.profile.useMetricUnits)
                     noRepTrapsCard
                     pacingAndDrillCard
                     actionBar
@@ -105,18 +121,31 @@ struct StationTutorialSheet: View {
             VStack(alignment: .leading, spacing: 12) {
                 MicroLabel("3-STEP EXECUTION BLUEPRINT", color: SplitlineTheme.volt)
                 ForEach(Array(tutorial.executionSteps.enumerated()), id: \.offset) { idx, cue in
-                    HStack(alignment: .top, spacing: 10) {
-                        Text(String(format: "%02d", idx + 1))
-                            .font(SplitlineTheme.chronoDigits(12, weight: .bold))
-                            .foregroundStyle(SplitlineTheme.obsidian)
-                            .frame(width: 26, height: 22)
-                            .background(SplitlineTheme.volt)
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        Text(cue)
-                            .font(.subheadline)
-                            .foregroundStyle(SplitlineTheme.chalk)
-                            .fixedSize(horizontal: false, vertical: true)
+                    let isSelected = idx == selectedStepIndex
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            selectedStepIndex = idx
+                        }
+                    } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Text(String(format: "%02d", idx + 1))
+                                .font(SplitlineTheme.chronoDigits(12, weight: .bold))
+                                .foregroundStyle(isSelected ? SplitlineTheme.obsidian : SplitlineTheme.volt)
+                                .frame(width: 26, height: 22)
+                                .background(isSelected ? SplitlineTheme.volt : SplitlineTheme.volt.opacity(0.14))
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            Text(cue)
+                                .font(.subheadline)
+                                .foregroundStyle(isSelected ? SplitlineTheme.chalk : SplitlineTheme.slate)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(isSelected ? SplitlineTheme.volt.opacity(0.08) : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
