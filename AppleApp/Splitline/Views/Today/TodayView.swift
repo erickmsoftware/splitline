@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 import SplitlineCore
 import UniformTypeIdentifiers
@@ -13,6 +14,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     brandTopBar
                     commandHeader
+                    predictedFinishTrendCard
                     if appState.guidedModeEnabled && !appState.dismissedStarterCard {
                         starterGuideCard
                     }
@@ -98,6 +100,76 @@ struct TodayView: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private var predictedFinishTrendCard: some View {
+        let trend = appState.performanceTrend
+        return Button {
+            appState.showingBenchmarks = true
+        } label: {
+            ChronoPanel(elevated: true) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        MicroLabel("PREDICTED FINISH & PERCENTILE", color: SplitlineTheme.cyan)
+                        Spacer()
+                        Text("TOP \(trend.overallTopPercentile)% · \(appState.profile.division.shortCode)")
+                            .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.obsidian)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(SplitlineTheme.cyan)
+                            .clipShape(Capsule())
+                    }
+
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(SplitlineFormatters.formatClock(trend.currentPredictedFullSeconds, alwaysIncludeHours: true))
+                            .font(SplitlineTheme.heroDigits(34))
+                            .monospacedDigit()
+                            .foregroundStyle(trend.deltaVsGoalSeconds <= 0 ? SplitlineTheme.mint : SplitlineTheme.volt)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(SplitlineFormatters.formatDelta(trend.deltaVsGoalSeconds)) vs goal")
+                                .font(SplitlineTheme.chronoDigits(11, weight: .bold))
+                                .foregroundStyle(trend.deltaVsGoalSeconds <= 0 ? SplitlineTheme.mint : SplitlineTheme.amber)
+                            if let baseDelta = trend.deltaVsBaselineSeconds, baseDelta != 0 {
+                                Text("\(SplitlineFormatters.formatDelta(baseDelta)) trend")
+                                    .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
+                                    .foregroundStyle(baseDelta < 0 ? SplitlineTheme.mint : SplitlineTheme.ember)
+                            }
+                        }
+
+                        Spacer()
+
+                        if trend.historyPoints.count >= 2 {
+                            Chart(trend.historyPoints.suffix(6)) { pt in
+                                LineMark(
+                                    x: .value("Date", pt.date),
+                                    y: .value("Predicted", pt.predictedFullSeconds / 60.0)
+                                )
+                                .foregroundStyle(SplitlineTheme.volt)
+                                .lineStyle(StrokeStyle(lineWidth: 2))
+
+                                PointMark(
+                                    x: .value("Date", pt.date),
+                                    y: .value("Predicted", pt.predictedFullSeconds / 60.0)
+                                )
+                                .foregroundStyle(SplitlineTheme.cyan)
+                                .symbolSize(18)
+                            }
+                            .chartXAxis(.hidden)
+                            .chartYAxis(.hidden)
+                            .frame(width: 84, height: 34)
+                        }
+                    }
+
+                    Text(trend.biggestGainSummary)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(SplitlineTheme.slate)
+                        .lineLimit(2)
+                }
+            }
+        }
+        .buttonStyle(ChronoPressStyle())
     }
 
     private var commandHeader: some View {
@@ -442,7 +514,7 @@ struct TodayView: View {
                         appState.launchLiveSession(format: workout.launchFormat)
                     }
                     HardwareGhostButton(title: "Send to Watch", systemImage: "arrow.triangle.2.circlepath") {
-                        appState.syncPlanToWatches()
+                        appState.pushPrescribedWorkoutToWatches()
                     }
                 }
                 .padding(.top, 4)

@@ -30,6 +30,8 @@ public struct WatchPlanPayload: Codable, Hashable, Sendable {
     public let metric: Bool?
     public let rox: Int?
     public let coach: Bool?
+    public let mode: String?
+    public let label: String?
     public let segs: [WatchPlanSegmentWire]
 
     public init(
@@ -42,6 +44,8 @@ public struct WatchPlanPayload: Codable, Hashable, Sendable {
         metric: Bool? = nil,
         rox: Int? = nil,
         coach: Bool? = nil,
+        mode: String? = nil,
+        label: String? = nil,
         segs: [WatchPlanSegmentWire]
     ) {
         self.v = v
@@ -53,10 +57,19 @@ public struct WatchPlanPayload: Codable, Hashable, Sendable {
         self.metric = metric
         self.rox = rox
         self.coach = coach
+        self.mode = mode
+        self.label = label
         self.segs = segs
     }
 
-    public init(plan: RacePlan, useMetric: Bool = true, roxAlertSeconds: Int = 25, coachEnabled: Bool = true) {
+    public init(
+        plan: RacePlan,
+        useMetric: Bool = true,
+        roxAlertSeconds: Int = 25,
+        coachEnabled: Bool = true,
+        mode: String? = nil,
+        label: String? = nil
+    ) {
         self.v = 1
         self.id = plan.id.uuidString
         self.div = plan.division.shortCode
@@ -66,6 +79,8 @@ public struct WatchPlanPayload: Codable, Hashable, Sendable {
         self.metric = useMetric
         self.rox = roxAlertSeconds
         self.coach = coachEnabled
+        self.mode = mode
+        self.label = label
         self.segs = plan.segments.map { seg in
             WatchPlanSegmentWire(
                 c: seg.kind.code,
@@ -125,13 +140,17 @@ public enum WatchSyncCodec {
         _ plan: RacePlan,
         useMetric: Bool = true,
         roxAlertSeconds: Int = 25,
-        coachEnabled: Bool = true
+        coachEnabled: Bool = true,
+        mode: String? = nil,
+        label: String? = nil
     ) throws -> Data {
         let payload = WatchPlanPayload(
             plan: plan,
             useMetric: useMetric,
             roxAlertSeconds: roxAlertSeconds,
-            coachEnabled: coachEnabled
+            coachEnabled: coachEnabled,
+            mode: mode,
+            label: label
         )
         return try JSONEncoder().encode(payload)
     }
@@ -140,15 +159,59 @@ public enum WatchSyncCodec {
         _ plan: RacePlan,
         useMetric: Bool = true,
         roxAlertSeconds: Int = 25,
-        coachEnabled: Bool = true
+        coachEnabled: Bool = true,
+        mode: String? = nil,
+        label: String? = nil
     ) throws -> String {
         let data = try encodePlan(
             plan,
             useMetric: useMetric,
             roxAlertSeconds: roxAlertSeconds,
-            coachEnabled: coachEnabled
+            coachEnabled: coachEnabled,
+            mode: mode,
+            label: label
         )
         return String(decoding: data, as: UTF8.self)
+    }
+
+    public static func toRacePlan(from payload: WatchPlanPayload, fallbackMetric: Bool = true) -> RacePlan {
+        let division = RaceDivision.allCases.first { $0.shortCode == payload.div } ?? .openMen
+        let format = RaceFormat(rawValue: payload.fmt) ?? .fullRace
+        let effectiveMetric = payload.metric ?? fallbackMetric
+
+        if payload.segs.isEmpty {
+            return PacingEngine.generatePlan(
+                name: payload.label ?? "Synced Plan",
+                goalSeconds: TimeInterval(max(300, payload.goal)),
+                division: division,
+                format: format,
+                archetype: .balancedHybrid,
+                useMetricUnits: effectiveMetric
+            )
+        }
+
+        let segments: [RaceSegmentPlan] = payload.segs.enumerated().map { idx, wire in
+            let kind = decodeSegmentKind(code: wire.c)
+            return RaceSegmentPlan(
+                id: "sync-\(idx + 1)-\(wire.c)",
+                order: idx + 1,
+                kind: kind,
+                title: wire.n,
+                specLabel: wire.s,
+                distanceMeters: kind.isRun ? 1000 : 0,
+                targetDuration: TimeInterval(max(1, wire.t)),
+                isCustomOverride: true
+            )
+        }
+        return RacePlan(
+            id: UUID(uuidString: payload.id) ?? UUID(),
+            name: payload.label ?? "Synced Plan",
+            division: division,
+            format: format,
+            archetype: .balancedHybrid,
+            goalSeconds: TimeInterval(max(60, payload.goal)),
+            segments: segments
+        )
     }
 
     public static func decodePlan(from data: Data) throws -> WatchPlanPayload {

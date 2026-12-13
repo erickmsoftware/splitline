@@ -84,7 +84,11 @@ struct LogsView: View {
                     .foregroundStyle(SplitlineTheme.cyan)
 
                     Button {
-                        appState.showingLogRace = true
+                        if appState.canLogAdditionalSession {
+                            appState.showingLogRace = true
+                        } else {
+                            appState.showingPaywall = true
+                        }
                     } label: {
                         Label("Log", systemImage: "plus")
                             .font(.caption.weight(.bold))

@@ -39,8 +39,9 @@ class RaceSummaryView extends WatchUi.View {
         // Delta vs Target
         var deltaColor = _model.lastFinishDeltaSec <= 0 ? 0x2EE59D : 0xFF5722;
         var yDelta = (h * 0.45).toNumber();
+        var deltaSuffix = _model.isGhostMode() ? " VS PR" : " VS PLAN";
         dc.setColor(deltaColor, Graphics.COLOR_TRANSPARENT);
-        WatchLayout.drawFittedText(dc, cx, yDelta, Graphics.FONT_XTINY, Graphics.FONT_XTINY, WatchLayout.formatDelta(_model.lastFinishDeltaSec) + " VS PLAN", Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yDelta + 8, 18));
+        WatchLayout.drawFittedText(dc, cx, yDelta, Graphics.FONT_XTINY, Graphics.FONT_XTINY, WatchLayout.formatDelta(_model.lastFinishDeltaSec) + deltaSuffix, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yDelta + 8, 18));
 
         // 3-column chord-safe breakdown: RUN / STN / ROX
         var colYLabel = (h * 0.55).toNumber();

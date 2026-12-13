@@ -47,13 +47,13 @@ struct PaywallView: View {
     private var featureMatrix: some View {
         ChronoPanel {
             VStack(alignment: .leading, spacing: 12) {
-                featureRow("Compromised Run Drift Analytics", "Pinpoint exact stations causing late-race pace fade")
+                featureRow("Daily Workouts & Ghost PR on Watch", "Push Coach intervals, today's Rx & Ghost PR pacer to Garmin + Apple Watch")
                 HairlineDivider()
-                featureRow("Dual-Watch Plan Sync", "Push split targets to Apple Watch & Garmin Connect IQ")
+                featureRow("Finish Trajectory & Division Percentiles", "Rolling full-race prediction curve and Top-% benchmarks")
                 HairlineDivider()
-                featureRow("Binary Garmin .FIT Import & Export", "Round-trip lap telemetry without Garmin Connect+")
+                featureRow("Compromised Drift & Binary .FIT Telemetry", "Pinpoint pace fade stations and round-trip .FIT files")
                 HairlineDivider()
-                featureRow("Concurrent Load Prescription", "Balance 7-day aerobic & muscular fatigue before race day")
+                featureRow("Unlimited Custom Splits & iCloud Backup", "Full custom pace overrides, unlimited race logs & iCloud sync")
             }
         }
     }
@@ -161,6 +161,23 @@ struct PaywallView: View {
                     .font(.caption)
                     .foregroundStyle(SplitlineTheme.amber)
             }
+
+            Text("Subscription renews automatically unless cancelled at least 24 hours before the end of the billing period. Manage subscriptions in Apple Account Settings.")
+                .font(.caption2)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(SplitlineTheme.slate)
+                .padding(.top, 4)
+
+            HStack(spacing: 16) {
+                if let termsURL = URL(string: "https://erickmsoftware.github.io/splitline/terms.html") {
+                    Link("Terms of Use", destination: termsURL)
+                }
+                if let privacyURL = URL(string: "https://erickmsoftware.github.io/splitline/privacy.html") {
+                    Link("Privacy Policy", destination: privacyURL)
+                }
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(SplitlineTheme.cyan)
         }
     }
 

@@ -78,7 +78,7 @@ struct WatchActiveRaceView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Spacer()
-                Text(SplitlineFormatters.formatDelta(delta))
+                Text(controller.syncedMode == "ghost" ? "PR \(SplitlineFormatters.formatDelta(delta))" : SplitlineFormatters.formatDelta(delta))
                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(delta <= 0 ? mint : ember)
                     .lineLimit(1)
@@ -187,7 +187,7 @@ struct WatchActiveRaceView: View {
         let projected = max(60, controller.syncedPlan.goalSeconds + delta)
 
         return VStack(alignment: .leading, spacing: 6) {
-            Text("PROJECTED FINISH")
+            Text(controller.syncedMode == "ghost" ? "PROJECTED VS PR" : "PROJECTED FINISH")
                 .font(.system(size: 9.5, weight: .bold))
                 .foregroundStyle(volt)
 

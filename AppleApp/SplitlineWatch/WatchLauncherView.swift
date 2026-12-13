@@ -87,6 +87,25 @@ struct WatchLauncherView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
 
+                if controller.syncedMode == "ghost" || controller.syncedMode == "workout" {
+                    let isGhost = controller.syncedMode == "ghost"
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(isGhost ? mint : cyan)
+                            .frame(width: 6, height: 6)
+                        Text(isGhost ? "GHOST PR LOADED" : "WORKOUT · \((controller.syncedLabel ?? "SYNCED").uppercased())")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(isGhost ? mint : cyan)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background((isGhost ? mint : cyan).opacity(0.14))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text("GOAL FINISH")

@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 import SplitlineCore
 
@@ -24,6 +25,8 @@ struct StationBenchmarksView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     heroRankCard(overview)
+                    finishTrendChartCard
+                    divisionPercentilesCard
                     stationMatrixCard(overview)
                     calculatorsCard
                 }
@@ -103,6 +106,140 @@ struct StationBenchmarksView: View {
                         }
                     }
                 }
+
+                if let bestID = appState.performanceTrend.bestFullRaceSessionID,
+                   let bestSession = appState.sessions.first(where: { $0.id == bestID }) {
+                    HairlineDivider()
+                    HardwareVoltButton(title: "Push Ghost PR to Watch", systemImage: "figure.run") {
+                        appState.pushGhostPRToWatches(session: bestSession)
+                    }
+                }
+            }
+        }
+    }
+
+    private var finishTrendChartCard: some View {
+        let trend = appState.performanceTrend
+        return ChronoPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    MicroLabel("PREDICTED FINISH TRAJECTORY", color: SplitlineTheme.cyan)
+                    Spacer()
+                    Text("TOP \(trend.overallTopPercentile)%")
+                        .font(SplitlineTheme.chronoDigits(11, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.mint)
+                }
+
+                if trend.historyPoints.isEmpty {
+                    Text("Complete a race or half sim to unlock predicted finish time trends.")
+                        .font(.caption)
+                        .foregroundStyle(SplitlineTheme.slate)
+                } else {
+                    Chart {
+                        RuleMark(y: .value("Goal", appState.profile.goalFinishSeconds / 60.0))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                            .foregroundStyle(SplitlineTheme.volt.opacity(0.65))
+
+                        ForEach(trend.historyPoints) { pt in
+                            AreaMark(
+                                x: .value("Date", pt.date),
+                                y: .value("Minutes", pt.predictedFullSeconds / 60.0)
+                            )
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [SplitlineTheme.cyan.opacity(0.28), .clear],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+
+                            LineMark(
+                                x: .value("Date", pt.date),
+                                y: .value("Minutes", pt.predictedFullSeconds / 60.0)
+                            )
+                            .foregroundStyle(SplitlineTheme.cyan)
+                            .lineStyle(StrokeStyle(lineWidth: 2))
+
+                            PointMark(
+                                x: .value("Date", pt.date),
+                                y: .value("Minutes", pt.predictedFullSeconds / 60.0)
+                            )
+                            .foregroundStyle(SplitlineTheme.volt)
+                        }
+                    }
+                    .chartYScale(domain: .automatic(includesZero: false))
+                    .chartXAxis {
+                        AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                            AxisValueLabel(format: .dateTime.month().day())
+                                .font(.caption2)
+                                .foregroundStyle(SplitlineTheme.slate)
+                        }
+                    }
+                    .chartYAxis {
+                        AxisMarks(position: .leading) { val in
+                            AxisGridLine(stroke: StrokeStyle(lineWidth: 0.4)).foregroundStyle(SplitlineTheme.hairline)
+                            if let mins = val.as(Double.self) {
+                                AxisValueLabel("\(Int(mins))m")
+                                    .font(.caption2)
+                                    .foregroundStyle(SplitlineTheme.slate)
+                            }
+                        }
+                    }
+                    .frame(height: 150)
+
+                    HStack {
+                        Text("CURRENT PREDICTION")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(SplitlineTheme.slate)
+                        Spacer()
+                        Text(SplitlineFormatters.formatClock(trend.currentPredictedFullSeconds, alwaysIncludeHours: true))
+                            .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.volt)
+                    }
+                }
+            }
+        }
+    }
+
+    private var divisionPercentilesCard: some View {
+        let trend = appState.performanceTrend
+        return ChronoPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                MicroLabel("\(appState.profile.division.displayName) PERCENTILES", color: SplitlineTheme.volt)
+
+                ForEach(trend.categoryStandings) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(item.label)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(SplitlineTheme.chalk)
+                            Spacer()
+                            if let pct = item.topPercentile {
+                                Text("TOP \(pct)%")
+                                    .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                    .foregroundStyle(pct <= 20 ? SplitlineTheme.mint : (pct <= 45 ? SplitlineTheme.cyan : SplitlineTheme.amber))
+                            } else {
+                                Text("--")
+                                    .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                    .foregroundStyle(SplitlineTheme.slate)
+                            }
+                        }
+                        HStack {
+                            Text(item.actualSeconds.map { "Best: \(SplitlineFormatters.formatClock($0, alwaysIncludeHours: $0 >= 3600))" } ?? "No benchmark yet")
+                            Spacer()
+                            Text("Med: \(SplitlineFormatters.formatClock(item.divisionMedianSeconds, alwaysIncludeHours: item.divisionMedianSeconds >= 3600))")
+                        }
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(SplitlineTheme.slate)
+                    }
+                    if item.id != trend.categoryStandings.last?.id {
+                        HairlineDivider()
+                    }
+                }
+
+                Text(trend.biggestGainSummary)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(SplitlineTheme.cyan)
             }
         }
     }

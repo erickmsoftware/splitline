@@ -382,6 +382,26 @@ struct RaceDetailView: View {
                     appState.newlyCompletedSession = nil
                     appState.selectedTab = .plan
                 }
+
+                HStack(spacing: 10) {
+                    HardwareGhostButton(
+                        title: "Ghost PR on Watch",
+                        systemImage: "applewatch",
+                        tint: SplitlineTheme.mint
+                    ) {
+                        appState.pushGhostPRToWatches(session: session)
+                    }
+
+                    HardwareGhostButton(
+                        title: "Run vs Ghost PR",
+                        systemImage: "play.fill",
+                        tint: SplitlineTheme.cyan
+                    ) {
+                        appState.selectedDetailSession = nil
+                        appState.newlyCompletedSession = nil
+                        appState.launchGhostPRSession(session: session)
+                    }
+                }
             }
         }
     }

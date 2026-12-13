@@ -5,12 +5,13 @@ import UniformTypeIdentifiers
 struct SyncAndSettingsView: View {
     @Environment(AppState.self) private var appState
     @State private var showingFITImporter = false
+    @State private var showingBackupImporter = false
     @State private var exportedShareURL: URL?
     @State private var showGeminiKeyField = false
     @State private var showGarminSyncHelp = false
 
     private var appVersionLabel: String {
-        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.4"
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
         return "Splitline v\(short) (\(build))"
     }
@@ -655,13 +656,36 @@ struct SyncAndSettingsView: View {
 
         return ChronoPanel {
             VStack(alignment: .leading, spacing: 12) {
-                MicroLabel("DATA, BACKUP & OPTIONAL GEMINI PASS")
+                MicroLabel("ICLOUD SYNC, BACKUP & GEMINI PASS", color: SplitlineTheme.mint)
 
-                HardwareGhostButton(title: "Export Workout History (JSON)", systemImage: "square.and.arrow.up", tint: SplitlineTheme.mint) {
-                    if let backupURL = appState.exportAllDataJSON() {
-                        exportedShareURL = backupURL
-                    } else {
-                        appState.showToast("Could not create backup file")
+                HStack {
+                    statusRow(label: "iCloud Backup", value: appState.cloudSync.statusLabel)
+                }
+
+                HardwareGhostButton(title: "Sync with iCloud Now", systemImage: "icloud.and.arrow.up", tint: SplitlineTheme.cyan) {
+                    appState.syncWithICloudNow()
+                }
+
+                HStack(spacing: 10) {
+                    HardwareGhostButton(title: "Export Backup", systemImage: "square.and.arrow.up", tint: SplitlineTheme.mint) {
+                        if let backupURL = appState.exportAllDataJSON() {
+                            exportedShareURL = backupURL
+                        } else {
+                            appState.showToast("Could not create backup file")
+                        }
+                    }
+
+                    HardwareGhostButton(title: "Import Backup", systemImage: "square.and.arrow.down") {
+                        showingBackupImporter = true
+                    }
+                }
+                .fileImporter(
+                    isPresented: $showingBackupImporter,
+                    allowedContentTypes: [.json],
+                    allowsMultipleSelection: false
+                ) { result in
+                    if case .success(let urls) = result, let first = urls.first {
+                        appState.importBackupJSON(url: first)
                     }
                 }
 

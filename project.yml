@@ -32,7 +32,7 @@ targets:
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.5"
+        MARKETING_VERSION: "1.6"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline
@@ -89,6 +89,7 @@ targets:
       path: AppleApp/Splitline/Splitline.entitlements
       properties:
         com.apple.developer.healthkit: true
+        com.apple.developer.ubiquity-kvstore-identifier: "$(TeamIdentifierPrefix)$(CFBundleIdentifier)"
         com.apple.security.application-groups:
           - group.com.splitline.app
 
@@ -107,7 +108,7 @@ targets:
         SUPPORTED_PLATFORMS: "watchos watchsimulator"
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.5"
+        MARKETING_VERSION: "1.6"
         CURRENT_PROJECT_VERSION: "1"
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline.watchkitapp
         INFOPLIST_KEY_CFBundleDisplayName: Splitline
@@ -137,7 +138,7 @@ targets:
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.5"
+        MARKETING_VERSION: "1.6"
         CURRENT_PROJECT_VERSION: "1"
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline.widgets
         INFOPLIST_FILE: AppleApp/SplitlineWidgets/Info.plist

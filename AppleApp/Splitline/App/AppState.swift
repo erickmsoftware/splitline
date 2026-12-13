@@ -43,6 +43,7 @@ final class AppState {
     var selectedFormat: RaceFormat
     var activePlan: RacePlan
     var loadSnapshot: ConcurrentLoadSnapshot
+    var performanceTrend: PerformanceTrendSnapshot
     var checklistCompletedIDs: Set<String>
     var manualStationPRs: [Int: TimeInterval]
     var completedLessonIDs: Set<String>
@@ -84,6 +85,7 @@ final class AppState {
     let garminBridge = GarminCompanionBridge()
     let storeKit = StoreKitManager()
     let reminderManager = TrainingReminderManager()
+    let cloudSync = CloudSyncManager()
 
     init() {
         let loaded = PersistenceStore.load()
@@ -113,7 +115,7 @@ final class AppState {
         self.autoSyncWatches = loaded?.autoSyncWatches ?? true
         self.geminiApiKey = KeychainHelper.loadGeminiKey()
 
-        self.activePlan = PacingEngine.generatePlan(
+        let initialPlan = PacingEngine.generatePlan(
             name: initialProfile.targetRaceName,
             goalSeconds: initialFormat == .fullRace ? initialProfile.goalFinishSeconds : initialFormat.defaultGoalSeconds,
             division: initialProfile.division,
@@ -122,10 +124,17 @@ final class AppState {
             useMetricUnits: initialProfile.useMetricUnits,
             customOverrides: initialOverrides
         )
+        self.activePlan = initialPlan
 
         self.loadSnapshot = ConcurrentLoadEngine.evaluate(
             profile: initialProfile,
             sessions: initialSessions
+        )
+        self.performanceTrend = PerformanceTrendEngine.evaluate(
+            sessions: initialSessions,
+            profile: initialProfile,
+            activePlan: initialPlan,
+            manualPRs: loaded?.manualStationPRs ?? [:]
         )
 
         watchConnectivity.onSessionReceived = { [weak self] payload in
@@ -133,6 +142,12 @@ final class AppState {
         }
         garminBridge.onSessionReceived = { [weak self] payload in
             self?.ingestWatchCompletedPayload(payload)
+        }
+        cloudSync.onExternalStateReceived = { [weak self] cloudState in
+            self?.mergeCloudState(cloudState)
+        }
+        if loaded == nil, let cloudState = cloudSync.pullState() {
+            mergeCloudState(cloudState)
         }
         garminBridge.prepareSyncPayload(
             for: activePlan,
@@ -256,6 +271,18 @@ final class AppState {
             recentHealthRunMinutes7d: healthKit.recentRunMinutes7d,
             recentHealthStrengthMinutes7d: healthKit.recentStrengthMinutes7d
         )
+        performanceTrend = PerformanceTrendEngine.evaluate(
+            sessions: sessions,
+            profile: profile,
+            activePlan: activePlan,
+            manualPRs: manualStationPRs
+        )
+    }
+
+    var canLogAdditionalSession: Bool {
+        if storeKit.effectiveProAccess { return true }
+        let nonDemoCount = sessions.filter { !$0.isDemoData }.count
+        return nonDemoCount < 3
     }
 
     func updateGoalSeconds(_ newGoal: TimeInterval) {
@@ -360,13 +387,17 @@ final class AppState {
             activePlan,
             useMetric: profile.useMetricUnits,
             roxAlertSeconds: roxAlertSeconds,
-            coachEnabled: watchCoachEnabled
+            coachEnabled: watchCoachEnabled,
+            mode: "race",
+            label: activePlan.format.shortLabel
         )
         garminBridge.sendPlanWirelessly(
             for: activePlan,
             useMetric: profile.useMetricUnits,
             roxAlertSeconds: roxAlertSeconds,
-            coachEnabled: watchCoachEnabled
+            coachEnabled: watchCoachEnabled,
+            mode: "race",
+            label: activePlan.format.shortLabel
         )
         guard !silent else { return }
         if garminBridge.pairedDeviceName != nil && appleSent {
@@ -376,6 +407,113 @@ final class AppState {
         } else {
             showToast("Garmin CIQ packet ready (\(garminBridge.lastSyncPacketSizeBytes) B) · Apple Watch queued")
         }
+    }
+
+    func pushCustomPlanToWatches(_ customPlan: RacePlan, mode: String, label: String) {
+        guard storeKit.effectiveProAccess else {
+            showingPaywall = true
+            return
+        }
+        let appleSent = watchConnectivity.pushPlan(
+            customPlan,
+            useMetric: profile.useMetricUnits,
+            roxAlertSeconds: roxAlertSeconds,
+            coachEnabled: watchCoachEnabled,
+            mode: mode,
+            label: label
+        )
+        garminBridge.sendPlanWirelessly(
+            for: customPlan,
+            useMetric: profile.useMetricUnits,
+            roxAlertSeconds: roxAlertSeconds,
+            coachEnabled: watchCoachEnabled,
+            mode: mode,
+            label: label
+        )
+        if appleSent || garminBridge.pairedDeviceName != nil {
+            showToast("Pushed \(label) (\(customPlan.segments.count) stages) to Watch")
+        } else {
+            showToast("Prepared \(label) packet (\(garminBridge.lastSyncPacketSizeBytes) B) · Watch queued")
+        }
+    }
+
+    func pushPrescribedWorkoutToWatches() {
+        let rxPlan = WatchWorkoutBuilder.buildPrescribedWorkoutPlan(from: loadSnapshot.prescribedWorkout, profile: profile)
+        pushCustomPlanToWatches(rxPlan, mode: "workout", label: "TODAY RX")
+    }
+
+    func pushCoachSessionToWatches(_ item: CoachSessionItem) {
+        let wkPlan = WatchWorkoutBuilder.buildStructuredWorkoutPlan(from: item, profile: profile)
+        pushCustomPlanToWatches(wkPlan, mode: "workout", label: item.focusTag)
+    }
+
+    func pushGhostPRToWatches(session: RaceSession) {
+        let ghostPlan = WatchWorkoutBuilder.buildGhostPRPlan(from: session, useMetricUnits: profile.useMetricUnits)
+        pushCustomPlanToWatches(ghostPlan, mode: "ghost", label: "GHOST PR")
+    }
+
+    func launchGhostPRSession(session: RaceSession) {
+        guard storeKit.effectiveProAccess else {
+            showingPaywall = true
+            return
+        }
+        activeLivePlan = WatchWorkoutBuilder.buildGhostPRPlan(from: session, useMetricUnits: profile.useMetricUnits)
+    }
+
+    func syncWithICloudNow() {
+        if let cloudState = cloudSync.pullState() {
+            mergeCloudState(cloudState)
+        }
+        persist()
+        showToast(cloudSync.statusLabel)
+    }
+
+    func importBackupJSON(url: URL) {
+        let accessGranted = url.startAccessingSecurityScopedResource()
+        defer { if accessGranted { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else {
+            showToast("Unable to read backup file")
+            return
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let imported = try? decoder.decode(PersistedState.self, from: data) else {
+            showToast("Invalid Splitline JSON backup")
+            return
+        }
+        mergeCloudState(imported, preferImportedSettings: true)
+        persist()
+        showToast("Imported \(imported.sessions.count) sessions from backup")
+    }
+
+    private func mergeCloudState(_ incoming: PersistedState, preferImportedSettings: Bool = false) {
+        var existingByID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        for item in incoming.sessions where existingByID[item.id] == nil {
+            existingByID[item.id] = item
+        }
+        sessions = Array(existingByID.values).sorted { $0.date > $1.date }
+        checklistCompletedIDs.formUnion(incoming.checklistCompletedIDs)
+        completedLessonIDs.formUnion(incoming.completedLessonIDs)
+        completedPlanWorkoutIDs.formUnion(incoming.completedPlanWorkoutIDs)
+        completedQuizIDs.formUnion(incoming.completedQuizIDs)
+        for (k, v) in incoming.manualStationPRs {
+            if let current = manualStationPRs[k] {
+                manualStationPRs[k] = min(current, v)
+            } else {
+                manualStationPRs[k] = v
+            }
+        }
+        if preferImportedSettings || !hasCompletedOnboarding {
+            profile = incoming.profile
+            selectedFormat = incoming.selectedFormat
+            customOverrides = incoming.customOverrides
+            roxAlertSeconds = incoming.roxAlertSeconds
+            watchCoachEnabled = incoming.watchCoachEnabled
+            autoSyncWatches = incoming.autoSyncWatches
+            hasCompletedOnboarding = incoming.hasCompletedOnboarding
+            showingOnboarding = !incoming.hasCompletedOnboarding
+        }
+        recomputeLoadSnapshot()
     }
 
     func exportAllDataJSON() -> URL? {
@@ -693,28 +831,28 @@ final class AppState {
     }
 
     func persist() {
-        PersistenceStore.save(
-            PersistedState(
-                profile: profile,
-                sessions: sessions,
-                customOverrides: customOverrides,
-                selectedFormat: selectedFormat,
-                hasCompletedOnboarding: hasCompletedOnboarding,
-                checklistCompletedIDs: checklistCompletedIDs,
-                manualStationPRs: manualStationPRs,
-                completedLessonIDs: completedLessonIDs,
-                completedPlanWorkoutIDs: completedPlanWorkoutIDs,
-                completedQuizIDs: completedQuizIDs,
-                weeklyWorkoutTarget: weeklyWorkoutTarget,
-                trainingReminderEnabled: trainingReminderEnabled,
-                trainingReminderHour: trainingReminderHour,
-                guidedModeEnabled: guidedModeEnabled,
-                dismissedStarterCard: dismissedStarterCard,
-                roxAlertSeconds: roxAlertSeconds,
-                watchCoachEnabled: watchCoachEnabled,
-                autoSyncWatches: autoSyncWatches
-            )
+        let snapshot = PersistedState(
+            profile: profile,
+            sessions: sessions,
+            customOverrides: customOverrides,
+            selectedFormat: selectedFormat,
+            hasCompletedOnboarding: hasCompletedOnboarding,
+            checklistCompletedIDs: checklistCompletedIDs,
+            manualStationPRs: manualStationPRs,
+            completedLessonIDs: completedLessonIDs,
+            completedPlanWorkoutIDs: completedPlanWorkoutIDs,
+            completedQuizIDs: completedQuizIDs,
+            weeklyWorkoutTarget: weeklyWorkoutTarget,
+            trainingReminderEnabled: trainingReminderEnabled,
+            trainingReminderHour: trainingReminderHour,
+            guidedModeEnabled: guidedModeEnabled,
+            dismissedStarterCard: dismissedStarterCard,
+            roxAlertSeconds: roxAlertSeconds,
+            watchCoachEnabled: watchCoachEnabled,
+            autoSyncWatches: autoSyncWatches
         )
+        PersistenceStore.save(snapshot)
+        cloudSync.pushState(snapshot)
         publishWidgetSnapshot()
     }
 

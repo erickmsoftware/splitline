@@ -34,7 +34,9 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
         _ plan: RacePlan,
         useMetric: Bool = true,
         roxAlertSeconds: Int = 25,
-        coachEnabled: Bool = true
+        coachEnabled: Bool = true,
+        mode: String? = nil,
+        label: String? = nil
     ) -> Bool {
         guard WCSession.isSupported() else { return false }
         let session = WCSession.default
@@ -48,7 +50,9 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
                 plan,
                 useMetric: useMetric,
                 roxAlertSeconds: roxAlertSeconds,
-                coachEnabled: coachEnabled
+                coachEnabled: coachEnabled,
+                mode: mode,
+                label: label
             )
             try session.updateApplicationContext(["splitline_plan_v1": payloadData])
             if session.isReachable {

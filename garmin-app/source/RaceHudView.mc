@@ -126,7 +126,7 @@ class RaceHudView extends WatchUi.View {
 
         var totalStr = "TOT " + WatchLayout.formatClock(_model.getTotalElapsedSeconds());
         var delta = _model.getCumulativeDeltaSeconds();
-        var deltaStr = WatchLayout.formatDelta(delta);
+        var deltaStr = (_model.isGhostMode() ? "PR " : "") + WatchLayout.formatDelta(delta);
         var deltaColor = delta <= 0 ? 0x2EE59D : 0xFF5722;
 
         dc.setColor(0x8A93A4, Graphics.COLOR_TRANSPARENT);
@@ -173,7 +173,8 @@ class RaceHudView extends WatchUi.View {
     private function drawPaceAndZones(dc as Graphics.Dc, w as Number, h as Number, cx as Number, cur as StagePlanItem, accent as Number) as Void {
         var yHdr = (h * 0.11).toNumber();
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        WatchLayout.drawFittedText(dc, cx, yHdr, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "PROJECTED FINISH", Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yHdr + 8, 20));
+        var projHdr = _model.isGhostMode() ? "PROJECTED VS PR" : "PROJECTED FINISH";
+        WatchLayout.drawFittedText(dc, cx, yHdr, Graphics.FONT_XTINY, Graphics.FONT_XTINY, projHdr, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yHdr + 8, 20));
 
         var projSec = _model.getProjectedFinishSeconds();
         var projColor = projSec <= _model.goalSeconds ? 0x2EE59D : 0xFF5722;

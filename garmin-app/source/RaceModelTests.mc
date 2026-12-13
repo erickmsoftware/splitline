@@ -150,5 +150,34 @@ function testOnWatchCoachingFeatures(logger as Test.Logger) as Boolean {
     Test.assertEqual(model.coachEnabled, false);
     Test.assertEqual(model.getDivisionLabel(), "PRO W");
     Test.assertEqual(model.formatIndex, 1);
+
+    var ghostPayload = {
+        "goal" => 4000,
+        "mode" => "ghost",
+        "label" => "GHOST PR",
+        "segs" => [
+            { "c" => "R1", "n" => "Run 1", "s" => "1000m", "t" => 220 }
+        ]
+    };
+    model.applySyncedPlan(ghostPayload);
+    Test.assertEqual(model.isGhostMode(), true);
+    Test.assertEqual(model.isWorkoutMode(), false);
+    Test.assertEqual(model.getFormatLabel(), "GHOST PR");
+
+    var workoutPayload = {
+        "goal" => 1800,
+        "mode" => "workout",
+        "label" => "SLED BRICK",
+        "segs" => [
+            { "c" => "SP", "n" => "Sled Push", "s" => "50m", "t" => 180 }
+        ]
+    };
+    model.applySyncedPlan(workoutPayload);
+    Test.assertEqual(model.isWorkoutMode(), true);
+    Test.assertEqual(model.getFormatLabel(), "SLED BRICK");
+
+    model.nextFormat();
+    Test.assertEqual(model.isGhostMode(), false);
+    Test.assertEqual(model.isWorkoutMode(), false);
     return true;
 }

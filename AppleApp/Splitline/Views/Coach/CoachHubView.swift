@@ -270,6 +270,23 @@ struct CoachHubView: View {
 
                             Spacer(minLength: 4)
 
+                            Button {
+                                appState.pushCoachSessionToWatches(item)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "applewatch.radiowaves.left.and.right")
+                                        .font(.system(size: 9, weight: .bold))
+                                    Text("Watch")
+                                        .font(.caption2.weight(.bold))
+                                }
+                                .foregroundStyle(SplitlineTheme.cyan)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 6)
+                                .background(SplitlineTheme.cyan.opacity(0.14))
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            }
+                            .buttonStyle(ChronoPressStyle())
+
                             if item.launchFormat != nil || item.drillStation != nil {
                                 Button {
                                     appState.launchCoachSession(item)

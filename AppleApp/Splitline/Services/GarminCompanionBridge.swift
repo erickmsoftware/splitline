@@ -166,14 +166,18 @@ final class GarminCompanionBridge: NSObject {
         for plan: RacePlan,
         useMetric: Bool = true,
         roxAlertSeconds: Int = 25,
-        coachEnabled: Bool = true
+        coachEnabled: Bool = true,
+        mode: String? = nil,
+        label: String? = nil
     ) {
         do {
             let json = try WatchSyncCodec.encodePlanJSON(
                 plan,
                 useMetric: useMetric,
                 roxAlertSeconds: roxAlertSeconds,
-                coachEnabled: coachEnabled
+                coachEnabled: coachEnabled,
+                mode: mode,
+                label: label
             )
             lastSyncPayloadJSON = json
             lastSyncPacketSizeBytes = json.utf8.count
@@ -189,9 +193,18 @@ final class GarminCompanionBridge: NSObject {
         for plan: RacePlan,
         useMetric: Bool = true,
         roxAlertSeconds: Int = 25,
-        coachEnabled: Bool = true
+        coachEnabled: Bool = true,
+        mode: String? = nil,
+        label: String? = nil
     ) {
-        prepareSyncPayload(for: plan, useMetric: useMetric, roxAlertSeconds: roxAlertSeconds, coachEnabled: coachEnabled)
+        prepareSyncPayload(
+            for: plan,
+            useMetric: useMetric,
+            roxAlertSeconds: roxAlertSeconds,
+            coachEnabled: coachEnabled,
+            mode: mode,
+            label: label
+        )
         #if canImport(ConnectIQ)
         guard let device = pairedDevice,
               let uuid = UUID(uuidString: Self.garminAppUUID),
@@ -207,7 +220,9 @@ final class GarminCompanionBridge: NSObject {
             for: plan,
             useMetric: useMetric,
             roxAlertSeconds: roxAlertSeconds,
-            coachEnabled: coachEnabled
+            coachEnabled: coachEnabled,
+            mode: mode,
+            label: label
         )
         let deviceLabel = device.friendlyName ?? "Garmin"
         let segmentCount = plan.segments.count
@@ -231,13 +246,17 @@ final class GarminCompanionBridge: NSObject {
         for plan: RacePlan,
         useMetric: Bool = true,
         roxAlertSeconds: Int = 25,
-        coachEnabled: Bool = true
+        coachEnabled: Bool = true,
+        mode: String? = nil,
+        label: String? = nil
     ) -> [String: Any] {
         let payload = WatchPlanPayload(
             plan: plan,
             useMetric: useMetric,
             roxAlertSeconds: roxAlertSeconds,
-            coachEnabled: coachEnabled
+            coachEnabled: coachEnabled,
+            mode: mode,
+            label: label
         )
         let segDicts: [[String: Any]] = payload.segs.map { seg in
             [
@@ -247,7 +266,7 @@ final class GarminCompanionBridge: NSObject {
                 "s": seg.s
             ]
         }
-        return [
+        var dict: [String: Any] = [
             "v": payload.v,
             "id": payload.id,
             "div": payload.div,
@@ -259,6 +278,9 @@ final class GarminCompanionBridge: NSObject {
             "coach": coachEnabled,
             "segs": segDicts
         ]
+        if let mode { dict["mode"] = mode }
+        if let label { dict["label"] = label }
+        return dict
     }
 
     func exportSyncPacketFile(

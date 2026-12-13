@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		05521A3663911DC8319763F2 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C02DF910B7F3CAA5203F126D /* TodayView.swift */; };
 		070D3C715F85FC12A02AEB92 /* WatchLauncherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C51B49270864B2C31F11376 /* WatchLauncherView.swift */; };
+		0898D4E119AE99758C78AAE2 /* CloudSyncManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6C674B78EBA03A1B74FF105 /* CloudSyncManager.swift */; };
 		10DBD7DE566EA852B824453F /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6A6F5E2F282CC11BC05A634 /* AppState.swift */; };
 		1680423BC90B593770C31372 /* SplitlineWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 9F7FF78A308E96E96AAC2FF3 /* SplitlineWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1DD96C7D6C07F3FE6E1CEE3D /* OnboardingFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D472CE6731EF3C5E6E9F6908 /* OnboardingFlowView.swift */; };
@@ -150,6 +151,7 @@
 		D9E4EF03CBFFB4AF6E494177 /* ConnectIQ-iOS */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "ConnectIQ-iOS"; path = "Vendor/ConnectIQ-iOS"; sourceTree = SOURCE_ROOT; };
 		DA0269039554B37EA5B27A47 /* StationTutorialSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StationTutorialSheet.swift; sourceTree = "<group>"; };
 		E3368EDE11F45F40515DFBA3 /* SplitlineWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitlineWidgetsBundle.swift; sourceTree = "<group>"; };
+		E6C674B78EBA03A1B74FF105 /* CloudSyncManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncManager.swift; sourceTree = "<group>"; };
 		E824599F3BAFFF61EBDEC022 /* Splitline.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Splitline.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E84C0D364BFEA9FA2DD16C23 /* LiveActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityManager.swift; sourceTree = "<group>"; };
 		F626371CACA9FF127D3B3338 /* SplitlineLiveActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitlineLiveActivityView.swift; sourceTree = "<group>"; };
@@ -322,6 +324,7 @@
 		CF129EFA0CEFAFD6AA67F4A0 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				E6C674B78EBA03A1B74FF105 /* CloudSyncManager.swift */,
 				4F5368E75742E85AF6A364AD /* GarminCompanionBridge.swift */,
 				9007C32C04E048D2679557E4 /* HealthKitManager.swift */,
 				1A06AF79EEFEE356A3FD7409 /* KeychainHelper.swift */,
@@ -552,6 +555,7 @@
 			files = (
 				10DBD7DE566EA852B824453F /* AppState.swift in Sources */,
 				6ADB135F33BF0CA8299BFE60 /* ChronoComponents.swift in Sources */,
+				0898D4E119AE99758C78AAE2 /* CloudSyncManager.swift in Sources */,
 				E08DD47AEE2593FF132B7736 /* CoachHubView.swift in Sources */,
 				B00E927201A3577F5010784D /* GarminCompanionBridge.swift in Sources */,
 				EAC25BADE0516F5AF6BFE5BB /* HealthKitManager.swift in Sources */,
@@ -670,7 +674,7 @@
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Splitline saves completed hybrid sessions to Apple Health.";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.erickmurillo.splitline;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.watchkitapp;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -770,7 +774,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.6;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -797,7 +801,7 @@
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Splitline saves completed hybrid sessions to Apple Health.";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.erickmurillo.splitline;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.watchkitapp;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -823,7 +827,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.widgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -848,7 +852,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.6;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.widgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -884,7 +888,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.6;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",

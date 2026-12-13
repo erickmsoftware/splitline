@@ -10,6 +10,7 @@ TYPECHECK_LEVEL="${GARMIN_TYPECHECK_LEVEL:-2}"
 EXPORT_IQ=0
 RUN_SIM=0
 TEST_COMPILE=0
+APP_ID_OVERRIDE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -29,15 +30,20 @@ while [[ $# -gt 0 ]]; do
       DEVICE="$2"
       shift 2
       ;;
+    --app-id)
+      APP_ID_OVERRIDE="$2"
+      shift 2
+      ;;
     -h|--help)
       cat <<'EOF'
-Usage: ./build.sh [--export-iq] [--test-compile] [--sim] [--device fr970]
+Usage: ./build.sh [--export-iq] [--test-compile] [--sim] [--device fr970] [--app-id <uuid>]
 
 Options:
   --export-iq      Export signed .iq package to dist/Splitline.iq for Connect IQ Store.
   --test-compile   Compile Monkey C (:test) unit test binary for --device.
   --sim            Launch the compiled .prg in the Garmin Connect IQ Simulator.
   --device <id>    Target Garmin product ID (default: fr970).
+  --app-id <uuid>  Temporarily override manifest iq:application id during build/export.
 EOF
       exit 0
       ;;
@@ -86,6 +92,27 @@ fi
 
 echo "Using SDK: $SDK_DIR"
 echo "Target device: $DEVICE"
+
+MANIFEST_BACKUP=""
+restore_manifest() {
+  if [[ -n "$MANIFEST_BACKUP" && -f "$MANIFEST_BACKUP" ]]; then
+    mv "$MANIFEST_BACKUP" "$ROOT_DIR/manifest.xml"
+  fi
+}
+trap restore_manifest EXIT
+
+if [[ -n "$APP_ID_OVERRIDE" ]]; then
+  MANIFEST_BACKUP="$(mktemp)"
+  cp "$ROOT_DIR/manifest.xml" "$MANIFEST_BACKUP"
+  python3 -c '
+import re, sys
+path, new_id = sys.argv[1], sys.argv[2]
+txt = open(path, "r", encoding="utf-8").read()
+updated = re.sub(r"(<iq:application\b[^>]*\bid=\")[^\"]+(\")", rf"\g<1>{new_id}\g<2>", txt, count=1)
+open(path, "w", encoding="utf-8").write(updated)
+' "$ROOT_DIR/manifest.xml" "$APP_ID_OVERRIDE"
+  echo "Temporarily overriding Connect IQ App ID -> $APP_ID_OVERRIDE"
+fi
 
 if [[ "$EXPORT_IQ" -eq 1 ]]; then
   OUT_IQ="$DIST_DIR/Splitline.iq"

@@ -51,10 +51,14 @@ class ModePickerView extends WatchUi.View {
         var boxH = (h * 0.13).toNumber();
         var boxX = cx - (boxW / 2);
 
+        var borderTint = 0x38BDF8;
+        if (_model.isGhostMode()) { borderTint = 0x2EE59D; }
+        else if (_model.isWorkoutMode()) { borderTint = 0xD4FF00; }
+
         dc.setColor(0x161A22, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(boxX, pillY, boxW, boxH, boxH / 2);
         dc.setPenWidth(1);
-        dc.setColor(0x38BDF8, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(borderTint, Graphics.COLOR_TRANSPARENT);
         dc.drawRoundedRectangle(boxX, pillY, boxW, boxH, boxH / 2);
 
         dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);

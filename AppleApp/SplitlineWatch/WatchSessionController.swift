@@ -17,6 +17,8 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
 
     var selectedFormat: RaceFormat = .fullRace
     var syncedPlan: RacePlan
+    var syncedMode: String = "race"
+    var syncedLabel: String?
     var isRunning: Bool = false
     var isPaused: Bool = false
     var currentIndex: Int = 0
@@ -69,7 +71,6 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
 
         if let data = UserDefaults.standard.data(forKey: Self.cachedPlanKey),
            let decoded = try? WatchSyncCodec.decodePlan(from: data) {
-            let division = RaceDivision.allCases.first { $0.shortCode == decoded.div } ?? .openMen
             let format = RaceFormat(rawValue: decoded.fmt) ?? .fullRace
             let resolvedMetric = decoded.metric ?? initialMetric
             self.useMetricUnits = resolvedMetric
@@ -80,15 +81,18 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
                 self.coachAlertsEnabled = coach
             }
             self.selectedFormat = format
-            self.syncedPlan = PacingEngine.generatePlan(
-                name: "Synced Plan",
-                goalSeconds: TimeInterval(decoded.goal),
-                division: division,
-                format: format,
-                archetype: .balancedHybrid,
-                useMetricUnits: resolvedMetric
-            )
-            self.lastSyncMessage = "Synced · \(division.shortCode) · \(resolvedMetric ? "KM" : "MI")"
+            let resolvedMode = decoded.mode ?? "race"
+            self.syncedMode = resolvedMode
+            self.syncedLabel = decoded.label
+            let rebuilt = WatchSyncCodec.toRacePlan(from: decoded, fallbackMetric: resolvedMetric)
+            self.syncedPlan = rebuilt
+            if resolvedMode == "ghost" {
+                self.lastSyncMessage = "Ghost PR Ready · \(resolvedMetric ? "KM" : "MI")"
+            } else if resolvedMode == "workout" {
+                self.lastSyncMessage = "Workout Ready · \(resolvedMetric ? "KM" : "MI")"
+            } else {
+                self.lastSyncMessage = "Synced · \(rebuilt.division.shortCode) · \(resolvedMetric ? "KM" : "MI")"
+            }
         } else {
             self.syncedPlan = PacingEngine.generatePlan(
                 name: "Default Plan",
@@ -118,6 +122,8 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
 
     func switchFormat(_ format: RaceFormat) {
         selectedFormat = format
+        syncedMode = "race"
+        syncedLabel = nil
         let goal: TimeInterval = switch format {
         case .fullRace: 4380
         case .doubles: 4080
@@ -616,11 +622,12 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
     private nonisolated func ingestPlanData(_ data: Data) {
         guard let decoded = try? WatchSyncCodec.decodePlan(from: data) else { return }
         UserDefaults.standard.set(data, forKey: Self.cachedPlanKey)
-        let division = RaceDivision.allCases.first { $0.shortCode == decoded.div } ?? .openMen
         let format = RaceFormat(rawValue: decoded.fmt) ?? .fullRace
         let syncedMetric = decoded.metric
         let syncedRox = decoded.rox
         let syncedCoach = decoded.coach
+        let nextMode = decoded.mode ?? "race"
+        let nextLabel = decoded.label
 
         Task { @MainActor in
             if let syncedMetric {
@@ -637,15 +644,17 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             }
             let effectiveMetric = self.useMetricUnits
             self.selectedFormat = format
-            self.syncedPlan = PacingEngine.generatePlan(
-                name: "Synced Plan",
-                goalSeconds: TimeInterval(decoded.goal),
-                division: division,
-                format: format,
-                archetype: .balancedHybrid,
-                useMetricUnits: effectiveMetric
-            )
-            self.lastSyncMessage = "Synced · \(division.shortCode) · \(effectiveMetric ? "KM" : "MI")"
+            self.syncedMode = nextMode
+            self.syncedLabel = nextLabel
+            let rebuilt = WatchSyncCodec.toRacePlan(from: decoded, fallbackMetric: effectiveMetric)
+            self.syncedPlan = rebuilt
+            if nextMode == "ghost" {
+                self.lastSyncMessage = "Ghost PR Ready · \(effectiveMetric ? "KM" : "MI")"
+            } else if nextMode == "workout" {
+                self.lastSyncMessage = "Workout Ready · \(effectiveMetric ? "KM" : "MI")"
+            } else {
+                self.lastSyncMessage = "Synced · \(rebuilt.division.shortCode) · \(effectiveMetric ? "KM" : "MI")"
+            }
             WKInterfaceDevice.current().play(.notification)
         }
     }

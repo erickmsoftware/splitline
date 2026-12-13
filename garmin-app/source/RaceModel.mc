@@ -66,6 +66,8 @@ class RaceModel {
     public var goalSeconds as Number = 4380;
     public var roxAlertSeconds as Number = 25;
     public var hasSyncedPlan as Boolean = false;
+    public var syncMode as String = "race"; // "race", "workout", "ghost"
+    public var syncLabel as String = "";
     public var coachEnabled as Boolean = true;
     public var useMetric as Boolean = true;
 
@@ -250,6 +252,10 @@ class RaceModel {
             else if (fs.equals("doubles")) { formatIndex = 2; }
             else if (fs.equals("compromisedIntervals")) { formatIndex = 3; }
         }
+        var modeVal = dict["mode"];
+        syncMode = (modeVal instanceof String) ? (modeVal as String) : "race";
+        var labelVal = dict["label"];
+        syncLabel = (labelVal instanceof String) ? (labelVal as String) : "";
         var segs = dict["segs"];
         if (segs instanceof Array && segs.size() > 0) {
             var parsed = [] as Array<StagePlanItem>;
@@ -281,12 +287,16 @@ class RaceModel {
     public function nextFormat() as Void {
         formatIndex = (formatIndex + 1) % 4;
         hasSyncedPlan = false;
+        syncMode = "race";
+        syncLabel = "";
         rebuildDefaultStages();
     }
 
     public function prevFormat() as Void {
         formatIndex = (formatIndex + 3) % 4;
         hasSyncedPlan = false;
+        syncMode = "race";
+        syncLabel = "";
         rebuildDefaultStages();
     }
 
@@ -298,6 +308,8 @@ class RaceModel {
         if (idx >= 0 && idx <= 3) {
             formatIndex = idx;
             hasSyncedPlan = false;
+            syncMode = "race";
+            syncLabel = "";
             rebuildDefaultStages();
         }
     }
@@ -306,6 +318,8 @@ class RaceModel {
         if (idx >= 0 && idx <= 4) {
             divisionIndex = idx;
             hasSyncedPlan = false;
+            syncMode = "race";
+            syncLabel = "";
             rebuildDefaultStages();
         }
     }
@@ -316,7 +330,17 @@ class RaceModel {
         if (nextSec > 9000) { nextSec = 9000; }
         goalSeconds = nextSec;
         hasSyncedPlan = false;
+        syncMode = "race";
+        syncLabel = "";
         rebuildDefaultStages();
+    }
+
+    public function isGhostMode() as Boolean {
+        return hasSyncedPlan && syncMode.equals("ghost");
+    }
+
+    public function isWorkoutMode() as Boolean {
+        return hasSyncedPlan && syncMode.equals("workout");
     }
 
     public function cycleRoxAlert() as Void {
@@ -330,6 +354,12 @@ class RaceModel {
     }
 
     public function getFormatLabel() as String {
+        if (isGhostMode()) {
+            return "GHOST PR";
+        }
+        if (isWorkoutMode() && syncLabel.length() > 0) {
+            return syncLabel.toUpper();
+        }
         if (formatIndex == 1) { return "HALF SIM"; }
         if (formatIndex == 2) { return "DOUBLES"; }
         if (formatIndex == 3) { return "BRICK 4x1"; }
