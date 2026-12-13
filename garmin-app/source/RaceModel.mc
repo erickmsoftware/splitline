@@ -474,7 +474,7 @@ class RaceModel {
         vibrateForCategory(CAT_RUN);
         var cur = getCurrentStage();
         var cue = getStageCoachCue(cur);
-        showCoachBanner(cur.title.toUpper(), cue[0], 0x38BDF8, 5000);
+        showCoachBanner(getShortStageTitle(cur), cue[0], 0x38BDF8, 5000);
     }
 
     private function startHardwareSensors() as Void {
@@ -523,36 +523,29 @@ class RaceModel {
         }
         var cur = getCurrentStage();
         var curSec = getCurrentStageSeconds();
-        if (cur.category == CAT_ROXZONE && !_roxAlertFired) {
-            if (curSec >= roxAlertSeconds) {
-                _roxAlertFired = true;
-                vibrateAlert();
-                showCoachBanner("ROXZONE OVER", "Jog in, spot your lane", 0xF5B700, 5000);
+        if (cur.category == CAT_ROXZONE && !_roxAlertFired && curSec >= roxAlertSeconds) {
+            _roxAlertFired = true;
+            vibrateAlert();
+            showCoachBanner("ROXZONE OVER", "Jog in, spot your lane", 0xF5B700, 5000);
+        } else if (coachEnabled && !_stageHrRedlineFired && curSec >= 15 && getCurrentHrZone() >= 5 && (cur.category == CAT_ROXZONE || (cur.category == CAT_RUN && currentStageIdx < 15))) {
+            _stageHrRedlineFired = true;
+            vibrateAlert();
+            showCoachBanner("HR REDLINE Z5", useMetric ? "Exhale, ease 5s/km" : "Exhale, ease 8s/mi", 0xFF5722, 5000);
+        } else if (coachEnabled && !_stageHalfAlertFired && cur.category != CAT_ROXZONE && cur.targetSec >= 60 && curSec >= (cur.targetSec / 2)) {
+            _stageHalfAlertFired = true;
+            vibrateClick();
+            var delta = getCumulativeDeltaSeconds();
+            if (delta > 15) {
+                showCoachBanner("HALFWAY · LIFT", "Tighten turnover now", 0xF5B700, 4500);
+            } else if (delta < -15) {
+                showCoachBanner("HALFWAY · AHEAD", "Hold smooth form", 0x2EE59D, 4500);
+            } else {
+                showCoachBanner("HALFWAY · ON PACE", "Steady controlled effort", 0x38BDF8, 4500);
             }
-        } else {
-            if (coachEnabled && !_stageHrRedlineFired && curSec >= 15 && getCurrentHrZone() >= 5 && (cur.category == CAT_ROXZONE || (cur.category == CAT_RUN && currentStageIdx < 15))) {
-                _stageHrRedlineFired = true;
-                vibrateAlert();
-                showCoachBanner("HR REDLINE Z5", "Exhale, shorten stride", 0xFF5722, 5000);
-            } else if (coachEnabled && !_stageHalfAlertFired && cur.category != CAT_ROXZONE && cur.targetSec >= 60 && curSec >= (cur.targetSec / 2)) {
-                _stageHalfAlertFired = true;
-                vibrateClick();
-                var delta = getCumulativeDeltaSeconds();
-                if (delta > 15) {
-                    showCoachBanner("HALFWAY · LIFT", "Tighten turnover now", 0xF5B700, 4500);
-                } else if (delta < -15) {
-                    showCoachBanner("HALFWAY · AHEAD", "Hold smooth form", 0x2EE59D, 4500);
-                } else {
-                    showCoachBanner("HALFWAY · ON PACE", "Steady controlled effort", 0x38BDF8, 4500);
-                }
-            }
-            if (cur.category != CAT_ROXZONE && !_stageOverTargetAlertFired && cur.targetSec > 0) {
-                if (curSec >= cur.targetSec) {
-                    _stageOverTargetAlertFired = true;
-                    vibrateClick();
-                    showCoachBanner("OVER TARGET", "Keep moving, no stall", 0xFF5722, 4500);
-                }
-            }
+        } else if (cur.category != CAT_ROXZONE && !_stageOverTargetAlertFired && cur.targetSec > 0 && curSec >= cur.targetSec) {
+            _stageOverTargetAlertFired = true;
+            vibrateClick();
+            showCoachBanner("OVER TARGET", "Keep moving, no stall", 0xFF5722, 4500);
         }
         WatchUi.requestUpdate();
     }
@@ -671,13 +664,13 @@ class RaceModel {
             return ["ROXZONE BURN", "Jog immediately & spot", "your station lane early"];
         }
         if (getCurrentHrZone() >= 5 && (cur.category == CAT_ROXZONE || (cur.category == CAT_RUN && currentStageIdx < 15))) {
-            return ["REDLINE Z5", "Drop shoulders, exhale", "and ease 5s/km now"];
+            return ["REDLINE Z5", "Drop shoulders, exhale", useMetric ? "and ease 5s/km now" : "and ease 8s/mi now"];
         }
         if (cur.targetSec > 0 && curSec > cur.targetSec) {
             return ["OVER TARGET", "Keep moving smoothly:", "avoid dead stops"];
         }
         if (cur.category == CAT_RUN && latestDriftSecPerKm > 12) {
-            return ["DRIFT +" + latestDriftSecPerKm.toString() + "S", "Short quick cadence", "200m then settle pace"];
+            return ["DRIFT " + WatchLayout.formatDrift(latestDriftSecPerKm, useMetric), "Short quick cadence", "200m then settle pace"];
         }
         if (delta > 20) {
             return ["BEHIND PLAN", "Trim transitions and", "hold crisp turnover"];
@@ -885,7 +878,7 @@ class RaceModel {
             var nextCur = getCurrentStage();
             vibrateForCategory(nextCur.category);
             var nextCue = getStageCoachCue(nextCur);
-            showCoachBanner(nextCur.title.toUpper(), nextCue[0], 0x38BDF8, 5000);
+            showCoachBanner(getShortStageTitle(nextCur), nextCue[0], 0x38BDF8, 5000);
             WatchUi.requestUpdate();
             return true;
         } else {

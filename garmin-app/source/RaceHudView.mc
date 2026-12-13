@@ -136,8 +136,8 @@ class RaceHudView extends WatchUi.View {
 
         // Lower curve slot: Active Coach Alert Banner OR HR + LAP -> NEXT cue
         if (_model.hasActiveCoachBanner()) {
-            var bY = (h * 0.72).toNumber();
-            var bH = (h * 0.14).toNumber();
+            var bY = (h * 0.69).toNumber();
+            var bH = (h * 0.17).toNumber();
             var maxBannerChord = WatchLayout.safeChordWidth(w, h, bY + bH, 22);
             var bW = (w * 0.74).toNumber();
             if (bW > maxBannerChord) { bW = maxBannerChord; }

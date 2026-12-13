@@ -60,7 +60,8 @@ public enum LiveWatchCoachEngine: Sendable {
         cumulativeDelta: TimeInterval,
         heartRate: Int,
         driftSecPerKm: Double?,
-        roxAlertSeconds: TimeInterval = 25
+        roxAlertSeconds: TimeInterval = 25,
+        useMetric: Bool = true
     ) -> LiveWatchCoachDirective {
         let formCue = BeginnerAcademyEngine.liveCoachCue(for: segment.kind)
         let guardCue = noRepGuard(for: segment.kind)
@@ -81,14 +82,17 @@ public enum LiveWatchCoachEngine: Sendable {
             tone = .alert
         } else if heartRate >= 175, isEarlyRunOrRox {
             badge = "REDLINE Z5"
-            headline = "Drop shoulders, exhale long, ease 5s/km"
+            headline = useMetric
+                ? "Drop shoulders, exhale long, ease 5s/km"
+                : "Drop shoulders, exhale long, ease 8s/mi"
             tone = .alert
         } else if segment.targetDuration > 0, segmentElapsed > segment.targetDuration {
             badge = "OVER TARGET"
             headline = "Keep moving smoothly — avoid stalling"
             tone = .caution
         } else if segment.kind.isRun, let drift = driftSecPerKm, drift > 12 {
-            badge = "DRIFT +\(Int(drift.rounded()))s"
+            let scaled = useMetric ? drift : drift * 1.60934
+            badge = "DRIFT +\(Int(scaled.rounded()))s"
             headline = "Short quick cadence for 200m, then settle"
             tone = .caution
         } else if cumulativeDelta > 20 {

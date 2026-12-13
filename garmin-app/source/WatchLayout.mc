@@ -35,9 +35,23 @@ class WatchLayout {
         var out = text;
         if (dc.getTextWidthInPixels(out, font) > maxW) {
             font = fallbackFont;
-            while (dc.getTextWidthInPixels(out, font) > maxW && out.length() > 3) {
-                var coreLen = out.length() - 3;
-                out = out.substring(0, coreLen) + "..";
+            var rawLen = text.length();
+            while (dc.getTextWidthInPixels(out, font) > maxW && rawLen > 2) {
+                rawLen -= 1;
+                var piece = text.substring(0, rawLen);
+                if (piece == null) { break; }
+                var pStr = piece as String;
+                while (pStr.length() > 1) {
+                    var lastCh = pStr.substring(pStr.length() - 1, pStr.length());
+                    if (lastCh != null && lastCh.equals(" ")) {
+                        var trimmed = pStr.substring(0, pStr.length() - 1);
+                        if (trimmed == null) { break; }
+                        pStr = trimmed as String;
+                    } else {
+                        break;
+                    }
+                }
+                out = pStr + "..";
             }
         }
         dc.drawText(x, y, font, out, justify);

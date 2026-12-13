@@ -82,6 +82,7 @@ class RaceInputDelegate extends WatchUi.BehaviorDelegate {
         menu.addItem(new WatchUi.MenuItem("Next Stage", "Advance & record split", :next_stage, null));
         menu.addItem(new WatchUi.MenuItem("Station Guide", "Form, Pace & No-Reps", :station_guide, null));
         menu.addItem(new WatchUi.MenuItem("Live Coach", _model.coachEnabled ? "ON" : "OFF", :toggle_coach, null));
+        menu.addItem(new WatchUi.MenuItem("Units", _model.useMetric ? "Metric (km/kg)" : "Imperial (mi/lb)", :toggle_units, null));
         if (_model.splits.size() > 0) {
             menu.addItem(new WatchUi.MenuItem("Undo Last Split", "Restore prior stage", :undo, null));
         }
@@ -104,6 +105,11 @@ class RaceActionMenuDelegate extends WatchUi.Menu2InputDelegate {
         if (id == :toggle_coach) {
             _model.toggleCoach();
             item.setSubLabel(_model.coachEnabled ? "ON" : "OFF");
+            WatchUi.requestUpdate();
+            return;
+        } else if (id == :toggle_units) {
+            _model.toggleUnits();
+            item.setSubLabel(_model.useMetric ? "Metric (km/kg)" : "Imperial (mi/lb)");
             WatchUi.requestUpdate();
             return;
         }

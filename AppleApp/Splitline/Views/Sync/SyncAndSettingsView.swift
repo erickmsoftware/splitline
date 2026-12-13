@@ -209,6 +209,9 @@ struct SyncAndSettingsView: View {
                         Text("Garmin Connect IQ")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(SplitlineTheme.chalk)
+                        if appState.profile.watchEcosystem == .garmin || appState.profile.watchEcosystem == .both {
+                            primaryWatchBadge
+                        }
                         Spacer()
                         Text("\(appState.garminBridge.lastSyncPacketSizeBytes) B")
                             .font(SplitlineTheme.chronoDigits(11, weight: .bold))
@@ -308,6 +311,9 @@ struct SyncAndSettingsView: View {
                         Text("Apple Watch & HealthKit")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(SplitlineTheme.chalk)
+                        if appState.profile.watchEcosystem == .appleWatch || appState.profile.watchEcosystem == .both {
+                            primaryWatchBadge
+                        }
                         Spacer()
                         Text(appState.watchConnectivity.lastSyncSummary)
                             .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
@@ -355,6 +361,16 @@ struct SyncAndSettingsView: View {
             return apple.formatted(date: .omitted, time: .shortened)
         }
         return "Ready"
+    }
+
+    private var primaryWatchBadge: some View {
+        Text("PRIMARY")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(SplitlineTheme.obsidian)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(SplitlineTheme.volt)
+            .clipShape(Capsule())
     }
 
     private func syncStatusPill(_ title: String, active: Bool) -> some View {

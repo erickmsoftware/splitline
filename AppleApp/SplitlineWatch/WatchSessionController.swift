@@ -238,7 +238,8 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             cumulativeDelta: cumulativeDelta,
             heartRate: liveHeartRate,
             driftSecPerKm: currentDriftSecPerKm,
-            roxAlertSeconds: roxAlertSeconds
+            roxAlertSeconds: roxAlertSeconds,
+            useMetric: useMetricUnits
         )
     }
 
@@ -284,7 +285,7 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
                 triggerCoachAlert(
                     WatchCoachAlert(
                         title: "HR REDLINE Z5",
-                        detail: "Exhale long, ease 5s/km now",
+                        detail: useMetricUnits ? "Exhale long, ease 5s/km now" : "Exhale long, ease 8s/mi now",
                         spokenText: "Heart rate redline. Exhale and ease pace.",
                         tone: .alert
                     ),

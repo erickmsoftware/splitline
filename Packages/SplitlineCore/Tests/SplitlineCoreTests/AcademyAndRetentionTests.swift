@@ -197,6 +197,11 @@ struct AcademyAndRetentionTests {
         #expect(driftDir.badge == "DRIFT +16s")
         #expect(driftDir.tone == .caution)
 
+        let impDriftDir = LiveWatchCoachEngine.liveDirective(segment: runSeg, segmentElapsed: 100, cumulativeDelta: 0, heartRate: 162, driftSecPerKm: 16, useMetric: false)
+        #expect(impDriftDir.badge == "DRIFT +26s")
+        let impRedline = LiveWatchCoachEngine.liveDirective(segment: runSeg, segmentElapsed: 90, cumulativeDelta: 0, heartRate: 178, driftSecPerKm: 4, useMetric: false)
+        #expect(impRedline.headline.contains("/mi"))
+
         let aheadDir = LiveWatchCoachEngine.liveDirective(segment: runSeg, segmentElapsed: 100, cumulativeDelta: -25, heartRate: 155, driftSecPerKm: 3)
         #expect(aheadDir.badge == "AHEAD · PROTECT")
         #expect(aheadDir.tone == .optimal)

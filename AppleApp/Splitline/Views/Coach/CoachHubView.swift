@@ -409,7 +409,8 @@ struct CoachHubView: View {
         let estimate = BeginnerAcademyEngine.estimateFirstRace(
             fiveKSeconds: fiveKMinutes * 60.0,
             strength: strengthBackground,
-            division: appState.profile.division
+            division: appState.profile.division,
+            useMetric: appState.profile.useMetricUnits
         )
 
         return ChronoPanel(elevated: true) {

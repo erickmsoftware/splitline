@@ -114,12 +114,14 @@ struct WatchActiveRaceView: View {
                     Text(alert.title)
                         .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
                         .foregroundStyle(toneColor(alert.tone))
+                        .lineLimit(1)
                     Text(alert.detail)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.white)
                         .lineLimit(2)
                 }
-                .padding(8)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 5)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(toneColor(alert.tone).opacity(0.16))
                 .overlay(
@@ -156,7 +158,7 @@ struct WatchActiveRaceView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                         .background(volt)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
@@ -239,7 +241,8 @@ struct WatchActiveRaceView: View {
             cumulativeDelta: delta,
             heartRate: controller.liveHeartRate,
             driftSecPerKm: controller.currentDriftSecPerKm,
-            roxAlertSeconds: controller.roxAlertSeconds
+            roxAlertSeconds: controller.roxAlertSeconds,
+            useMetric: controller.useMetricUnits
         )
         let toneTint = toneColor(directive.tone)
         let recent = Array(controller.completedSegments.suffix(3).reversed())
@@ -336,103 +339,110 @@ struct WatchActiveRaceView: View {
     }
 
     private var controlsHUD: some View {
-        VStack(spacing: 6) {
-            Button {
-                controller.togglePause()
-            } label: {
-                Text(controller.isPaused ? "RESUME" : "PAUSE")
-                    .font(.system(size: 12.5, weight: .bold))
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(controller.isPaused ? mint : amber)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                controller.undoLastSplit()
-                selectedPage = 0
-            } label: {
-                Text("UNDO LAST SPLIT")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(Color.white.opacity(0.15))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-            .buttonStyle(.plain)
-            .disabled(controller.completedSegments.isEmpty)
-
-            Button {
-                controller.finishAndSaveSession()
-            } label: {
-                Text("END & SAVE")
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(mint)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-            .buttonStyle(.plain)
-
-            HStack(spacing: 4) {
+        ScrollView {
+            VStack(spacing: 6) {
                 Button {
-                    controller.toggleCoachAlerts()
+                    controller.togglePause()
                 } label: {
-                    Text("COACH: \(controller.coachAlertsEnabled ? "ON" : "OFF")")
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(controller.coachAlertsEnabled ? .black : .secondary)
+                    Text(controller.isPaused ? "RESUME" : "PAUSE")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundStyle(.black)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .background(controller.coachAlertsEnabled ? cyan : Color.white.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .padding(.vertical, 8)
+                        .background(controller.isPaused ? mint : amber)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)
 
                 Button {
-                    controller.toggleVoiceCoach()
+                    controller.undoLastSplit()
+                    selectedPage = 0
                 } label: {
-                    Text("VOICE: \(controller.voiceCoachEnabled ? "ON" : "OFF")")
+                    Text("UNDO LAST SPLIT")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.15))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(controller.completedSegments.isEmpty)
+
+                Button {
+                    controller.finishAndSaveSession()
+                } label: {
+                    Text("END & SAVE")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(mint)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                HStack(spacing: 4) {
+                    Button {
+                        controller.toggleCoachAlerts()
+                    } label: {
+                        Text("COACH: \(controller.coachAlertsEnabled ? "ON" : "OFF")")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(controller.coachAlertsEnabled ? .black : .secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(controller.coachAlertsEnabled ? cyan : Color.white.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        controller.toggleVoiceCoach()
+                    } label: {
+                        Text("VOICE: \(controller.voiceCoachEnabled ? "ON" : "OFF")")
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(controller.voiceCoachEnabled ? .black : .secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(controller.voiceCoachEnabled ? volt : Color.white.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    controller.toggleUnits()
+                } label: {
+                    Text("UNITS: \(controller.useMetricUnits ? "METRIC (KM)" : "IMPERIAL (MI)")")
                         .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(controller.voiceCoachEnabled ? .black : .secondary)
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
-                        .background(controller.voiceCoachEnabled ? volt : Color.white.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .background(Color.white.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    showDiscardConfirm = true
+                } label: {
+                    Text("DISCARD")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(ember)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(ember.opacity(0.16))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
-
-            Button {
-                controller.toggleUnits()
-            } label: {
-                Text("UNITS: \(controller.useMetricUnits ? "METRIC (KM)" : "IMPERIAL (MI)")")
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.12))
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                showDiscardConfirm = true
-            } label: {
-                Text("DISCARD")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(ember)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(ember.opacity(0.16))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 6)
+            .padding(.bottom, 8)
         }
-        .padding(.horizontal, 6)
     }
 
     private func hrZone(for bpm: Int) -> Int {
