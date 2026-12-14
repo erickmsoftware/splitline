@@ -57,7 +57,11 @@ final class AppState {
     var roxAlertSeconds: Int
     var watchCoachEnabled: Bool
     var autoSyncWatches: Bool
+    var bodyMetricHistory: [BodyMetricEntry]
     var coachSelectedSectionIndex: Int = 0
+    var morningBriefingText: String = ""
+    var isRefreshingBriefing: Bool = false
+    var acceptedAdaptiveSwapToday: Bool = false
 
     // Modal & navigation presentations
     var activeLivePlan: RacePlan?
@@ -71,6 +75,8 @@ final class AppState {
     var showingLogRace: Bool = false
     var showingBenchmarks: Bool = false
     var showingGlossary: Bool = false
+    var showingVoiceLog: Bool = false
+    var showingBodyMetricsSheet: Bool = false
     var hasCompletedOnboarding: Bool = false
     var toastBanner: String?
 
@@ -86,6 +92,7 @@ final class AppState {
     let storeKit = StoreKitManager()
     let reminderManager = TrainingReminderManager()
     let cloudSync = CloudSyncManager()
+    let onDeviceAI = OnDeviceAICoach()
 
     init() {
         let loaded = PersistenceStore.load()
@@ -113,6 +120,7 @@ final class AppState {
         self.roxAlertSeconds = loaded?.roxAlertSeconds ?? 25
         self.watchCoachEnabled = loaded?.watchCoachEnabled ?? true
         self.autoSyncWatches = loaded?.autoSyncWatches ?? true
+        self.bodyMetricHistory = (loaded?.bodyMetricHistory ?? []).sorted { $0.date > $1.date }
         self.geminiApiKey = KeychainHelper.loadGeminiKey()
 
         let initialPlan = PacingEngine.generatePlan(
@@ -159,6 +167,7 @@ final class AppState {
         applyDebugLaunchArgumentsIfPresent()
         #endif
         publishWidgetSnapshot()
+        refreshMorningIntelligence()
     }
 
     #if DEBUG
@@ -269,7 +278,15 @@ final class AppState {
             latestHRV: healthKit.latestHRV,
             latestRHR: healthKit.latestRHR,
             recentHealthRunMinutes7d: healthKit.recentRunMinutes7d,
-            recentHealthStrengthMinutes7d: healthKit.recentStrengthMinutes7d
+            recentHealthStrengthMinutes7d: healthKit.recentStrengthMinutes7d,
+            hrvBaseline30d: healthKit.hrvBaseline30d,
+            hrvStdDev30d: healthKit.hrvStdDev30d,
+            rhrBaseline30d: healthKit.rhrBaseline30d,
+            latestSleepHours: healthKit.latestSleepHours,
+            latestVO2Max: healthKit.latestVO2Max,
+            recentHealthRunMinutes28d: healthKit.recentRunMinutes28d,
+            recentHealthStrengthMinutes28d: healthKit.recentStrengthMinutes28d,
+            zoneMinutes7d: healthKit.zoneMinutes7d
         )
         performanceTrend = PerformanceTrendEngine.evaluate(
             sessions: sessions,
@@ -277,6 +294,137 @@ final class AppState {
             activePlan: activePlan,
             manualPRs: manualStationPRs
         )
+        refreshMorningIntelligence()
+    }
+
+    var longevitySnapshot: HybridLongevitySnapshot {
+        FirstPrinciplesDiagnosticsEngine.evaluateLongevity(
+            profile: profile,
+            load: loadSnapshot,
+            sessions: sessions,
+            bodyHistory: bodyMetricHistory
+        )
+    }
+
+    func refreshMorningIntelligence() {
+        let snapshotProfile = profile
+        let snapshotLoad = loadSnapshot
+        let snapshotLongevity = longevitySnapshot
+        let snapshotSessions = Array(sessions.prefix(5))
+        isRefreshingBriefing = true
+        Task {
+            let summary = await onDeviceAI.generateMorningBriefing(
+                profile: snapshotProfile,
+                load: snapshotLoad,
+                longevity: snapshotLongevity,
+                recentSessions: snapshotSessions
+            )
+            self.morningBriefingText = summary
+            self.isRefreshingBriefing = false
+        }
+    }
+
+    func applyAdaptiveWorkoutSwap() {
+        guard let swap = loadSnapshot.adaptiveSwap else { return }
+        acceptedAdaptiveSwapToday = true
+        let adaptedPlan = WatchWorkoutBuilder.buildPrescribedWorkoutPlan(from: swap.adaptedWorkout, profile: profile)
+        pushCustomPlanToWatches(adaptedPlan, mode: "workout", label: "ADAPT Z2")
+        showToast("Adapted today's workout & synced to Watch")
+    }
+
+    func importBodyMetricsFromHealthKit() {
+        Task {
+            await healthKit.requestAuthorizationAndRefresh()
+            var updated = false
+            if let weight = healthKit.latestWeightKg, weight > 30, weight < 220 {
+                profile.weightKg = (weight * 10.0).rounded() / 10.0
+                updated = true
+            }
+            if let height = healthKit.latestHeightCm, height > 120, height < 230 {
+                profile.heightCm = height.rounded()
+                updated = true
+            }
+            if let vo2 = healthKit.latestVO2Max, vo2 > 15, vo2 < 95 {
+                profile.vo2Max = (vo2 * 10.0).rounded() / 10.0
+                updated = true
+            }
+            if let rhr = healthKit.latestRHR, (35...105).contains(rhr) {
+                profile.restingHeartRate = rhr
+                updated = true
+            }
+            if let hrv = healthKit.hrvBaseline30d ?? healthKit.latestHRV, hrv > 10, hrv < 220 {
+                profile.baselineHRV = hrv.rounded()
+                updated = true
+            }
+            if let sleep = healthKit.latestSleepHours, sleep >= 3, sleep <= 13 {
+                profile.sleepHoursBaseline = (sleep * 10.0).rounded() / 10.0
+                updated = true
+            }
+            if updated {
+                let entry = BodyMetricEntry(
+                    weightKg: healthKit.latestWeightKg,
+                    restingHeartRate: healthKit.latestRHR,
+                    hrvMs: healthKit.latestHRV,
+                    vo2Max: healthKit.latestVO2Max,
+                    sleepHours: healthKit.latestSleepHours,
+                    note: "Synced from Apple Health"
+                )
+                bodyMetricHistory.insert(entry, at: 0)
+            }
+            rebuildPlanAndLoad()
+            showToast(updated ? "Imported biometrics from Apple Health" : healthKit.statusLabel)
+        }
+    }
+
+    func recordBodyMetricCheckIn(
+        weightKg: Double? = nil,
+        heightCm: Double? = nil,
+        restingHR: Int? = nil,
+        hrv: Double? = nil,
+        vo2Max: Double? = nil,
+        sleepHours: Double? = nil,
+        note: String? = nil
+    ) {
+        if let weightKg, weightKg >= 35, weightKg <= 220 {
+            profile.weightKg = (weightKg * 10.0).rounded() / 10.0
+        }
+        if let heightCm, heightCm >= 120, heightCm <= 230 {
+            profile.heightCm = heightCm.rounded()
+        }
+        if let restingHR, (35...105).contains(restingHR) {
+            profile.restingHeartRate = restingHR
+        }
+        if let hrv, hrv >= 10, hrv <= 220 {
+            profile.baselineHRV = hrv.rounded()
+        }
+        if let vo2Max, vo2Max >= 15, vo2Max <= 95 {
+            profile.vo2Max = (vo2Max * 10.0).rounded() / 10.0
+        }
+        if let sleepHours, sleepHours >= 3, sleepHours <= 14 {
+            profile.sleepHoursBaseline = (sleepHours * 10.0).rounded() / 10.0
+        }
+        let entry = BodyMetricEntry(
+            weightKg: weightKg ?? profile.weightKg,
+            restingHeartRate: restingHR ?? profile.restingHeartRate,
+            hrvMs: hrv ?? profile.baselineHRV,
+            vo2Max: vo2Max ?? profile.vo2Max,
+            sleepHours: sleepHours ?? profile.sleepHoursBaseline,
+            note: note
+        )
+        bodyMetricHistory.insert(entry, at: 0)
+        rebuildPlanAndLoad()
+        showToast("Saved body & physiology check-in")
+    }
+
+    func saveQuickLoggedSession(_ session: RaceSession) {
+        sessions.insert(session, at: 0)
+        recomputeLoadSnapshot()
+        persist()
+        newlyCompletedSession = session
+        Task {
+            await healthKit.saveHybridWorkout(session: session)
+        }
+        showToast("Logged \(session.title) · Load & readiness updated")
     }
 
     var canLogAdditionalSession: Bool {
@@ -503,6 +651,11 @@ final class AppState {
                 manualStationPRs[k] = v
             }
         }
+        var bodyByID = Dictionary(uniqueKeysWithValues: bodyMetricHistory.map { ($0.id, $0) })
+        for entry in incoming.bodyMetricHistory where bodyByID[entry.id] == nil {
+            bodyByID[entry.id] = entry
+        }
+        bodyMetricHistory = Array(bodyByID.values).sorted { $0.date > $1.date }
         if preferImportedSettings || !hasCompletedOnboarding {
             profile = incoming.profile
             selectedFormat = incoming.selectedFormat
@@ -535,7 +688,8 @@ final class AppState {
             dismissedStarterCard: dismissedStarterCard,
             roxAlertSeconds: roxAlertSeconds,
             watchCoachEnabled: watchCoachEnabled,
-            autoSyncWatches: autoSyncWatches
+            autoSyncWatches: autoSyncWatches,
+            bodyMetricHistory: bodyMetricHistory
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -849,7 +1003,8 @@ final class AppState {
             dismissedStarterCard: dismissedStarterCard,
             roxAlertSeconds: roxAlertSeconds,
             watchCoachEnabled: watchCoachEnabled,
-            autoSyncWatches: autoSyncWatches
+            autoSyncWatches: autoSyncWatches,
+            bodyMetricHistory: bodyMetricHistory
         )
         PersistenceStore.save(snapshot)
         cloudSync.pushState(snapshot)

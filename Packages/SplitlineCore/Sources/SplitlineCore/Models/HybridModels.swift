@@ -631,6 +631,128 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
     )
 }
 
+public enum SweatRateProfile: String, Codable, CaseIterable, Identifiable, Sendable {
+    case low
+    case moderate
+    case heavy
+    case hotArena
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .low: "Low Sweat"
+        case .moderate: "Moderate Sweat"
+        case .heavy: "Heavy Sweater"
+        case .hotArena: "Hot Arena / Salty"
+        }
+    }
+
+    public var shortBadge: String {
+        switch self {
+        case .low: "LOW SWEAT"
+        case .moderate: "MODERATE SWEAT"
+        case .heavy: "HEAVY SWEAT"
+        case .hotArena: "HOT ARENA"
+        }
+    }
+
+    public var sodiumMgPerLiter: Int {
+        switch self {
+        case .low: 500
+        case .moderate: 750
+        case .heavy: 1000
+        case .hotArena: 1150
+        }
+    }
+
+    public var sweatLitersPerHour: Double {
+        switch self {
+        case .low: 0.8
+        case .moderate: 1.2
+        case .heavy: 1.6
+        case .hotArena: 1.9
+        }
+    }
+}
+
+public enum TrainingMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case racePrep
+    case hybridLongevity
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .racePrep: "HYROX Race Prep"
+        case .hybridLongevity: "Hybrid Engine & Longevity"
+        }
+    }
+
+    public var shortBadge: String {
+        switch self {
+        case .racePrep: "RACE PREP"
+        case .hybridLongevity: "LONGEVITY"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .racePrep: "Peaking runs, transitions & compromised work toward race day"
+        case .hybridLongevity: "Year-round VO2max, 80/20 aerobic base & functional strength balance"
+        }
+    }
+}
+
+public struct BodyMetricEntry: Identifiable, Codable, Hashable, Sendable {
+    public let id: UUID
+    public var date: Date
+    public var weightKg: Double?
+    public var restingHeartRate: Int?
+    public var hrvMs: Double?
+    public var vo2Max: Double?
+    public var sleepHours: Double?
+    public var note: String?
+
+    public init(
+        id: UUID = UUID(),
+        date: Date = Date(),
+        weightKg: Double? = nil,
+        restingHeartRate: Int? = nil,
+        hrvMs: Double? = nil,
+        vo2Max: Double? = nil,
+        sleepHours: Double? = nil,
+        note: String? = nil
+    ) {
+        self.id = id
+        self.date = date
+        self.weightKg = weightKg
+        self.restingHeartRate = restingHeartRate
+        self.hrvMs = hrvMs
+        self.vo2Max = vo2Max
+        self.sleepHours = sleepHours
+        self.note = note
+    }
+}
+
+public struct HeartRateZoneBand: Identifiable, Hashable, Codable, Sendable {
+    public let id: Int
+    public let zone: Int
+    public let name: String
+    public let lowerBPM: Int
+    public let upperBPM: Int
+    public let purpose: String
+
+    public init(id: Int, zone: Int, name: String, lowerBPM: Int, upperBPM: Int, purpose: String) {
+        self.id = id
+        self.zone = zone
+        self.name = name
+        self.lowerBPM = lowerBPM
+        self.upperBPM = upperBPM
+        self.purpose = purpose
+    }
+}
+
 public struct AthleteProfile: Codable, Hashable, Sendable {
     public var athleteName: String
     public var targetRaceName: String
@@ -645,6 +767,14 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
     public var useMetricUnits: Bool
     public var watchEcosystem: WatchEcosystemPreference
     public var experienceLevel: AthleteExperienceLevel
+    public var heightCm: Double
+    public var weightKg: Double
+    public var ageYears: Int
+    public var lactateThresholdHR: Int
+    public var vo2Max: Double?
+    public var sleepHoursBaseline: Double
+    public var sweatRate: SweatRateProfile
+    public var trainingMode: TrainingMode
 
     public init(
         athleteName: String = "Athlete",
@@ -659,7 +789,15 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         baselineHRV: Double = 64,
         useMetricUnits: Bool = true,
         watchEcosystem: WatchEcosystemPreference = .both,
-        experienceLevel: AthleteExperienceLevel = .firstTimer
+        experienceLevel: AthleteExperienceLevel = .firstTimer,
+        heightCm: Double = 176.0,
+        weightKg: Double = 75.0,
+        ageYears: Int = 32,
+        lactateThresholdHR: Int = 170,
+        vo2Max: Double? = nil,
+        sleepHoursBaseline: Double = 7.4,
+        sweatRate: SweatRateProfile = .moderate,
+        trainingMode: TrainingMode = .racePrep
     ) {
         self.athleteName = athleteName
         self.targetRaceName = targetRaceName
@@ -674,6 +812,14 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         self.useMetricUnits = useMetricUnits
         self.watchEcosystem = watchEcosystem
         self.experienceLevel = experienceLevel
+        self.heightCm = heightCm
+        self.weightKg = weightKg
+        self.ageYears = ageYears
+        self.lactateThresholdHR = lactateThresholdHR
+        self.vo2Max = vo2Max
+        self.sleepHoursBaseline = sleepHoursBaseline
+        self.sweatRate = sweatRate
+        self.trainingMode = trainingMode
     }
 
     public init(from decoder: any Decoder) throws {
@@ -691,10 +837,70 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         useMetricUnits = try container.decode(Bool.self, forKey: .useMetricUnits)
         watchEcosystem = try container.decodeIfPresent(WatchEcosystemPreference.self, forKey: .watchEcosystem) ?? .both
         experienceLevel = try container.decodeIfPresent(AthleteExperienceLevel.self, forKey: .experienceLevel) ?? .returning
+        heightCm = try container.decodeIfPresent(Double.self, forKey: .heightCm) ?? 176.0
+        weightKg = try container.decodeIfPresent(Double.self, forKey: .weightKg) ?? 75.0
+        ageYears = try container.decodeIfPresent(Int.self, forKey: .ageYears) ?? 32
+        let inferredLTHR = Int((Double(maxHeartRate) * 0.90).rounded())
+        lactateThresholdHR = try container.decodeIfPresent(Int.self, forKey: .lactateThresholdHR) ?? min(maxHeartRate - 6, max(120, inferredLTHR))
+        vo2Max = try container.decodeIfPresent(Double.self, forKey: .vo2Max)
+        sleepHoursBaseline = try container.decodeIfPresent(Double.self, forKey: .sleepHoursBaseline) ?? 7.4
+        sweatRate = try container.decodeIfPresent(SweatRateProfile.self, forKey: .sweatRate) ?? .moderate
+        trainingMode = try container.decodeIfPresent(TrainingMode.self, forKey: .trainingMode) ?? .racePrep
     }
 
     public var daysToRace: Int {
         max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()), to: Calendar.current.startOfDay(for: targetRaceDate)).day ?? 0)
+    }
+
+    public var estimatedTanakaMaxHR: Int {
+        Int((208.0 - 0.7 * Double(max(15, min(85, ageYears)))).rounded())
+    }
+
+    public var bmi: Double {
+        let meters = max(1.2, heightCm / 100.0)
+        return weightKg / (meters * meters)
+    }
+
+    public var sledPushToBodyweightRatio: Double {
+        let sledKg: Double = switch division {
+        case .openMen, .doublesMen, .doublesMixed, .proWomen, .relay: 152.0
+        case .openWomen, .doublesWomen: 102.0
+        case .proMen: 202.0
+        }
+        return sledKg / max(40.0, weightKg)
+    }
+
+    public var heartRateZones: [HeartRateZoneBand] {
+        let rhr = max(35, min(restingHeartRate, 100))
+        let maxHR = max(rhr + 40, maxHeartRate)
+        let lt2 = min(maxHR - 4, max(rhr + 30, lactateThresholdHR))
+        let z1Upper = Int((Double(lt2) * 0.77).rounded())
+        let z2Upper = Int((Double(lt2) * 0.87).rounded())
+        let z3Upper = Int((Double(lt2) * 0.95).rounded())
+        let z4Upper = min(maxHR - 2, Int((Double(lt2) * 1.03).rounded()))
+
+        return [
+            HeartRateZoneBand(id: 1, zone: 1, name: "Z1 Recovery", lowerBPM: rhr, upperBPM: z1Upper, purpose: "Flush & warmups"),
+            HeartRateZoneBand(id: 2, zone: 2, name: "Z2 Aerobic Base", lowerBPM: z1Upper + 1, upperBPM: z2Upper, purpose: "80/20 durability & fat oxidation"),
+            HeartRateZoneBand(id: 3, zone: 3, name: "Z3 Tempo / Marathon", lowerBPM: z2Upper + 1, upperBPM: z3Upper, purpose: "Limit junk miles here"),
+            HeartRateZoneBand(id: 4, zone: 4, name: "Z4 Threshold (LT2)", lowerBPM: z3Upper + 1, upperBPM: z4Upper, purpose: "HYROX target ceiling"),
+            HeartRateZoneBand(id: 5, zone: 5, name: "Z5 VO2 & Station Redline", lowerBPM: z4Upper + 1, upperBPM: maxHR, purpose: "Sleds / Wall Balls sprint")
+        ]
+    }
+
+    public var formattedHeight: String {
+        if useMetricUnits {
+            return "\(Int(heightCm.rounded())) cm"
+        }
+        let totalInches = Int((heightCm / 2.54).rounded())
+        return "\(totalInches / 12)'\(totalInches % 12)\""
+    }
+
+    public var formattedWeight: String {
+        if useMetricUnits {
+            return String(format: "%.1f kg", weightKg)
+        }
+        return String(format: "%.1f lb", weightKg * 2.20462)
     }
 }
 
@@ -772,6 +978,28 @@ public struct PrescribedWorkout: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+public struct AdaptiveWorkoutSwap: Codable, Hashable, Sendable {
+    public let reasonBadge: String
+    public let summary: String
+    public let physiologicalWhy: String
+    public let originalTitle: String
+    public let adaptedWorkout: PrescribedWorkout
+
+    public init(
+        reasonBadge: String,
+        summary: String,
+        physiologicalWhy: String,
+        originalTitle: String,
+        adaptedWorkout: PrescribedWorkout
+    ) {
+        self.reasonBadge = reasonBadge
+        self.summary = summary
+        self.physiologicalWhy = physiologicalWhy
+        self.originalTitle = originalTitle
+        self.adaptedWorkout = adaptedWorkout
+    }
+}
+
 public struct ConcurrentLoadSnapshot: Codable, Hashable, Sendable {
     public let runLoad7d: Int
     public let strengthLoad7d: Int
@@ -780,6 +1008,18 @@ public struct ConcurrentLoadSnapshot: Codable, Hashable, Sendable {
     public let latestRHR: Int?
     public let state: LoadBalanceState
     public let prescribedWorkout: PrescribedWorkout
+    public let acwr: Double
+    public let acuteTrimp7d: Int
+    public let chronicTrimpWeeklyAvg: Int
+    public let eccentricRecoveryScore: Int
+    public let zoneLowPct: Int
+    public let zoneMidPct: Int
+    public let zoneHighPct: Int
+    public let hrvZScore: Double
+    public let latestSleepHours: Double?
+    public let latestVO2Max: Double?
+    public let adaptiveSwap: AdaptiveWorkoutSwap?
+    public let biomechanicalTip: String?
 
     public init(
         runLoad7d: Int,
@@ -788,7 +1028,19 @@ public struct ConcurrentLoadSnapshot: Codable, Hashable, Sendable {
         latestHRV: Double?,
         latestRHR: Int?,
         state: LoadBalanceState,
-        prescribedWorkout: PrescribedWorkout
+        prescribedWorkout: PrescribedWorkout,
+        acwr: Double = 1.0,
+        acuteTrimp7d: Int = 0,
+        chronicTrimpWeeklyAvg: Int = 0,
+        eccentricRecoveryScore: Int = 85,
+        zoneLowPct: Int = 72,
+        zoneMidPct: Int = 12,
+        zoneHighPct: Int = 16,
+        hrvZScore: Double = 0.0,
+        latestSleepHours: Double? = nil,
+        latestVO2Max: Double? = nil,
+        adaptiveSwap: AdaptiveWorkoutSwap? = nil,
+        biomechanicalTip: String? = nil
     ) {
         self.runLoad7d = runLoad7d
         self.strengthLoad7d = strengthLoad7d
@@ -797,6 +1049,41 @@ public struct ConcurrentLoadSnapshot: Codable, Hashable, Sendable {
         self.latestRHR = latestRHR
         self.state = state
         self.prescribedWorkout = prescribedWorkout
+        self.acwr = acwr
+        self.acuteTrimp7d = acuteTrimp7d
+        self.chronicTrimpWeeklyAvg = chronicTrimpWeeklyAvg
+        self.eccentricRecoveryScore = eccentricRecoveryScore
+        self.zoneLowPct = zoneLowPct
+        self.zoneMidPct = zoneMidPct
+        self.zoneHighPct = zoneHighPct
+        self.hrvZScore = hrvZScore
+        self.latestSleepHours = latestSleepHours
+        self.latestVO2Max = latestVO2Max
+        self.adaptiveSwap = adaptiveSwap
+        self.biomechanicalTip = biomechanicalTip
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        runLoad7d = try container.decode(Int.self, forKey: .runLoad7d)
+        strengthLoad7d = try container.decode(Int.self, forKey: .strengthLoad7d)
+        readinessScore = try container.decode(Int.self, forKey: .readinessScore)
+        latestHRV = try container.decodeIfPresent(Double.self, forKey: .latestHRV)
+        latestRHR = try container.decodeIfPresent(Int.self, forKey: .latestRHR)
+        state = try container.decode(LoadBalanceState.self, forKey: .state)
+        prescribedWorkout = try container.decode(PrescribedWorkout.self, forKey: .prescribedWorkout)
+        acwr = try container.decodeIfPresent(Double.self, forKey: .acwr) ?? 1.0
+        acuteTrimp7d = try container.decodeIfPresent(Int.self, forKey: .acuteTrimp7d) ?? 0
+        chronicTrimpWeeklyAvg = try container.decodeIfPresent(Int.self, forKey: .chronicTrimpWeeklyAvg) ?? 0
+        eccentricRecoveryScore = try container.decodeIfPresent(Int.self, forKey: .eccentricRecoveryScore) ?? 85
+        zoneLowPct = try container.decodeIfPresent(Int.self, forKey: .zoneLowPct) ?? 72
+        zoneMidPct = try container.decodeIfPresent(Int.self, forKey: .zoneMidPct) ?? 12
+        zoneHighPct = try container.decodeIfPresent(Int.self, forKey: .zoneHighPct) ?? 16
+        hrvZScore = try container.decodeIfPresent(Double.self, forKey: .hrvZScore) ?? 0.0
+        latestSleepHours = try container.decodeIfPresent(Double.self, forKey: .latestSleepHours)
+        latestVO2Max = try container.decodeIfPresent(Double.self, forKey: .latestVO2Max)
+        adaptiveSwap = try container.decodeIfPresent(AdaptiveWorkoutSwap.self, forKey: .adaptiveSwap)
+        biomechanicalTip = try container.decodeIfPresent(String.self, forKey: .biomechanicalTip)
     }
 }
 

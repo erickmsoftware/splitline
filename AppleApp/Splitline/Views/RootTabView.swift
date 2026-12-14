@@ -132,6 +132,16 @@ struct RootTabView: View {
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
+        .sheet(isPresented: $state.showingVoiceLog) {
+            VoiceQuickLogSheet()
+                .environment(appState)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $state.showingBodyMetricsSheet) {
+            BodyMetricsSheet()
+                .environment(appState)
+                .preferredColorScheme(.dark)
+        }
         .fullScreenCover(isPresented: $state.showingOnboarding) {
             OnboardingFlowView()
                 .environment(appState)

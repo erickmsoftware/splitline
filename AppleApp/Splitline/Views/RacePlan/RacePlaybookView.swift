@@ -61,7 +61,7 @@ struct RacePlaybookView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 3) {
-                        MicroLabel("\(pb.division.shortCode) · TARGET PROTOCOL", color: SplitlineTheme.volt)
+                        MicroLabel("\(pb.division.shortCode) · \(pb.bodyCalibrationBadge)", color: SplitlineTheme.volt)
                         Text(pb.planName)
                             .font(.headline.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
@@ -98,8 +98,27 @@ struct RacePlaybookView: View {
     }
 
     private func fuelingSection(_ pb: RacePlaybook) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            MicroLabel("TIMELINE GATES · \(pb.fuelingGates.count) CHECKPOINTS")
+        VStack(alignment: .leading, spacing: 12) {
+            ChronoPanel {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        MicroLabel("24-HOUR GLYCOGEN & PLASMA PRE-LOAD", color: SplitlineTheme.cyan)
+                        Spacer()
+                        Button("Edit Weight") {
+                            dismiss()
+                            appState.showingBodyMetricsSheet = true
+                        }
+                        .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.volt)
+                    }
+                    HStack(spacing: 16) {
+                        summaryCell(label: "24H CARBS (~7.5g/kg)", value: "\(pb.dayBeforeCarbGrams) g", tint: SplitlineTheme.volt)
+                        summaryCell(label: "24H FLUID (~40mL/kg)", value: "\(pb.dayBeforeFluidMl) ml", tint: SplitlineTheme.cyan)
+                    }
+                }
+            }
+
+            MicroLabel("RACE-DAY TIMELINE GATES · \(pb.fuelingGates.count) CHECKPOINTS")
             ChronoPanel(padding: 0) {
                 VStack(spacing: 0) {
                     ForEach(Array(pb.fuelingGates.enumerated()), id: \.element.id) { idx, gate in
@@ -131,6 +150,19 @@ struct RacePlaybookView: View {
                             HairlineDivider()
                         }
                     }
+                }
+            }
+
+            ChronoPanel {
+                VStack(alignment: .leading, spacing: 6) {
+                    MicroLabel("0–2H POST-RACE RECOVERY", color: SplitlineTheme.mint)
+                    Text(pb.postRaceRecoverySummary)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(SplitlineTheme.chalk)
+                    Text("HYROX heavy eccentric work (sleds, lunges, wall balls) spikes muscle damage—pair immediate carbs, protein, and sodium to kick-start repair.")
+                        .font(.caption)
+                        .foregroundStyle(SplitlineTheme.slate)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

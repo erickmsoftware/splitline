@@ -32,7 +32,7 @@ targets:
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.7"
+        MARKETING_VERSION: "1.8"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline
@@ -62,6 +62,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: "Splitline uses Bluetooth to connect to your Garmin watch, push 24-stage hybrid race plans, and receive completed split telemetry."
         NSBluetoothPeripheralUsageDescription: "Splitline uses Bluetooth to communicate with your paired Garmin Connect IQ watch."
+        NSMicrophoneUsageDescription: "Splitline uses your microphone when you dictate a quick hybrid workout log by voice."
+        NSSpeechRecognitionUsageDescription: "Splitline converts spoken workout splits, stations, and RPE into structured logs privately on device."
         LSApplicationQueriesSchemes:
           - gcm-ciq
         CFBundleURLTypes:
@@ -108,7 +110,7 @@ targets:
         SUPPORTED_PLATFORMS: "watchos watchsimulator"
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.7"
+        MARKETING_VERSION: "1.8"
         CURRENT_PROJECT_VERSION: "1"
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline.watchkitapp
         INFOPLIST_KEY_CFBundleDisplayName: Splitline
@@ -138,7 +140,7 @@ targets:
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.7"
+        MARKETING_VERSION: "1.8"
         CURRENT_PROJECT_VERSION: "1"
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline.widgets
         INFOPLIST_FILE: AppleApp/SplitlineWidgets/Info.plist

@@ -21,6 +21,7 @@ struct SyncAndSettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     unitsAndWatchPrefsCard
+                    bodyAndPhysiologyProfileCard
                     watchSyncCenterCard
                     trainingCadenceCard
                     athleteCalibrationCard
@@ -136,6 +137,78 @@ struct SyncAndSettingsView: View {
                     .onChange(of: appState.autoSyncWatches) { _, _ in
                         appState.persist()
                     }
+            }
+        }
+    }
+
+    // MARK: - 1B. Body & Physiology Profile
+
+    private var bodyAndPhysiologyProfileCard: some View {
+        @Bindable var state = appState
+        let p = appState.profile
+
+        return ChronoPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    MicroLabel("BODY, ZONES & COACHING MODE", color: SplitlineTheme.mint)
+                    Spacer()
+                    Text("\(p.formattedHeight) · \(p.formattedWeight)")
+                        .font(SplitlineTheme.chronoDigits(11, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.volt)
+                }
+
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        MicroLabel("LT2 / MAX HR")
+                        Text("\(p.lactateThresholdHR) / \(p.maxHeartRate) bpm")
+                            .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                    }
+                    Spacer()
+                    VStack(alignment: .leading, spacing: 2) {
+                        MicroLabel("SLED / BW")
+                        Text(String(format: "%.2f×", p.sledPushToBodyweightRatio))
+                            .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.ember)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        MicroLabel("SWEAT")
+                        Text(p.sweatRate.shortBadge)
+                            .font(SplitlineTheme.chronoDigits(11.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                    }
+                }
+
+                Picker("Coaching Mode", selection: $state.profile.trainingMode) {
+                    ForEach(TrainingMode.allCases) { mode in
+                        Text(mode.shortBadge).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: appState.profile.trainingMode) { _, _ in
+                    appState.rebuildPlanAndLoad()
+                }
+
+                Picker("Sweat Rate", selection: $state.profile.sweatRate) {
+                    ForEach(SweatRateProfile.allCases) { s in
+                        Text(s.displayName).tag(s)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(SplitlineTheme.amber)
+                .onChange(of: appState.profile.sweatRate) { _, _ in
+                    appState.persist()
+                }
+
+                HStack(spacing: 10) {
+                    HardwareVoltButton(title: "Edit Height, Weight & HR Zones", systemImage: "figure.arms.open") {
+                        appState.showingBodyMetricsSheet = true
+                    }
+                    HardwareGhostButton(title: "Sync Health", systemImage: "heart.fill", tint: SplitlineTheme.cyan) {
+                        appState.importBodyMetricsFromHealthKit()
+                    }
+                }
             }
         }
     }

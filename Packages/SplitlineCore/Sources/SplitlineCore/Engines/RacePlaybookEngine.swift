@@ -79,6 +79,10 @@ public struct RacePlaybook: Hashable, Codable, Sendable {
     public let totalCarbsGrams: Int
     public let totalSodiumMg: Int
     public let caffeineMgWindow: String
+    public let dayBeforeCarbGrams: Int
+    public let dayBeforeFluidMl: Int
+    public let postRaceRecoverySummary: String
+    public let bodyCalibrationBadge: String
     public let fuelingGates: [FuelingGate]
     public let stationTactics: [StationTactic]
     public let gearChecklist: [GearChecklistItem]
@@ -90,6 +94,10 @@ public struct RacePlaybook: Hashable, Codable, Sendable {
         totalCarbsGrams: Int,
         totalSodiumMg: Int,
         caffeineMgWindow: String,
+        dayBeforeCarbGrams: Int = 525,
+        dayBeforeFluidMl: Int = 3000,
+        postRaceRecoverySummary: String = "75g carbs + 26g whey + 500mg sodium within 30 min",
+        bodyCalibrationBadge: String = "75 kg · MODERATE SWEAT",
         fuelingGates: [FuelingGate],
         stationTactics: [StationTactic],
         gearChecklist: [GearChecklistItem]
@@ -100,6 +108,10 @@ public struct RacePlaybook: Hashable, Codable, Sendable {
         self.totalCarbsGrams = totalCarbsGrams
         self.totalSodiumMg = totalSodiumMg
         self.caffeineMgWindow = caffeineMgWindow
+        self.dayBeforeCarbGrams = dayBeforeCarbGrams
+        self.dayBeforeFluidMl = dayBeforeFluidMl
+        self.postRaceRecoverySummary = postRaceRecoverySummary
+        self.bodyCalibrationBadge = bodyCalibrationBadge
         self.fuelingGates = fuelingGates
         self.stationTactics = stationTactics
         self.gearChecklist = gearChecklist
@@ -123,10 +135,24 @@ public enum RacePlaybookEngine: Sendable {
         }
 
         let goal = plan.format == .fullRace ? plan.goalSeconds : profile.goalFinishSeconds
-        let gates = buildFuelingGates(goalSeconds: goal)
+        let weightKg = max(42.0, min(140.0, profile.weightKg))
+        let sweat = profile.sweatRate
+
+        let gates = buildFuelingGates(goalSeconds: goal, weightKg: weightKg, sweat: sweat)
         let totalCarbs = gates.reduce(0) { $0 + $1.carbGrams }
         let totalSodium = gates.reduce(0) { $0 + $1.sodiumMg }
-        let caffeineWindow = goal >= 4800 ? "150–200 mg · T-35m + R5" : "150 mg · T-40m"
+
+        let cafLow = min(350, max(120, Int((weightKg * 3.0).rounded())))
+        let cafHigh = min(400, max(cafLow + 30, Int((weightKg * 4.5).rounded())))
+        let caffeineWindow = goal >= 4800 ? "\(cafLow)–\(cafHigh) mg · T-40m" : "\(cafLow) mg · T-35m"
+
+        let dayBeforeCarbs = Int((weightKg * 7.5).rounded())
+        let dayBeforeFluid = Int((weightKg * 40.0).rounded())
+        let postCarbs = Int((weightKg * 1.0).rounded())
+        let postProtein = Int((weightKg * 0.35).rounded())
+        let postSodium = sweat.sodiumMgPerLiter
+        let postSummary = "\(postCarbs)g carbs + \(postProtein)g protein + \(postSodium)mg sodium within 30 min"
+        let calBadge = "\(profile.formattedWeight.uppercased()) · \(sweat.shortBadge)"
 
         let tactics = HybridStation.allCases.map { station in
             buildStationTactic(
@@ -147,60 +173,74 @@ public enum RacePlaybookEngine: Sendable {
             totalCarbsGrams: totalCarbs,
             totalSodiumMg: totalSodium,
             caffeineMgWindow: caffeineWindow,
+            dayBeforeCarbGrams: dayBeforeCarbs,
+            dayBeforeFluidMl: dayBeforeFluid,
+            postRaceRecoverySummary: postSummary,
+            bodyCalibrationBadge: calBadge,
             fuelingGates: gates,
             stationTactics: tactics,
             gearChecklist: checklist
         )
     }
 
-    private static func buildFuelingGates(goalSeconds: TimeInterval) -> [FuelingGate] {
+    private static func buildFuelingGates(
+        goalSeconds: TimeInterval,
+        weightKg: Double,
+        sweat: SweatRateProfile
+    ) -> [FuelingGate] {
+        let preMealCarbs = max(45, Int((weightKg * 1.25).rounded()))
+        let sodiumPre = max(350, Int((Double(sweat.sodiumMgPerLiter) * 0.65).rounded()))
+        let fluidPre = Int((450.0 * (sweat.sweatLitersPerHour / 1.2)).rounded())
+
         var gates: [FuelingGate] = [
             FuelingGate(
                 id: "fuel-pre-90",
-                timingLabel: "T-90 MIN",
-                title: "Pre-Race Carb Primer",
-                protocolDetail: "Low-fiber simple carbs + 450 ml electrolyte mix. Top off liver & muscle glycogen cleanly.",
-                carbGrams: 60,
-                sodiumMg: 500
+                timingLabel: "T-3H TO 90M",
+                title: "Pre-Race Glycogen Meal (\(preMealCarbs)g)",
+                protocolDetail: "Low-fiber simple carbs (~1.25 g/kg for \(Int(weightKg.rounded())) kg) + \(fluidPre) ml electrolyte mix for clean plasma volume.",
+                carbGrams: preMealCarbs,
+                sodiumMg: sodiumPre
             ),
             FuelingGate(
                 id: "fuel-pre-45",
                 timingLabel: "T-45 MIN",
-                title: "Erg & Caffeine Activation",
-                protocolDetail: "200 ml water with caffeine + sodium citrate buffer ahead of warmup strides.",
+                title: "Sodium & Caffeine Buffer",
+                protocolDetail: "250 ml water + sodium citrate (\(sweat.shortBadge) sweat rate ~\(String(format: "%.1f", sweat.sweatLitersPerHour)) L/hr) ahead of warmup strides.",
                 carbGrams: 15,
-                sodiumMg: 300
+                sodiumMg: max(250, Int((Double(sweat.sodiumMgPerLiter) * 0.45).rounded()))
             ),
             FuelingGate(
                 id: "fuel-pre-20",
                 timingLabel: "T-20 MIN",
                 title: "Start Corral Top-Off",
-                protocolDetail: "Fast-absorbing isotonic gel + 2–3 sips of water right before tunnel call.",
+                protocolDetail: "Fast-absorbing 25g isotonic gel + 2–3 sips of water before tunnel call.",
                 carbGrams: 25,
                 sodiumMg: 150
             )
         ]
 
-        if goalSeconds < 3900 {
+        let midSodium = max(180, Int((Double(sweat.sodiumMgPerLiter) * 0.30).rounded()))
+
+        if goalSeconds < 4500 {
             gates.append(
                 FuelingGate(
-                    id: "fuel-mid-bj",
-                    timingLabel: "POST-BURPEE (R5)",
-                    title: "Single Mid-Race Glucose Hit",
-                    protocolDetail: "Take 1 hydrogel at Run 5 exit or water station before Row to prevent late-race CNS fade.",
-                    carbGrams: 25,
-                    sodiumMg: 200
+                    id: "fuel-mid-fast",
+                    timingLabel: "OPTIONAL · R5",
+                    title: "Sub-75m Mouth Rinse / Single Gel",
+                    protocolDetail: "Under 75 min, pre-loaded glycogen suffices. Carry 1 light self-packed gel before Row only if needed (no outside handoffs allowed).",
+                    carbGrams: 22,
+                    sodiumMg: midSodium
                 )
             )
-        } else if goalSeconds < 5100 {
+        } else if goalSeconds < 5400 {
             gates.append(
                 FuelingGate(
                     id: "fuel-mid-pull",
                     timingLabel: "POST-SLED PULL (R4)",
-                    title: "Mid-Race Gate 1",
-                    protocolDetail: "Quick squeeze gel entering Run 4 after heavy posterior-chain pull; chase with 1 water cup.",
+                    title: "Mid-Race Gate 1 (Self-Carried)",
+                    protocolDetail: "Quick isotonic gel entering Run 4 after heavy posterior pull; wash with 1 water cup at station.",
                     carbGrams: 25,
-                    sodiumMg: 200
+                    sodiumMg: midSodium
                 )
             )
             gates.append(
@@ -208,9 +248,9 @@ public enum RacePlaybookEngine: Sendable {
                     id: "fuel-mid-fc",
                     timingLabel: "POST-FARMERS (R7)",
                     title: "Final Quarter Bridge",
-                    protocolDetail: "Second isotonic gel + electrolyte sip exiting Farmers Carry to fuel Lunges and Wall Balls.",
+                    protocolDetail: "Second gel/chew + electrolyte sip exiting Farmers Carry to protect blood glucose for Lunges & Wall Balls.",
                     carbGrams: 25,
-                    sodiumMg: 250
+                    sodiumMg: midSodium + 50
                 )
             )
         } else {
@@ -218,10 +258,10 @@ public enum RacePlaybookEngine: Sendable {
                 FuelingGate(
                     id: "fuel-long-push",
                     timingLabel: "POST-SLED PUSH (R3)",
-                    title: "Early Endurance Anchor",
-                    protocolDetail: "Take first race gel exiting Sled Push while breathing settles along Run 3.",
+                    title: "Early Endurance Anchor (Self-Carried)",
+                    protocolDetail: "Take first 25g gel exiting Sled Push while breathing settles along Run 3.",
                     carbGrams: 25,
-                    sodiumMg: 250
+                    sodiumMg: midSodium + 40
                 )
             )
             gates.append(
@@ -229,9 +269,9 @@ public enum RacePlaybookEngine: Sendable {
                     id: "fuel-long-row",
                     timingLabel: "POST-ROW (R6)",
                     title: "Mid-Race Sodium & Carb Reset",
-                    protocolDetail: "Second gel + electrolyte cup coming off Row erg before grip-intensive Farmers Carry.",
+                    protocolDetail: "Second gel + electrolyte cup off RowErg before grip-heavy Farmers Carry.",
                     carbGrams: 25,
-                    sodiumMg: 300
+                    sodiumMg: midSodium + 80
                 )
             )
             gates.append(
@@ -239,9 +279,9 @@ public enum RacePlaybookEngine: Sendable {
                     id: "fuel-long-lunges",
                     timingLabel: "POST-LUNGES (R8)",
                     title: "Wall Ball Kick Fuel",
-                    protocolDetail: "Small glucose/caffeine sip entering Run 8 so blood glucose stays steady through final 100 reps.",
+                    protocolDetail: "Final 20g glucose sip entering Run 8 so CNS drive stays sharp through closing Wall Balls.",
                     carbGrams: 20,
-                    sodiumMg: 200
+                    sodiumMg: midSodium
                 )
             )
         }

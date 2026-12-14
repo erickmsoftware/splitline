@@ -20,6 +20,7 @@
 		3C9DE27491FECDBE203D8D5C /* RacePlaybookView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED6F079CA6F23B8FDB2DEBF /* RacePlaybookView.swift */; };
 		3F9F427E1D4C70BE2A369103 /* SegmentOverrideSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F0A82D1292D6EADD8446D66 /* SegmentOverrideSheet.swift */; };
 		454AE90345F1A08E92050916 /* SplitlineCountdownWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A48FEE9F505888B50AE8C63 /* SplitlineCountdownWidget.swift */; };
+		5436AD4049F7880B73143500 /* VoiceWorkoutTranscriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3109654A398DB302BD42AA98 /* VoiceWorkoutTranscriber.swift */; };
 		66615FE8D0E68ECD12FAFEB7 /* WatchSessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93398898EF8A4082CA538BF2 /* WatchSessionController.swift */; };
 		6ADB135F33BF0CA8299BFE60 /* ChronoComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96374C5E9BA9AECC1E295DBC /* ChronoComponents.swift */; };
 		6C5FBD971C4B35FF831A577E /* SplitlineWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D18A7A05DE7A1C6DCF9802A3 /* SplitlineWatchApp.swift */; };
@@ -35,12 +36,14 @@
 		942EFC0DE98EC5F41D23A866 /* SplitlineCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9BE6E49EF431D7820356D9BD /* SplitlineCore */; };
 		953A4C686293A5B46C17BF79 /* StationTutorialSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0269039554B37EA5B27A47 /* StationTutorialSheet.swift */; };
 		9A7103148B2150B72EEC180E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 60871D71D5F9AA11A75931FC /* Assets.xcassets */; };
+		9E8C5512CA5951E85B484E44 /* VoiceQuickLogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B8B37D5BE949CBA720D5EF /* VoiceQuickLogSheet.swift */; };
 		9EFBF163243EECFEB3AFE687 /* StoreKitManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 532ADCB082C891CA0DD7DED0 /* StoreKitManager.swift */; };
 		9F89C29D8A2DD28EF00F386B /* WatchActiveRaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3565B0A6E34A9FADB9D97C78 /* WatchActiveRaceView.swift */; };
 		A0CC8D2137105FD016225189 /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9832AD85CC386C11034645EC /* PaywallView.swift */; };
 		ABACCC82F2C90A09E7A22ED0 /* SplitlineApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32151A4CCBFF950373073829 /* SplitlineApp.swift */; };
 		B00E927201A3577F5010784D /* GarminCompanionBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5368E75742E85AF6A364AD /* GarminCompanionBridge.swift */; };
 		BA8FBF54E43E888846AE523E /* PersistenceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D64B5BBD6729AEABE9822550 /* PersistenceStore.swift */; };
+		BBE54B4D6AFA54910E7C118B /* BodyMetricsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDAECC649034C3D6D3692AD2 /* BodyMetricsSheet.swift */; };
 		BE28526290261B5ED1136EDA /* ShareSplitCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40EB4EB038142A6DE8C0948E /* ShareSplitCardView.swift */; };
 		C0517C18AD0FBEE30DCDE38F /* LiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E84C0D364BFEA9FA2DD16C23 /* LiveActivityManager.swift */; };
 		C734656C21CC8F463564F175 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1D6E828E6E10EBF0DEF9269B /* Assets.xcassets */; };
@@ -58,6 +61,7 @@
 		EAC25BADE0516F5AF6BFE5BB /* HealthKitManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9007C32C04E048D2679557E4 /* HealthKitManager.swift */; };
 		F61360B4319337E4ECC17D23 /* SplitlineWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 58A3B1A8D466216B0311271E /* SplitlineWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		FC6F036D2F363104A9F9BF85 /* SplitlineLiveActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F626371CACA9FF127D3B3338 /* SplitlineLiveActivityView.swift */; };
+		FE899D83EDF727804B480D34 /* OnDeviceAICoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A873F1B62C40469172098A2 /* OnDeviceAICoach.swift */; };
 		FF7A462C8C30AEBDF3595E7A /* SplitlineWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3368EDE11F45F40515DFBA3 /* SplitlineWidgetsBundle.swift */; };
 /* End PBXBuildFile section */
 
@@ -112,8 +116,10 @@
 		1D6E828E6E10EBF0DEF9269B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1F96C640C8A0AE1B6375FB72 /* WatchCoachGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchCoachGuideView.swift; sourceTree = "<group>"; };
 		2A48FEE9F505888B50AE8C63 /* SplitlineCountdownWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitlineCountdownWidget.swift; sourceTree = "<group>"; };
+		2A873F1B62C40469172098A2 /* OnDeviceAICoach.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceAICoach.swift; sourceTree = "<group>"; };
 		2D8526779136346DF1C1D5E8 /* SplitlineTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitlineTheme.swift; sourceTree = "<group>"; };
 		2F0A82D1292D6EADD8446D66 /* SegmentOverrideSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SegmentOverrideSheet.swift; sourceTree = "<group>"; };
+		3109654A398DB302BD42AA98 /* VoiceWorkoutTranscriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceWorkoutTranscriber.swift; sourceTree = "<group>"; };
 		32151A4CCBFF950373073829 /* SplitlineApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitlineApp.swift; sourceTree = "<group>"; };
 		350FE0EFD71720C65CDC10A6 /* SyncAndSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncAndSettingsView.swift; sourceTree = "<group>"; };
 		3565B0A6E34A9FADB9D97C78 /* WatchActiveRaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchActiveRaceView.swift; sourceTree = "<group>"; };
@@ -144,6 +150,7 @@
 		A812E471065FFAAEF6F0891C /* TrainingReminderManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingReminderManager.swift; sourceTree = "<group>"; };
 		BB5C4DB3F4B71722FAE79808 /* SplitlineWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SplitlineWidgets.entitlements; sourceTree = "<group>"; };
 		C02DF910B7F3CAA5203F126D /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
+		C1B8B37D5BE949CBA720D5EF /* VoiceQuickLogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceQuickLogSheet.swift; sourceTree = "<group>"; };
 		C7187AC7BF2AF5C6A7C69E5A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		CB086C38376271363177E535 /* StationBenchmarksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StationBenchmarksView.swift; sourceTree = "<group>"; };
 		D18A7A05DE7A1C6DCF9802A3 /* SplitlineWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitlineWatchApp.swift; sourceTree = "<group>"; };
@@ -156,6 +163,7 @@
 		E6C674B78EBA03A1B74FF105 /* CloudSyncManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncManager.swift; sourceTree = "<group>"; };
 		E824599F3BAFFF61EBDEC022 /* Splitline.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Splitline.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E84C0D364BFEA9FA2DD16C23 /* LiveActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityManager.swift; sourceTree = "<group>"; };
+		EDAECC649034C3D6D3692AD2 /* BodyMetricsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyMetricsSheet.swift; sourceTree = "<group>"; };
 		F626371CACA9FF127D3B3338 /* SplitlineLiveActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitlineLiveActivityView.swift; sourceTree = "<group>"; };
 		FC5ECD19C437449CBE8034BC /* Splitline.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Splitline.entitlements; sourceTree = "<group>"; };
 		FCFF5A56A9C165604ECA759C /* CoachHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachHubView.swift; sourceTree = "<group>"; };
@@ -244,6 +252,7 @@
 		A346C1C6688D25AE168D1F22 /* Sync */ = {
 			isa = PBXGroup;
 			children = (
+				EDAECC649034C3D6D3692AD2 /* BodyMetricsSheet.swift */,
 				9832AD85CC386C11034645EC /* PaywallView.swift */,
 				350FE0EFD71720C65CDC10A6 /* SyncAndSettingsView.swift */,
 			);
@@ -332,10 +341,12 @@
 				9007C32C04E048D2679557E4 /* HealthKitManager.swift */,
 				1A06AF79EEFEE356A3FD7409 /* KeychainHelper.swift */,
 				E84C0D364BFEA9FA2DD16C23 /* LiveActivityManager.swift */,
+				2A873F1B62C40469172098A2 /* OnDeviceAICoach.swift */,
 				D64B5BBD6729AEABE9822550 /* PersistenceStore.swift */,
 				50C3474EA77076ED9B961D0C /* PhoneWatchConnectivity.swift */,
 				532ADCB082C891CA0DD7DED0 /* StoreKitManager.swift */,
 				A812E471065FFAAEF6F0891C /* TrainingReminderManager.swift */,
+				3109654A398DB302BD42AA98 /* VoiceWorkoutTranscriber.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -363,6 +374,7 @@
 				0C8DCB47CA8C653ECF7592D1 /* RaceDetailView.swift */,
 				40EB4EB038142A6DE8C0948E /* ShareSplitCardView.swift */,
 				CB086C38376271363177E535 /* StationBenchmarksView.swift */,
+				C1B8B37D5BE949CBA720D5EF /* VoiceQuickLogSheet.swift */,
 			);
 			path = Logs;
 			sourceTree = "<group>";
@@ -557,6 +569,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				10DBD7DE566EA852B824453F /* AppState.swift in Sources */,
+				BBE54B4D6AFA54910E7C118B /* BodyMetricsSheet.swift in Sources */,
 				6ADB135F33BF0CA8299BFE60 /* ChronoComponents.swift in Sources */,
 				0898D4E119AE99758C78AAE2 /* CloudSyncManager.swift in Sources */,
 				E08DD47AEE2593FF132B7736 /* CoachHubView.swift in Sources */,
@@ -568,6 +581,7 @@
 				CCF2A5C9407336E1243DB9E7 /* LiveRaceSessionView.swift in Sources */,
 				8B6A69279590D8A4742CC6E6 /* LogRaceSheet.swift in Sources */,
 				7EF40643B49BE1B01E547121 /* LogsView.swift in Sources */,
+				FE899D83EDF727804B480D34 /* OnDeviceAICoach.swift in Sources */,
 				1DD96C7D6C07F3FE6E1CEE3D /* OnboardingFlowView.swift in Sources */,
 				DDFFBFB5DA0D6A573B7EDB30 /* PacingWristbandSheet.swift in Sources */,
 				A0CC8D2137105FD016225189 /* PaywallView.swift in Sources */,
@@ -589,6 +603,8 @@
 				8D7F403264079BF31F8EED19 /* SyncAndSettingsView.swift in Sources */,
 				05521A3663911DC8319763F2 /* TodayView.swift in Sources */,
 				389F36A6AB2BC20E2D6AAABF /* TrainingReminderManager.swift in Sources */,
+				9E8C5512CA5951E85B484E44 /* VoiceQuickLogSheet.swift in Sources */,
+				5436AD4049F7880B73143500 /* VoiceWorkoutTranscriber.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -678,7 +694,7 @@
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Splitline saves completed hybrid sessions to Apple Health.";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.erickmurillo.splitline;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
-				MARKETING_VERSION = 1.7;
+				MARKETING_VERSION = 1.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.watchkitapp;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -778,7 +794,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.7;
+				MARKETING_VERSION = 1.8;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -805,7 +821,7 @@
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Splitline saves completed hybrid sessions to Apple Health.";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.erickmurillo.splitline;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
-				MARKETING_VERSION = 1.7;
+				MARKETING_VERSION = 1.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.watchkitapp;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -831,7 +847,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.7;
+				MARKETING_VERSION = 1.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.widgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -856,7 +872,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.7;
+				MARKETING_VERSION = 1.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.widgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -892,7 +908,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.7;
+				MARKETING_VERSION = 1.8;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",

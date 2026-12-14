@@ -28,6 +28,7 @@ struct RaceDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 heroSummaryPanel
                 compromisedDriftChartCard
+                cardiacDecouplingAndROICard
                 tacticalDebriefCard
                 sessionNotesAndCalibrateCard
                 fullSegmentTable
@@ -249,6 +250,84 @@ struct RaceDetailView: View {
                         Text("Peak fade occurred after \(trigger.displayName) (+\(Int(drift.worstDriftSecPerKm.rounded()))s/km vs Run 1).")
                             .font(.caption)
                             .foregroundStyle(SplitlineTheme.slate)
+                    }
+                }
+            }
+        }
+    }
+
+    private var cardiacDecouplingAndROICard: some View {
+        let decoupling = FirstPrinciplesDiagnosticsEngine.analyzeCardiacDecoupling(session: session)
+        let roi = FirstPrinciplesDiagnosticsEngine.analyzeTimeGainROI(
+            session: session,
+            division: session.division,
+            useMetricUnits: appState.profile.useMetricUnits
+        )
+        let badgeTint: Color = switch decoupling.bottleneckType {
+        case .centralAerobicDrift: SplitlineTheme.amber
+        case .peripheralMuscularFade: SplitlineTheme.ember
+        case .evenExecution: SplitlineTheme.mint
+        case .insufficientHRData: SplitlineTheme.slate
+        }
+
+        return ChronoPanel(elevated: true) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    MicroLabel("FIRST-PRINCIPLES PHYSIOLOGY", color: badgeTint)
+                    Spacer()
+                    Text(decoupling.bottleneckType.badge)
+                        .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.obsidian)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(badgeTint)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                }
+
+                Text(decoupling.headline)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(SplitlineTheme.chalk)
+
+                Text(decoupling.detail)
+                    .font(.caption)
+                    .foregroundStyle(SplitlineTheme.slate)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if decoupling.firstHalfEF > 0 {
+                    HStack(spacing: 14) {
+                        Text("1ST HALF EF \(String(format: "%.3f", decoupling.firstHalfEF))")
+                        Text("→")
+                        Text("2ND HALF EF \(String(format: "%.3f", decoupling.secondHalfEF))")
+                    }
+                    .font(SplitlineTheme.chronoDigits(10.5, weight: .semibold))
+                    .foregroundStyle(SplitlineTheme.cyan)
+                }
+
+                HairlineDivider()
+
+                HStack {
+                    MicroLabel("CHEAPEST MINUTES PR ROI", color: SplitlineTheme.volt)
+                    Spacer()
+                    Text("RECLAIM ~\(SplitlineFormatters.formatClock(roi.totalRecoverableSeconds))")
+                        .font(SplitlineTheme.chronoDigits(11, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.volt)
+                }
+
+                ForEach(roi.items.prefix(3)) { item in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(item.title)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(SplitlineTheme.chalk)
+                            Spacer()
+                            Text("-\(SplitlineFormatters.formatClock(item.recoverableSeconds))")
+                                .font(SplitlineTheme.chronoDigits(11, weight: .bold))
+                                .foregroundStyle(SplitlineTheme.mint)
+                        }
+                        Text(item.action)
+                            .font(.caption2)
+                            .foregroundStyle(SplitlineTheme.slate)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }

@@ -77,6 +77,17 @@ struct LogsView: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
+                        if appState.canLogAdditionalSession {
+                            appState.showingVoiceLog = true
+                        } else {
+                            appState.showingPaywall = true
+                        }
+                    } label: {
+                        Image(systemName: "mic.fill")
+                    }
+                    .foregroundStyle(SplitlineTheme.cyan)
+
+                    Button {
                         showingFITImporter = true
                     } label: {
                         Image(systemName: "square.and.arrow.down")

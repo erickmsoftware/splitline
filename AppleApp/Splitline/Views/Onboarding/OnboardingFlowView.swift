@@ -258,6 +258,50 @@ struct OnboardingFlowView: View {
                 }
             }
 
+            ChronoPanel {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        MicroLabel("BODY & TRAINING MODE (CALIBRATES FUEL & LOADS)", color: SplitlineTheme.cyan)
+                        Spacer()
+                        Picker("Units", selection: state.profile.useMetricUnits) {
+                            Text("KM/KG").tag(true)
+                            Text("MI/LB").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 120)
+                    }
+
+                    Picker("Mode", selection: state.profile.trainingMode) {
+                        ForEach(TrainingMode.allCases) { m in
+                            Text(m.shortBadge).tag(m)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    HStack {
+                        Text("Height: \(appState.profile.formattedHeight)")
+                            .font(SplitlineTheme.chronoDigits(12, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                        Spacer()
+                        Text("Weight: \(appState.profile.formattedWeight)")
+                            .font(SplitlineTheme.chronoDigits(12, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                        Spacer()
+                        Text("Age: \(appState.profile.ageYears)")
+                            .font(SplitlineTheme.chronoDigits(12, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.volt)
+                    }
+
+                    Slider(value: state.profile.heightCm, in: 145...210, step: 1)
+                        .tint(SplitlineTheme.chalk)
+                    Slider(value: state.profile.weightKg, in: 45...130, step: 0.5)
+                        .tint(SplitlineTheme.cyan)
+                    Stepper("Age (\(appState.profile.ageYears) yrs)", value: state.profile.ageYears, in: 16...80)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(SplitlineTheme.slate)
+                }
+            }
+
             ChronoPanel(elevated: true) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 6) {

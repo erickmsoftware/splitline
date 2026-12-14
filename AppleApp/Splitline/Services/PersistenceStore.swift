@@ -20,6 +20,7 @@ struct PersistedState: Codable, Sendable {
     var roxAlertSeconds: Int
     var watchCoachEnabled: Bool
     var autoSyncWatches: Bool
+    var bodyMetricHistory: [BodyMetricEntry]
 
     init(
         profile: AthleteProfile,
@@ -39,7 +40,8 @@ struct PersistedState: Codable, Sendable {
         dismissedStarterCard: Bool = false,
         roxAlertSeconds: Int = 25,
         watchCoachEnabled: Bool = true,
-        autoSyncWatches: Bool = true
+        autoSyncWatches: Bool = true,
+        bodyMetricHistory: [BodyMetricEntry] = []
     ) {
         self.profile = profile
         self.sessions = sessions
@@ -59,6 +61,7 @@ struct PersistedState: Codable, Sendable {
         self.roxAlertSeconds = roxAlertSeconds
         self.watchCoachEnabled = watchCoachEnabled
         self.autoSyncWatches = autoSyncWatches
+        self.bodyMetricHistory = bodyMetricHistory
     }
 
     init(from decoder: any Decoder) throws {
@@ -81,6 +84,7 @@ struct PersistedState: Codable, Sendable {
         roxAlertSeconds = try container.decodeIfPresent(Int.self, forKey: .roxAlertSeconds) ?? 25
         watchCoachEnabled = try container.decodeIfPresent(Bool.self, forKey: .watchCoachEnabled) ?? true
         autoSyncWatches = try container.decodeIfPresent(Bool.self, forKey: .autoSyncWatches) ?? true
+        bodyMetricHistory = try container.decodeIfPresent([BodyMetricEntry].self, forKey: .bodyMetricHistory) ?? []
     }
 }
 

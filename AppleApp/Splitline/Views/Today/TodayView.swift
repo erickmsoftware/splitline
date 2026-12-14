@@ -14,6 +14,13 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     brandTopBar
                     commandHeader
+                    morningBriefingCard
+                    if let swap = appState.loadSnapshot.adaptiveSwap {
+                        adaptiveSwapCard(swap)
+                    }
+                    if appState.profile.trainingMode == .hybridLongevity {
+                        hybridLongevityCard
+                    }
                     predictedFinishTrendCard
                     if appState.guidedModeEnabled && !appState.dismissedStarterCard {
                         starterGuideCard
@@ -455,6 +462,142 @@ struct TodayView: View {
                     .font(.footnote)
                     .foregroundStyle(SplitlineTheme.slate)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if let bioTip = snap.biomechanicalTip {
+                    Text(bioTip)
+                        .font(.caption)
+                        .foregroundStyle(SplitlineTheme.cyan)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                HStack(spacing: 8) {
+                    metricChip(label: "ACWR", value: String(format: "%.2f", snap.acwr), tint: snap.acwr > 1.35 ? SplitlineTheme.ember : SplitlineTheme.mint)
+                    metricChip(label: "QUAD REC", value: "\(snap.eccentricRecoveryScore)%", tint: snap.eccentricRecoveryScore < 55 ? SplitlineTheme.amber : SplitlineTheme.cyan)
+                    metricChip(label: "80/20 Z1-2", value: "\(snap.zoneLowPct)%", tint: snap.zoneLowPct >= 70 ? SplitlineTheme.volt : SplitlineTheme.amber)
+                    Spacer()
+                    Button("Body & Zones") {
+                        appState.showingBodyMetricsSheet = true
+                    }
+                    .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                    .foregroundStyle(SplitlineTheme.volt)
+                }
+            }
+        }
+    }
+
+    private func metricChip(label: String, value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label)
+                .font(SplitlineTheme.microHeader(8.5))
+                .foregroundStyle(SplitlineTheme.slate)
+            Text(value)
+                .font(SplitlineTheme.chronoDigits(11.5, weight: .bold))
+                .foregroundStyle(tint)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(SplitlineTheme.obsidian)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+
+    private var morningBriefingCard: some View {
+        let snap = appState.loadSnapshot
+        let zStr = (snap.hrvZScore >= 0 ? "+" : "") + String(format: "%.1f SD", snap.hrvZScore)
+        return ChronoPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    MicroLabel(appState.onDeviceAI.engineBadge, color: SplitlineTheme.cyan)
+                    Spacer()
+                    Text(appState.profile.trainingMode.shortBadge)
+                        .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.obsidian)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(SplitlineTheme.volt)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                }
+
+                Text(appState.morningBriefingText.isEmpty ? snap.state.coachingDirective : appState.morningBriefingText)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(SplitlineTheme.chalk)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                // Polarized 80/20 bar + quick biometrics
+                GeometryReader { geo in
+                    let total = max(1, snap.zoneLowPct + snap.zoneMidPct + snap.zoneHighPct)
+                    HStack(spacing: 2) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(SplitlineTheme.mint)
+                            .frame(width: max(4, geo.size.width * Double(snap.zoneLowPct) / Double(total)))
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(SplitlineTheme.amber)
+                            .frame(width: max(4, geo.size.width * Double(snap.zoneMidPct) / Double(total)))
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(SplitlineTheme.ember)
+                            .frame(width: max(4, geo.size.width * Double(snap.zoneHighPct) / Double(total)))
+                    }
+                }
+                .frame(height: 5)
+
+                HStack {
+                    Text("HRV \(zStr)")
+                    Text("·")
+                    Text("SLEEP \(snap.latestSleepHours.map { String(format: "%.1fh", $0) } ?? String(format: "%.1fh", appState.profile.sleepHoursBaseline))")
+                    Spacer()
+                    Text("Z1-2 \(snap.zoneLowPct)% · Z3 \(snap.zoneMidPct)% · Z4-5 \(snap.zoneHighPct)%")
+                }
+                .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
+                .foregroundStyle(SplitlineTheme.slate)
+            }
+        }
+    }
+
+    private func adaptiveSwapCard(_ swap: AdaptiveWorkoutSwap) -> some View {
+        ChronoPanel(elevated: true) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    MicroLabel(swap.reasonBadge, color: SplitlineTheme.amber)
+                    Spacer()
+                    if appState.acceptedAdaptiveSwapToday {
+                        Text("ACTIVE TODAY")
+                            .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.mint)
+                    }
+                }
+                Text("Adapt Today: \(swap.adaptedWorkout.title)")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(SplitlineTheme.chalk)
+                Text("\(swap.summary) \(swap.physiologicalWhy)")
+                    .font(.caption)
+                    .foregroundStyle(SplitlineTheme.slate)
+                    .fixedSize(horizontal: false, vertical: true)
+                HardwareVoltButton(title: "Adapt & Sync to Watch", systemImage: "arrow.triangle.2.circlepath") {
+                    appState.applyAdaptiveWorkoutSwap()
+                }
+            }
+        }
+    }
+
+    private var hybridLongevityCard: some View {
+        let long = appState.longevitySnapshot
+        return ChronoPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    MicroLabel("HYBRID ENGINE & LONGEVITY", color: SplitlineTheme.mint)
+                    Spacer()
+                    Text(long.polarizedGrade)
+                        .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.cyan)
+                }
+                HStack(spacing: 12) {
+                    metricChip(label: "VO2MAX", value: long.vo2TierLabel, tint: SplitlineTheme.mint)
+                    metricChip(label: "EFFICIENCY", value: long.aerobicEfficiencyLabel, tint: SplitlineTheme.cyan)
+                    metricChip(label: "SLED/BW", value: String(format: "%.2f×", long.sledToBodyweightRatio), tint: SplitlineTheme.ember)
+                }
+                Text(long.topRecommendation)
+                    .font(.caption)
+                    .foregroundStyle(SplitlineTheme.slate)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -532,11 +675,21 @@ struct TodayView: View {
                 quickTile(title: "Half Sim", sub: "4×1km + 4 Stations", code: "HALF", tint: SplitlineTheme.cyan) {
                     appState.launchLiveSession(format: .halfSim)
                 }
-                quickTile(title: "Compromised 4×1", sub: "Station → 1km Brick", code: "BRICK", tint: SplitlineTheme.ember) {
-                    appState.launchLiveSession(format: .compromisedIntervals)
+                quickTile(title: "Voice Quick Log", sub: "Speak Splits & RPE", code: "MIC", tint: SplitlineTheme.cyan) {
+                    if appState.canLogAdditionalSession {
+                        appState.showingVoiceLog = true
+                    } else {
+                        appState.showingPaywall = true
+                    }
+                }
+                quickTile(title: "Body & HR Zones", sub: "\(appState.profile.formattedWeight) · \(appState.profile.formattedHeight)", code: "BODY", tint: SplitlineTheme.mint) {
+                    appState.showingBodyMetricsSheet = true
                 }
                 quickTile(title: "Import Garmin .FIT", sub: "Parse Watch Splits", code: ".FIT", tint: SplitlineTheme.amber) {
                     showingFITImporter = true
+                }
+                quickTile(title: "Compromised 4×1", sub: "Station → 1km Brick", code: "BRICK", tint: SplitlineTheme.ember) {
+                    appState.launchLiveSession(format: .compromisedIntervals)
                 }
             }
         }
