@@ -64,7 +64,7 @@ struct RootTabView: View {
         }
         .animation(.snappy(duration: 0.25), value: appState.toastBanner)
         .fullScreenCover(item: $state.activeLivePlan) { plan in
-            LiveRaceSessionView(plan: plan)
+            LiveRaceSessionView(plan: plan, autoAdvanceIntervals: appState.activeLiveAutoAdvance)
                 .environment(appState)
         }
         .sheet(item: $state.newlyCompletedSession) { session in
@@ -139,6 +139,21 @@ struct RootTabView: View {
         }
         .sheet(isPresented: $state.showingBodyMetricsSheet) {
             BodyMetricsSheet()
+                .environment(appState)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $state.showingDoublesStrategist) {
+            DoublesStrategistSheet()
+                .environment(appState)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $state.showingQuickWinSheet) {
+            QuickWinWorkoutSheet()
+                .environment(appState)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $state.showingEquipmentSheet) {
+            EquipmentSetupSheet()
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }

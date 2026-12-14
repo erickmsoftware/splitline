@@ -11,7 +11,7 @@ struct SyncAndSettingsView: View {
     @State private var showGarminSyncHelp = false
 
     private var appVersionLabel: String {
-        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.9"
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
         return "Splitline v\(short) (\(build))"
     }
@@ -137,6 +137,32 @@ struct SyncAndSettingsView: View {
                     .onChange(of: appState.autoSyncWatches) { _, _ in
                         appState.persist()
                     }
+
+                HairlineDivider()
+
+                Button {
+                    appState.showingEquipmentSheet = true
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Train Anywhere Gym & Joints")
+                                .font(.subheadline)
+                                .foregroundStyle(SplitlineTheme.chalk)
+                            Text(appState.profile.activeJointFlags.isEmpty ? "Standard movement swaps active" : "\(appState.profile.activeJointFlags.count) joint-safe override(s) active")
+                                .font(.caption)
+                                .foregroundStyle(SplitlineTheme.slate)
+                        }
+                        Spacer()
+                        Text(appState.profile.equipmentProfile.shortBadge)
+                            .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.mint)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.slate)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
     }

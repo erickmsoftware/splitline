@@ -8,6 +8,7 @@ struct StationTutorialSheet: View {
     let tutorial: StationTutorial
 
     @State private var selectedStepIndex: Int = 0
+    @State private var selectedEquipment: GymEquipmentProfile = .officialHyrox
 
     private var visualGuide: StationVisualGuide {
         StationVisualGuideEngine.guide(
@@ -36,6 +37,7 @@ struct StationTutorialSheet: View {
                         selectedStepIndex: $selectedStepIndex
                     )
                     standardCard
+                    equipmentSubstitutionsCard
                     executionStepsCard
                     FormPassVsNoRepCard(guide: visualGuide, useMetric: appState.profile.useMetricUnits)
                     noRepTrapsCard
@@ -55,6 +57,9 @@ struct StationTutorialSheet: View {
                     }
                     .foregroundStyle(SplitlineTheme.volt)
                 }
+            }
+            .onAppear {
+                selectedEquipment = appState.profile.equipmentProfile
             }
         }
         .preferredColorScheme(.dark)
@@ -112,6 +117,66 @@ struct StationTutorialSheet: View {
                     .font(.subheadline)
                     .foregroundStyle(SplitlineTheme.chalk)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var equipmentSubstitutionsCard: some View {
+        let swap = EquipmentSwapEngine.swap(
+            for: tutorial.station,
+            equipment: selectedEquipment,
+            division: appState.profile.division,
+            useMetric: appState.profile.useMetricUnits,
+            activeJoints: appState.profile.activeJointFlags
+        )
+        return ChronoPanel(elevated: swap.isJointModified || selectedEquipment != .officialHyrox) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    MicroLabel("TRAIN ANYWHERE · GYM SUBSTITUTIONS", color: SplitlineTheme.mint)
+                    Spacer()
+                    if swap.isJointModified {
+                        Text("JOINT-SAFE")
+                            .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.obsidian)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(SplitlineTheme.amber)
+                            .clipShape(Capsule())
+                    }
+                }
+
+                Picker("Gym Equipment", selection: $selectedEquipment) {
+                    ForEach(GymEquipmentProfile.allCases) { gym in
+                        Text(gym.shortBadge).tag(gym)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(swap.substituteTitle)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(SplitlineTheme.chalk)
+                    HStack(spacing: 8) {
+                        Text(swap.substituteSpec)
+                            .font(SplitlineTheme.chronoDigits(11, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.volt)
+                        Text("·")
+                            .foregroundStyle(SplitlineTheme.slate)
+                        Text(swap.targetDurationLabel)
+                            .font(SplitlineTheme.chronoDigits(11, weight: .semibold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                    }
+                    Text(swap.coachingCue)
+                        .font(.caption)
+                        .foregroundStyle(SplitlineTheme.slate)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let jointNote = swap.jointNote {
+                        Text(jointNote)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(SplitlineTheme.amber)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
         }
     }

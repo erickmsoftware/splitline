@@ -33,14 +33,12 @@ Trademark-compliant App Store & Garmin Connect IQ Store metadata built around **
 First-principles hybrid racing OS: compromised run drift analytics, 8-station visual form guides, Apple Health readiness, Ghost PR watch pacing & voice workout logging.
 ```
 
-### What's New — Version `1.9 (1)`
+### What's New — Version `2.0 (1)`
 ```
-• Dual-UUID Garmin Companion Bridge: supports both the Public Garmin Connect IQ Store app and Beta builds automatically
-• Live 1-Tap Adaptive Swap: Zone 2 swaps update Today's Prescription immediately on iPhone and Apple Watch/Garmin
-• Refreshed Concept A Splitline icon across iPhone, Apple Watch, and 52 Garmin watches
-• Body & Physiology Calibration: set Height, Weight, Age, LTHR, Sweat Rate, and HR Zones (plus live Apple Health sync & trend chart)
-• First-Principles Physiology Engine: rolling HRV Z-score, Sleep, ACWR load ratio, Eccentric Quad Recovery, 80/20 polarized bar & Cheapest Minutes PR ROI
-• On-Device AI morning briefings, 1-tap Voice Workout Logger & 8-station Visual Form Guides
+• Train Anywhere Equipment Swapper & Joint Shield: adapt all 8 functional stations for Official Turf Gyms, Standard Commercial Gyms, Home Dumbbells, or Bodyweight/Park setups — plus instant knee, lower-back, shoulder & calf/Achilles joint-safe swaps
+• 12-Week "Couch to Hybrid" Starter On-Ramp & Headphones Audio Coach: gentle progression for beginners, audio-cued Run/Walk intervals that duck your music automatically, and 10-minute Quick Win habit-savers for busy days
+• Healthspan & Longevity Scoreboard: track weekly WHO 150-minute cardio & 2x strength goals, resting heart rate delta, forgiving monthly Recovery Passes that protect your streak, and 2-tap post-workout check-ins that auto-tune next week's load
+• Doubles Partner Strategist: plan custom station splits and handoff cues with your partner, and export a high-res shareable Game Plan card
 ```
 
 ### App Store Description

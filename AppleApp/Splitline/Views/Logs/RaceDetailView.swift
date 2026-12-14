@@ -27,6 +27,9 @@ struct RaceDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 heroSummaryPanel
+                if !session.isDemoData {
+                    PostWorkoutCheckInCard(session: session)
+                }
                 compromisedDriftChartCard
                 cardiacDecouplingAndROICard
                 tacticalDebriefCard

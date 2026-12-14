@@ -559,6 +559,7 @@ public enum WatchEcosystemPreference: String, Codable, CaseIterable, Identifiabl
 }
 
 public enum AthleteExperienceLevel: String, Codable, CaseIterable, Identifiable, Sendable {
+    case startingFresh
     case firstTimer
     case returning
     case competitive
@@ -567,6 +568,7 @@ public enum AthleteExperienceLevel: String, Codable, CaseIterable, Identifiable,
 
     public var displayName: String {
         switch self {
+        case .startingFresh: "Starting Fresh"
         case .firstTimer: "New to HYROX"
         case .returning: "1–2 Races Done"
         case .competitive: "Experienced / Pro"
@@ -575,6 +577,7 @@ public enum AthleteExperienceLevel: String, Codable, CaseIterable, Identifiable,
 
     public var badge: String {
         switch self {
+        case .startingFresh: "COUCH TO HYBRID"
         case .firstTimer: "FIRST RACE"
         case .returning: "IMPROVING"
         case .competitive: "RACE PRO"
@@ -583,10 +586,143 @@ public enum AthleteExperienceLevel: String, Codable, CaseIterable, Identifiable,
 
     public var subtitle: String {
         switch self {
+        case .startingFresh: "Gentle walk-jog ramp, joint-safe moves & 10–25 min starter workouts"
         case .firstTimer: "Step-by-step guidance, station tutorials, and an 8-week ramp"
-        case .returning: "Dial in pacing splits, trim Roxzone time, and beat your PR"
-        case .competitive: "Direct access to telemetry, drift curves, and dual-watch sync"
+        case .returning: "Dial in pacing splits, trim transition time, and beat your PR"
+        case .competitive: "Direct access to deep split stats, fade curves, and dual-watch sync"
         }
+    }
+}
+
+public enum GymEquipmentProfile: String, Codable, CaseIterable, Identifiable, Sendable {
+    case officialHyrox
+    case commercialGym
+    case homeDumbbells
+    case bodyweightPark
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .officialHyrox: "Official HYROX Gym"
+        case .commercialGym: "Standard Gym"
+        case .homeDumbbells: "Home / Dumbbells"
+        case .bodyweightPark: "No Equipment / Park"
+        }
+    }
+
+    public var shortBadge: String {
+        switch self {
+        case .officialHyrox: "HYROX GYM"
+        case .commercialGym: "STD GYM"
+        case .homeDumbbells: "HOME DB"
+        case .bodyweightPark: "NO GEAR"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .officialHyrox: "dumbbell.fill"
+        case .commercialGym: "building.2.fill"
+        case .homeDumbbells: "house.fill"
+        case .bodyweightPark: "figure.run"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .officialHyrox: "SkiErg, sleds, turf, rowers & wall balls"
+        case .commercialGym: "Treadmills, rowers, cables, dumbbells & kettlebells"
+        case .homeDumbbells: "Dumbbells, bands, kettlebell or weighted backpack"
+        case .bodyweightPark: "Bodyweight & open space — zero machines needed"
+        }
+    }
+}
+
+public enum JointCheckArea: String, Codable, CaseIterable, Identifiable, Sendable {
+    case allGood
+    case knees
+    case calvesAchilles
+    case lowerBack
+    case shoulders
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .allGood: "All Good"
+        case .knees: "Knees"
+        case .calvesAchilles: "Calves / Achilles"
+        case .lowerBack: "Lower Back"
+        case .shoulders: "Shoulders"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .allGood: "checkmark.shield.fill"
+        case .knees: "figure.walk"
+        case .calvesAchilles: "shoeprints.fill"
+        case .lowerBack: "figure.flexibility"
+        case .shoulders: "figure.arms.open"
+        }
+    }
+}
+
+public enum WorkoutEffortFeedback: String, Codable, CaseIterable, Identifiable, Sendable {
+    case tooEasy
+    case justRight
+    case tooHard
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .tooEasy: "Too Easy"
+        case .justRight: "Just Right"
+        case .tooHard: "Too Hard"
+        }
+    }
+
+    public var badge: String {
+        switch self {
+        case .tooEasy: "+5% NEXT"
+        case .justRight: "ON TRACK"
+        case .tooHard: "-10% NEXT"
+        }
+    }
+
+    public var scaleDelta: Double {
+        switch self {
+        case .tooEasy: 0.05
+        case .justRight: 0.0
+        case .tooHard: -0.10
+        }
+    }
+}
+
+public struct PostWorkoutCheckIn: Identifiable, Codable, Hashable, Sendable {
+    public let id: UUID
+    public let sessionID: UUID
+    public let date: Date
+    public let effort: WorkoutEffortFeedback
+    public let flaggedJoints: [JointCheckArea]
+    public let note: String?
+
+    public init(
+        id: UUID = UUID(),
+        sessionID: UUID,
+        date: Date = Date(),
+        effort: WorkoutEffortFeedback,
+        flaggedJoints: [JointCheckArea] = [],
+        note: String? = nil
+    ) {
+        self.id = id
+        self.sessionID = sessionID
+        self.date = date
+        self.effort = effort
+        self.flaggedJoints = flaggedJoints
+        self.note = note
     }
 }
 
@@ -775,6 +911,9 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
     public var sleepHoursBaseline: Double
     public var sweatRate: SweatRateProfile
     public var trainingMode: TrainingMode
+    public var equipmentProfile: GymEquipmentProfile
+    public var activeJointFlags: [JointCheckArea]
+    public var adaptiveDifficultyScale: Double
 
     public init(
         athleteName: String = "Athlete",
@@ -797,7 +936,10 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         vo2Max: Double? = nil,
         sleepHoursBaseline: Double = 7.4,
         sweatRate: SweatRateProfile = .moderate,
-        trainingMode: TrainingMode = .racePrep
+        trainingMode: TrainingMode = .racePrep,
+        equipmentProfile: GymEquipmentProfile = .officialHyrox,
+        activeJointFlags: [JointCheckArea] = [],
+        adaptiveDifficultyScale: Double = 1.0
     ) {
         self.athleteName = athleteName
         self.targetRaceName = targetRaceName
@@ -820,6 +962,9 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         self.sleepHoursBaseline = sleepHoursBaseline
         self.sweatRate = sweatRate
         self.trainingMode = trainingMode
+        self.equipmentProfile = equipmentProfile
+        self.activeJointFlags = activeJointFlags
+        self.adaptiveDifficultyScale = adaptiveDifficultyScale
     }
 
     public init(from decoder: any Decoder) throws {
@@ -846,6 +991,9 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         sleepHoursBaseline = try container.decodeIfPresent(Double.self, forKey: .sleepHoursBaseline) ?? 7.4
         sweatRate = try container.decodeIfPresent(SweatRateProfile.self, forKey: .sweatRate) ?? .moderate
         trainingMode = try container.decodeIfPresent(TrainingMode.self, forKey: .trainingMode) ?? .racePrep
+        equipmentProfile = try container.decodeIfPresent(GymEquipmentProfile.self, forKey: .equipmentProfile) ?? .officialHyrox
+        activeJointFlags = try container.decodeIfPresent([JointCheckArea].self, forKey: .activeJointFlags) ?? []
+        adaptiveDifficultyScale = try container.decodeIfPresent(Double.self, forKey: .adaptiveDifficultyScale) ?? 1.0
     }
 
     public var daysToRace: Int {

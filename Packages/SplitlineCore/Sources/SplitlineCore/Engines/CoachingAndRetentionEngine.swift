@@ -589,6 +589,7 @@ public enum CoachingAndRetentionEngine: Sendable {
         completedPlanWorkoutIDs: Set<String>,
         completedQuizIDs: Set<String>,
         weeklyTarget: Int,
+        restPassDates: [Date] = [],
         now: Date = Date()
     ) -> RetentionSnapshot {
         let clampedTarget = max(1, min(7, weeklyTarget))
@@ -600,10 +601,15 @@ public enum CoachingAndRetentionEngine: Sendable {
             startOfWeek(for: session.date, calendar: calendar) == currentWeekStart
         }.count
 
-        // Count consecutive weeks ending at current week (or previous week if this week just started)
+        // Count consecutive weeks ending at current week (or previous week if this week just started),
+        // honoring forgiving Recovery Passes so resting never breaks long-term habit streaks.
         var activeWeekCounts: [Date: Int] = [:]
         for session in realSessions {
             let ws = startOfWeek(for: session.date, calendar: calendar)
+            activeWeekCounts[ws, default: 0] += 1
+        }
+        for passDate in restPassDates {
+            let ws = startOfWeek(for: passDate, calendar: calendar)
             activeWeekCounts[ws, default: 0] += 1
         }
         var streak = 0
@@ -660,8 +666,8 @@ public enum CoachingAndRetentionEngine: Sendable {
             RetentionMilestone(
                 id: "ms-telemetry",
                 code: "01",
-                title: "FIRST TELEMETRY",
-                detail: "Log a live race/sim, Garmin .FIT, or Apple Watch workout",
+                title: "FIRST WORKOUT",
+                detail: "Log a live workout, Garmin .FIT, or Apple Watch session",
                 isUnlocked: !realSessions.isEmpty,
                 progressFraction: realSessions.isEmpty ? 0 : 1
             ),
@@ -684,7 +690,7 @@ public enum CoachingAndRetentionEngine: Sendable {
             RetentionMilestone(
                 id: "ms-brick",
                 code: "04",
-                title: "BRICK BUILDER",
+                title: "WORKOUT BUILDER",
                 detail: "Check off 8+ coaching plan workouts (\(planCompleted)/8)",
                 isUnlocked: planCompleted >= 8,
                 progressFraction: min(1.0, Double(planCompleted) / 8.0)
@@ -692,7 +698,7 @@ public enum CoachingAndRetentionEngine: Sendable {
             RetentionMilestone(
                 id: "ms-cadence",
                 code: "05",
-                title: "WEEKLY CADENCE",
+                title: "WEEKLY RHYTHM",
                 detail: "Hit your \(clampedTarget)-session weekly target",
                 isUnlocked: currentWeekCount >= clampedTarget,
                 progressFraction: min(1.0, Double(currentWeekCount) / Double(clampedTarget))
@@ -700,7 +706,7 @@ public enum CoachingAndRetentionEngine: Sendable {
             RetentionMilestone(
                 id: "ms-ready",
                 code: "06",
-                title: "RACE READY",
+                title: "EVENT READY",
                 detail: "Reach 80%+ total Coaching & Academy readiness",
                 isUnlocked: readinessPercent >= 80,
                 progressFraction: min(1.0, Double(readinessPercent) / 80.0)

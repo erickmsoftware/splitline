@@ -21,6 +21,10 @@ struct PersistedState: Codable, Sendable {
     var watchCoachEnabled: Bool
     var autoSyncWatches: Bool
     var bodyMetricHistory: [BodyMetricEntry]
+    var postWorkoutCheckIns: [PostWorkoutCheckIn]
+    var restPassDates: [Date]
+    var doublesPartnerAName: String
+    var doublesPartnerBName: String
 
     init(
         profile: AthleteProfile,
@@ -41,7 +45,11 @@ struct PersistedState: Codable, Sendable {
         roxAlertSeconds: Int = 25,
         watchCoachEnabled: Bool = true,
         autoSyncWatches: Bool = true,
-        bodyMetricHistory: [BodyMetricEntry] = []
+        bodyMetricHistory: [BodyMetricEntry] = [],
+        postWorkoutCheckIns: [PostWorkoutCheckIn] = [],
+        restPassDates: [Date] = [],
+        doublesPartnerAName: String = "You",
+        doublesPartnerBName: String = "Partner"
     ) {
         self.profile = profile
         self.sessions = sessions
@@ -62,6 +70,10 @@ struct PersistedState: Codable, Sendable {
         self.watchCoachEnabled = watchCoachEnabled
         self.autoSyncWatches = autoSyncWatches
         self.bodyMetricHistory = bodyMetricHistory
+        self.postWorkoutCheckIns = postWorkoutCheckIns
+        self.restPassDates = restPassDates
+        self.doublesPartnerAName = doublesPartnerAName
+        self.doublesPartnerBName = doublesPartnerBName
     }
 
     init(from decoder: any Decoder) throws {
@@ -85,6 +97,10 @@ struct PersistedState: Codable, Sendable {
         watchCoachEnabled = try container.decodeIfPresent(Bool.self, forKey: .watchCoachEnabled) ?? true
         autoSyncWatches = try container.decodeIfPresent(Bool.self, forKey: .autoSyncWatches) ?? true
         bodyMetricHistory = try container.decodeIfPresent([BodyMetricEntry].self, forKey: .bodyMetricHistory) ?? []
+        postWorkoutCheckIns = try container.decodeIfPresent([PostWorkoutCheckIn].self, forKey: .postWorkoutCheckIns) ?? []
+        restPassDates = try container.decodeIfPresent([Date].self, forKey: .restPassDates) ?? []
+        doublesPartnerAName = try container.decodeIfPresent(String.self, forKey: .doublesPartnerAName) ?? "You"
+        doublesPartnerBName = try container.decodeIfPresent(String.self, forKey: .doublesPartnerBName) ?? "Partner"
     }
 }
 

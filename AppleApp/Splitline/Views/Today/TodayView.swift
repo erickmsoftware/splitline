@@ -18,10 +18,16 @@ struct TodayView: View {
                     if let swap = appState.loadSnapshot.adaptiveSwap {
                         adaptiveSwapCard(swap)
                     }
+                    if appState.profile.trainingMode == .hybridLongevity || appState.profile.experienceLevel == .startingFresh {
+                        HealthspanScoreboardCard()
+                    }
                     if appState.profile.trainingMode == .hybridLongevity {
                         hybridLongevityCard
                     }
                     predictedFinishTrendCard
+                    if appState.profile.trainingMode == .racePrep && appState.profile.experienceLevel != .startingFresh {
+                        HealthspanScoreboardCard()
+                    }
                     if appState.guidedModeEnabled && !appState.dismissedStarterCard {
                         starterGuideCard
                     }
@@ -65,6 +71,27 @@ struct TodayView: View {
                     .foregroundStyle(SplitlineTheme.chalk)
             }
             Spacer()
+            Button {
+                appState.showingEquipmentSheet = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: appState.profile.equipmentProfile.systemImage)
+                        .font(.system(size: 10.5, weight: .bold))
+                    Text(appState.profile.equipmentProfile.shortBadge)
+                        .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                }
+                .foregroundStyle(appState.profile.activeJointFlags.isEmpty ? SplitlineTheme.slate : SplitlineTheme.mint)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(Color.white.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder((appState.profile.activeJointFlags.isEmpty ? Color.white.opacity(0.14) : SplitlineTheme.mint.opacity(0.45)), lineWidth: 0.75)
+                )
+            }
+            .buttonStyle(.plain)
+
             Button {
                 appState.showingGlossary = true
             } label: {
@@ -299,62 +326,114 @@ struct TodayView: View {
 
     private var weeklyMomentumCard: some View {
         let retention = appState.retentionSnapshot
-        return Button {
-            appState.selectedTab = .coach
-        } label: {
-            ChronoPanel(padding: 12) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .center, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            MicroLabel("WEEKLY MOMENTUM & ACADEMY", color: SplitlineTheme.cyan)
-                            Text(retention.nextCoachActionTitle)
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(SplitlineTheme.chalk)
+        let health = appState.healthspanSnapshot
+        return ChronoPanel(padding: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                Button {
+                    appState.selectedTab = .coach
+                } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .center, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                MicroLabel("WEEKLY MOMENTUM & ACADEMY", color: SplitlineTheme.cyan)
+                                Text(retention.nextCoachActionTitle)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(SplitlineTheme.chalk)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Text("\(retention.activeWeekStreak)W STREAK")
+                                .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                .foregroundStyle(retention.activeWeekStreak > 0 ? SplitlineTheme.mint : SplitlineTheme.amber)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background((retention.activeWeekStreak > 0 ? SplitlineTheme.mint : SplitlineTheme.amber).opacity(0.14))
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                                 .lineLimit(1)
                         }
-                        Spacer()
-                        Text("\(retention.activeWeekStreak)W STREAK")
-                            .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
-                            .foregroundStyle(retention.activeWeekStreak > 0 ? SplitlineTheme.mint : SplitlineTheme.amber)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background((retention.activeWeekStreak > 0 ? SplitlineTheme.mint : SplitlineTheme.amber).opacity(0.14))
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .lineLimit(1)
-                    }
 
-                    HStack(spacing: 4) {
-                        ForEach(0..<retention.weeklyTarget, id: \.self) { idx in
-                            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                                .fill(idx < retention.currentWeekSessions ? SplitlineTheme.volt : Color.white.opacity(0.10))
-                                .frame(height: 5)
+                        HStack(spacing: 4) {
+                            ForEach(0..<retention.weeklyTarget, id: \.self) { idx in
+                                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                                    .fill(idx < retention.currentWeekSessions ? SplitlineTheme.volt : Color.white.opacity(0.10))
+                                    .frame(height: 5)
+                            }
+                        }
+
+                        HStack(spacing: 12) {
+                            Text("\(retention.currentWeekSessions)/\(retention.weeklyTarget) THIS WEEK")
+                                .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                                .foregroundStyle(SplitlineTheme.volt)
+                                .lineLimit(1)
+                            Text("·")
+                                .foregroundStyle(SplitlineTheme.slate)
+                            Text("ACADEMY \(retention.academyCompletedCount)/\(retention.academyTotalCount)")
+                                .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
+                                .foregroundStyle(SplitlineTheme.slate)
+                                .lineLimit(1)
+                            Spacer()
+                            HStack(spacing: 3) {
+                                Text("Open Coach")
+                                    .font(.caption2.weight(.bold))
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 9, weight: .bold))
+                            }
+                            .foregroundStyle(SplitlineTheme.cyan)
                         }
                     }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
 
-                    HStack(spacing: 12) {
-                        Text("\(retention.currentWeekSessions)/\(retention.weeklyTarget) THIS WEEK")
-                            .font(SplitlineTheme.chronoDigits(10, weight: .bold))
-                            .foregroundStyle(SplitlineTheme.volt)
-                            .lineLimit(1)
-                        Text("·")
-                            .foregroundStyle(SplitlineTheme.slate)
-                        Text("ACADEMY \(retention.academyCompletedCount)/\(retention.academyTotalCount)")
-                            .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
-                            .foregroundStyle(SplitlineTheme.slate)
-                            .lineLimit(1)
-                        Spacer()
-                        HStack(spacing: 3) {
-                            Text("Open Coach")
+                HairlineDivider()
+
+                HStack(spacing: 8) {
+                    Button {
+                        appState.showingQuickWinSheet = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "bolt.heart.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("10-Min Quick Win")
                                 .font(.caption2.weight(.bold))
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
                         }
-                        .foregroundStyle(SplitlineTheme.cyan)
+                        .foregroundStyle(SplitlineTheme.volt)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity)
+                        .background(SplitlineTheme.volt.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(SplitlineTheme.volt.opacity(0.30), lineWidth: 0.75)
+                        )
                     }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        appState.useWeeklyRestPass()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: health.hasUsedRestPassThisWeek ? "checkmark.shield.fill" : "shield.lefthalf.filled")
+                                .font(.system(size: 11, weight: .bold))
+                            Text(health.hasUsedRestPassThisWeek ? "Pass Active" : "Rest Pass (\(health.restPassesRemainingThisMonth))")
+                                .font(.caption2.weight(.bold))
+                        }
+                        .foregroundStyle(health.hasUsedRestPassThisWeek ? SplitlineTheme.mint : SplitlineTheme.cyan)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity)
+                        .background((health.hasUsedRestPassThisWeek ? SplitlineTheme.mint : SplitlineTheme.cyan).opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder((health.hasUsedRestPassThisWeek ? SplitlineTheme.mint : SplitlineTheme.cyan).opacity(0.30), lineWidth: 0.75)
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
-        .buttonStyle(ChronoPressStyle())
     }
 
     private var racePrepStrip: some View {
@@ -627,15 +706,33 @@ struct TodayView: View {
         let workout = appState.activePrescribedWorkout
         return ChronoPanel(elevated: true) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
+                HStack(spacing: 6) {
                     MicroLabel("TODAY'S WORKOUT", color: SplitlineTheme.volt)
                     if appState.acceptedAdaptiveSwapToday {
-                        Text("ADAPTED")
+                        Text("RECOVERY")
                             .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
                             .foregroundStyle(SplitlineTheme.obsidian)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(SplitlineTheme.mint)
+                            .clipShape(Capsule())
+                    }
+                    if appState.profile.equipmentProfile != .officialHyrox {
+                        Text("ADAPTED · \(appState.profile.equipmentProfile.shortBadge)")
+                            .font(SplitlineTheme.chronoDigits(9, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.obsidian)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(SplitlineTheme.cyan)
+                            .clipShape(Capsule())
+                    }
+                    if !appState.profile.activeJointFlags.isEmpty {
+                        Text("JOINT-SAFE")
+                            .font(SplitlineTheme.chronoDigits(9, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.obsidian)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(SplitlineTheme.amber)
                             .clipShape(Capsule())
                     }
                     Spacer()
@@ -720,6 +817,12 @@ struct TodayView: View {
                 }
                 quickTile(title: "Station + Run 4×1", sub: "Station → 1 km Repeat", code: "4×1", tint: SplitlineTheme.ember) {
                     appState.launchLiveSession(format: .compromisedIntervals)
+                }
+                quickTile(title: "10-Min Quick Win", sub: "Audio Run-Walk & Swaps", code: "10M", tint: SplitlineTheme.volt) {
+                    appState.showingQuickWinSheet = true
+                }
+                quickTile(title: "Doubles Planner", sub: "Split Stations & Game Plan", code: "DBL", tint: SplitlineTheme.cyan) {
+                    appState.showingDoublesStrategist = true
                 }
             }
         }

@@ -58,10 +58,15 @@ final class AppState {
     var watchCoachEnabled: Bool
     var autoSyncWatches: Bool
     var bodyMetricHistory: [BodyMetricEntry]
+    var postWorkoutCheckIns: [PostWorkoutCheckIn]
+    var restPassDates: [Date]
+    var doublesPartnerAName: String
+    var doublesPartnerBName: String
     var coachSelectedSectionIndex: Int = 0
     var morningBriefingText: String = ""
     var isRefreshingBriefing: Bool = false
     var acceptedAdaptiveSwapToday: Bool = false
+    var activeLiveAutoAdvance: Bool = false
 
     // Modal & navigation presentations
     var activeLivePlan: RacePlan?
@@ -77,6 +82,9 @@ final class AppState {
     var showingGlossary: Bool = false
     var showingVoiceLog: Bool = false
     var showingBodyMetricsSheet: Bool = false
+    var showingDoublesStrategist: Bool = false
+    var showingQuickWinSheet: Bool = false
+    var showingEquipmentSheet: Bool = false
     var hasCompletedOnboarding: Bool = false
     var toastBanner: String?
 
@@ -116,12 +124,16 @@ final class AppState {
         self.weeklyWorkoutTarget = loaded?.weeklyWorkoutTarget ?? 4
         self.trainingReminderEnabled = loaded?.trainingReminderEnabled ?? false
         self.trainingReminderHour = loaded?.trainingReminderHour ?? 7
-        self.guidedModeEnabled = loaded?.guidedModeEnabled ?? (initialProfile.experienceLevel == .firstTimer)
+        self.guidedModeEnabled = loaded?.guidedModeEnabled ?? (initialProfile.experienceLevel == .firstTimer || initialProfile.experienceLevel == .startingFresh)
         self.dismissedStarterCard = loaded?.dismissedStarterCard ?? false
         self.roxAlertSeconds = loaded?.roxAlertSeconds ?? 25
         self.watchCoachEnabled = loaded?.watchCoachEnabled ?? true
         self.autoSyncWatches = loaded?.autoSyncWatches ?? true
         self.bodyMetricHistory = (loaded?.bodyMetricHistory ?? []).sorted { $0.date > $1.date }
+        self.postWorkoutCheckIns = (loaded?.postWorkoutCheckIns ?? []).sorted { $0.date > $1.date }
+        self.restPassDates = (loaded?.restPassDates ?? []).sorted(by: >)
+        self.doublesPartnerAName = loaded?.doublesPartnerAName ?? "You"
+        self.doublesPartnerBName = loaded?.doublesPartnerBName ?? "Partner"
         self.geminiApiKey = KeychainHelper.loadGeminiKey()
 
         let initialPlan = PacingEngine.generatePlan(
@@ -530,7 +542,89 @@ final class AppState {
             selectedFormat = format
             rebuildPlanAndLoad()
         }
-        activeLivePlan = activePlan
+        activeLiveAutoAdvance = false
+        activeLivePlan = EquipmentSwapEngine.adaptPlan(
+            activePlan,
+            equipment: profile.equipmentProfile,
+            activeJoints: profile.activeJointFlags,
+            useMetric: profile.useMetricUnits
+        )
+    }
+
+    func launchRunWalkSession(_ preset: GuidedRunWalkPreset) {
+        activeLiveAutoAdvance = true
+        activeLivePlan = StarterOnRampEngine.buildRunWalkPlan(preset: preset, profile: profile)
+    }
+
+    func launchHabitSaverWorkout(_ workout: HabitSaverWorkout) {
+        activeLiveAutoAdvance = true
+        activeLivePlan = StarterOnRampEngine.buildHabitSaverPlan(workout, profile: profile)
+    }
+
+    func setEquipmentProfile(_ equipment: GymEquipmentProfile) {
+        profile.equipmentProfile = equipment
+        rebuildPlanAndLoad()
+        showToast("Gym setup set to \(equipment.displayName)")
+    }
+
+    func toggleJointFlag(_ joint: JointCheckArea) {
+        if joint == .allGood {
+            profile.activeJointFlags = []
+            rebuildPlanAndLoad()
+            showToast("Joint Shield cleared · Full movement modes active")
+            return
+        }
+        if let idx = profile.activeJointFlags.firstIndex(of: joint) {
+            profile.activeJointFlags.remove(at: idx)
+        } else {
+            profile.activeJointFlags.append(joint)
+        }
+        rebuildPlanAndLoad()
+        let activeCount = profile.activeJointFlags.filter { $0 != .allGood }.count
+        showToast(activeCount == 0 ? "Joint Shield cleared" : "Joint-safe swaps active for \(activeCount) area\(activeCount == 1 ? "" : "s")")
+    }
+
+    func recordPostWorkoutCheckIn(
+        sessionID: UUID,
+        effort: WorkoutEffortFeedback,
+        joints: [JointCheckArea],
+        note: String? = nil
+    ) {
+        let filteredJoints = joints.filter { $0 != .allGood }
+        let entry = PostWorkoutCheckIn(
+            sessionID: sessionID,
+            effort: effort,
+            flaggedJoints: filteredJoints,
+            note: note
+        )
+        postWorkoutCheckIns.removeAll { $0.sessionID == sessionID }
+        postWorkoutCheckIns.insert(entry, at: 0)
+
+        profile.adaptiveDifficultyScale = max(0.75, min(1.20, profile.adaptiveDifficultyScale + effort.scaleDelta))
+        profile.activeJointFlags = filteredJoints
+        recomputeLoadSnapshot()
+        persist()
+
+        if !filteredJoints.isEmpty {
+            showToast("Saved check-in · Joint-safe swaps & \(effort.badge) applied")
+        } else {
+            showToast("Saved check-in · Next week tuned (\(effort.badge))")
+        }
+    }
+
+    func useWeeklyRestPass() {
+        let health = healthspanSnapshot
+        guard !health.hasUsedRestPassThisWeek else {
+            showToast("Recovery Pass already active for this week")
+            return
+        }
+        guard health.restPassesRemainingThisMonth > 0 else {
+            showToast("All monthly Recovery Passes used")
+            return
+        }
+        restPassDates.insert(Date(), at: 0)
+        persist()
+        showToast("Recovery Pass activated · Weekly streak protected")
     }
 
     func saveCompletedSession(_ session: RaceSession) {
@@ -684,6 +778,16 @@ final class AppState {
             bodyByID[entry.id] = entry
         }
         bodyMetricHistory = Array(bodyByID.values).sorted { $0.date > $1.date }
+        var checkInByID = Dictionary(uniqueKeysWithValues: postWorkoutCheckIns.map { ($0.sessionID, $0) })
+        for item in incoming.postWorkoutCheckIns where checkInByID[item.sessionID] == nil {
+            checkInByID[item.sessionID] = item
+        }
+        postWorkoutCheckIns = Array(checkInByID.values).sorted { $0.date > $1.date }
+        let existingRestSet = Set(restPassDates.map { Calendar.current.startOfDay(for: $0) })
+        for dt in incoming.restPassDates where !existingRestSet.contains(Calendar.current.startOfDay(for: dt)) {
+            restPassDates.append(dt)
+        }
+        restPassDates.sort(by: >)
         if preferImportedSettings || !hasCompletedOnboarding {
             profile = incoming.profile
             selectedFormat = incoming.selectedFormat
@@ -717,7 +821,11 @@ final class AppState {
             roxAlertSeconds: roxAlertSeconds,
             watchCoachEnabled: watchCoachEnabled,
             autoSyncWatches: autoSyncWatches,
-            bodyMetricHistory: bodyMetricHistory
+            bodyMetricHistory: bodyMetricHistory,
+            postWorkoutCheckIns: postWorkoutCheckIns,
+            restPassDates: restPassDates,
+            doublesPartnerAName: doublesPartnerAName,
+            doublesPartnerBName: doublesPartnerBName
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -876,13 +984,35 @@ final class AppState {
             goalSeconds: total,
             segments: drillSegments
         )
-        activeLivePlan = drillPlan
+        activeLiveAutoAdvance = false
+        activeLivePlan = EquipmentSwapEngine.adaptPlan(
+            drillPlan,
+            equipment: profile.equipmentProfile,
+            activeJoints: profile.activeJointFlags,
+            useMetric: profile.useMetricUnits
+        )
     }
 
-    // MARK: - Coaching Academy & Retention
+    // MARK: - Coaching Academy, Starter On-Ramp & Healthspan
 
     var eightWeekPlan: [TrainingWeekPlan] {
         CoachingAndRetentionEngine.generateEightWeekPlan(profile: profile)
+    }
+
+    var starterTwelveWeekPlan: [TrainingWeekPlan] {
+        StarterOnRampEngine.generateTwelveWeekOnRamp(profile: profile)
+    }
+
+    var healthspanSnapshot: HealthspanSnapshot {
+        HealthspanEngine.evaluate(
+            profile: profile,
+            sessions: sessions,
+            bodyHistory: bodyMetricHistory,
+            load: loadSnapshot,
+            restPassDates: restPassDates,
+            recentHealthRunMinutes7d: healthKit.recentRunMinutes7d,
+            recentHealthStrengthMinutes7d: healthKit.recentStrengthMinutes7d
+        )
     }
 
     var retentionSnapshot: RetentionSnapshot {
@@ -892,7 +1022,8 @@ final class AppState {
             completedLessonIDs: completedLessonIDs,
             completedPlanWorkoutIDs: completedPlanWorkoutIDs,
             completedQuizIDs: completedQuizIDs,
-            weeklyTarget: weeklyWorkoutTarget
+            weeklyTarget: weeklyWorkoutTarget,
+            restPassDates: restPassDates
         )
     }
 
@@ -952,7 +1083,14 @@ final class AppState {
 
     func setExperienceLevel(_ level: AthleteExperienceLevel) {
         profile.experienceLevel = level
-        guidedModeEnabled = (level == .firstTimer)
+        guidedModeEnabled = (level == .startingFresh || level == .firstTimer)
+        if level == .startingFresh {
+            weeklyWorkoutTarget = min(weeklyWorkoutTarget, 3)
+            if !hasCompletedOnboarding {
+                profile.trainingMode = .hybridLongevity
+            }
+        }
+        recomputeLoadSnapshot()
         persist()
     }
 
@@ -1032,7 +1170,11 @@ final class AppState {
             roxAlertSeconds: roxAlertSeconds,
             watchCoachEnabled: watchCoachEnabled,
             autoSyncWatches: autoSyncWatches,
-            bodyMetricHistory: bodyMetricHistory
+            bodyMetricHistory: bodyMetricHistory,
+            postWorkoutCheckIns: postWorkoutCheckIns,
+            restPassDates: restPassDates,
+            doublesPartnerAName: doublesPartnerAName,
+            doublesPartnerBName: doublesPartnerBName
         )
         PersistenceStore.save(snapshot)
         cloudSync.pushState(snapshot)

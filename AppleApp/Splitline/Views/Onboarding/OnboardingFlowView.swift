@@ -156,16 +156,18 @@ struct OnboardingFlowView: View {
                 }
             }
 
-            if appState.profile.experienceLevel == .firstTimer {
+            if appState.profile.experienceLevel == .firstTimer || appState.profile.experienceLevel == .startingFresh {
                 ChronoPanel(padding: 14) {
                     VStack(alignment: .leading, spacing: 8) {
-                        MicroLabel("HYROX IN 10 SECONDS", color: SplitlineTheme.cyan)
+                        MicroLabel("HOW HYROX WORKS", color: SplitlineTheme.cyan)
                         HStack(spacing: 8) {
                             quickFactChip("8 × 1 KM RUNS", SplitlineTheme.cyan)
                             quickFactChip("8 STATIONS", SplitlineTheme.ember)
-                            quickFactChip("1 CLOCK", SplitlineTheme.amber)
+                            quickFactChip("ANY GYM", SplitlineTheme.mint)
                         }
-                        Text("You alternate running 1 km and completing a functional workout station (SkiErg, Sleds, Burpees, Row, Carries, Lunges, Wall Balls). Guided Mode walks you through every step.")
+                        Text(appState.profile.experienceLevel == .startingFresh
+                             ? "Start at your own pace with our 12-week Couch to Hybrid on-ramp, run-walk audio cues, and standard gym swaps — no official sleds needed."
+                             : "You alternate running 1 km and completing a functional workout station (SkiErg, Sleds, Burpees, Row, Carries, Lunges, Wall Balls). Guided Mode walks you through every step.")
                             .font(.caption)
                             .foregroundStyle(SplitlineTheme.slate)
                             .fixedSize(horizontal: false, vertical: true)
@@ -250,6 +252,43 @@ struct OnboardingFlowView: View {
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 8)
                                         .strokeBorder(selected ? SplitlineTheme.volt : SplitlineTheme.hairline, lineWidth: 0.75)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            ChronoPanel {
+                VStack(alignment: .leading, spacing: 10) {
+                    MicroLabel("WHERE DO YOU TRAIN?", color: SplitlineTheme.mint)
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                        ForEach(GymEquipmentProfile.allCases) { gym in
+                            let selected = appState.profile.equipmentProfile == gym
+                            Button {
+                                appState.setEquipmentProfile(gym)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: gym.systemImage)
+                                            .font(.caption.weight(.bold))
+                                        Text(gym.shortBadge)
+                                            .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                    }
+                                    .foregroundStyle(selected ? SplitlineTheme.obsidian : SplitlineTheme.chalk)
+                                    Text(gym.displayName)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(selected ? SplitlineTheme.obsidian.opacity(0.85) : SplitlineTheme.slate)
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                                .background(selected ? SplitlineTheme.mint : SplitlineTheme.obsidian)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .strokeBorder(selected ? SplitlineTheme.mint : SplitlineTheme.hairline, lineWidth: 0.75)
                                 )
                             }
                             .buttonStyle(.plain)

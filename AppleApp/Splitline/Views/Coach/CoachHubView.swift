@@ -2,7 +2,7 @@ import SwiftUI
 import SplitlineCore
 
 private enum CoachSection: String, CaseIterable, Identifiable {
-    case plan = "8-Week Plan"
+    case plan = "Training Plan"
     case tutorials = "Tutorials"
     case foundations = "Basics"
 
@@ -14,6 +14,8 @@ struct CoachHubView: View {
 
     @State private var selectedSection: CoachSection = .plan
     @State private var selectedWeekNumber: Int?
+    @State private var useStarterTwelveWeekTrack: Bool = false
+    @State private var hasInitializedTrack: Bool = false
     @State private var expandedLessonID: String? = "lesson-architecture"
     @State private var fiveKMinutes: Double = 24.0
     @State private var strengthBackground: StrengthBackground = .balancedGym
@@ -41,8 +43,12 @@ struct CoachHubView: View {
             .background(SplitlineTheme.obsidian.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .onAppear {
+                if !hasInitializedTrack {
+                    useStarterTwelveWeekTrack = (appState.profile.experienceLevel == .startingFresh)
+                    hasInitializedTrack = true
+                }
                 if selectedWeekNumber == nil {
-                    selectedWeekNumber = appState.retentionSnapshot.recommendedWeekNumber
+                    selectedWeekNumber = useStarterTwelveWeekTrack ? 1 : appState.retentionSnapshot.recommendedWeekNumber
                 }
                 syncSectionFromAppState()
             }
@@ -152,18 +158,86 @@ struct CoachHubView: View {
     // MARK: - 1. 8-Week Coaching Plan
 
     private var eightWeekPlanSection: some View {
-        let weeks = appState.eightWeekPlan
-        let activeNum = selectedWeekNumber ?? appState.retentionSnapshot.recommendedWeekNumber
+        let weeks = useStarterTwelveWeekTrack ? appState.starterTwelveWeekPlan : appState.eightWeekPlan
+        let recommendedWeek = useStarterTwelveWeekTrack ? 1 : appState.retentionSnapshot.recommendedWeekNumber
+        let activeNum = selectedWeekNumber ?? recommendedWeek
         let activeWeek = weeks.first(where: { $0.weekNumber == activeNum }) ?? weeks.first!
         let completedInWeek = activeWeek.sessions.filter { appState.completedPlanWorkoutIDs.contains($0.id) }.count
 
         return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Button {
+                        useStarterTwelveWeekTrack = true
+                        if let current = selectedWeekNumber, current > appState.starterTwelveWeekPlan.count {
+                            selectedWeekNumber = 1
+                        }
+                    } label: {
+                        Text("Starter 12-Wk")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(useStarterTwelveWeekTrack ? SplitlineTheme.obsidian : SplitlineTheme.slate)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(useStarterTwelveWeekTrack ? SplitlineTheme.mint : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        useStarterTwelveWeekTrack = false
+                        if let current = selectedWeekNumber, current > appState.eightWeekPlan.count {
+                            selectedWeekNumber = appState.retentionSnapshot.recommendedWeekNumber
+                        }
+                    } label: {
+                        Text("Race 8-Wk")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(!useStarterTwelveWeekTrack ? SplitlineTheme.obsidian : SplitlineTheme.slate)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(!useStarterTwelveWeekTrack ? SplitlineTheme.volt : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(3)
+                .background(SplitlineTheme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(SplitlineTheme.hairline, lineWidth: 0.75)
+                )
+
+                Spacer()
+
+                Button {
+                    appState.showingEquipmentSheet = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: appState.profile.equipmentProfile.systemImage)
+                            .font(.system(size: 10, weight: .bold))
+                        Text("\(appState.profile.equipmentProfile.shortBadge) · Change")
+                            .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                    }
+                    .foregroundStyle(SplitlineTheme.cyan)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 7)
+                    .background(SplitlineTheme.cyan.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(SplitlineTheme.cyan.opacity(0.32), lineWidth: 0.75)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(weeks) { week in
                         let isSelected = week.weekNumber == activeWeek.weekNumber
-                        let isRecommended = week.weekNumber == appState.retentionSnapshot.recommendedWeekNumber
+                        let isRecommended = week.weekNumber == recommendedWeek
                         let doneCount = week.sessions.filter { appState.completedPlanWorkoutIDs.contains($0.id) }.count
+                        let totalInWeek = max(1, week.sessions.count)
                         Button {
                             selectedWeekNumber = week.weekNumber
                         } label: {
@@ -171,12 +245,12 @@ struct CoachHubView: View {
                                 Text("WK \(String(format: "%02d", week.weekNumber))")
                                     .font(SplitlineTheme.chronoDigits(11.5, weight: .bold))
                                     .foregroundStyle(isSelected ? SplitlineTheme.obsidian : SplitlineTheme.chalk)
-                                Text(isRecommended ? "NOW" : "\(doneCount)/4")
+                                Text(isRecommended ? "NOW" : "\(doneCount)/\(totalInWeek)")
                                     .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
                                     .foregroundStyle(
                                         isSelected
                                         ? SplitlineTheme.obsidian.opacity(0.8)
-                                        : (doneCount == 4 ? SplitlineTheme.mint : SplitlineTheme.slate)
+                                        : (doneCount == totalInWeek ? SplitlineTheme.mint : SplitlineTheme.slate)
                                     )
                             }
                             .frame(width: 58, height: 48)
@@ -399,6 +473,19 @@ struct CoachHubView: View {
                                         .foregroundStyle(SplitlineTheme.slate)
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
+                                    if appState.profile.equipmentProfile != .officialHyrox || !appState.profile.activeJointFlags.isEmpty {
+                                        let swap = EquipmentSwapEngine.swap(
+                                            for: tutorial.station,
+                                            equipment: appState.profile.equipmentProfile,
+                                            division: appState.profile.division,
+                                            useMetric: appState.profile.useMetricUnits,
+                                            activeJoints: appState.profile.activeJointFlags
+                                        )
+                                        Text("Swap: \(swap.substituteTitle)")
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(SplitlineTheme.mint)
+                                            .lineLimit(1)
+                                    }
                                 }
                                 Spacer(minLength: 4)
                                 Image(systemName: "chevron.right")
@@ -425,11 +512,45 @@ struct CoachHubView: View {
                     .stationTutorials(for: appState.profile.division, useMetric: appState.profile.useMetricUnits)
                     .first(where: { $0.station == station })
             }
+            doublesPlannerCard
             firstRaceEstimatorCard
             foundationsLessonsCard
             rulesSelfCheckCard
             milestonesCard
         }
+    }
+
+    private var doublesPlannerCard: some View {
+        Button {
+            appState.showingDoublesStrategist = true
+        } label: {
+            ChronoPanel(elevated: true) {
+                HStack(spacing: 12) {
+                    Image(systemName: "person.2.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(SplitlineTheme.obsidian)
+                        .frame(width: 38, height: 38)
+                        .background(SplitlineTheme.cyan)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        MicroLabel("PARTNER RACE STRATEGY", color: SplitlineTheme.cyan)
+                        Text("Doubles Partner Planner")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                        Text("Split all 8 stations by strength, set transition handoffs & export your Game Plan card.")
+                            .font(.caption)
+                            .foregroundStyle(SplitlineTheme.slate)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(SplitlineTheme.slate)
+                }
+            }
+        }
+        .buttonStyle(ChronoPressStyle())
     }
 
     private var firstRaceEstimatorCard: some View {

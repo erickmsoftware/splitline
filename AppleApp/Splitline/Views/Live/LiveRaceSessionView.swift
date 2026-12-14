@@ -9,6 +9,7 @@ struct LiveRaceSessionView: View {
     @Environment(\.dismiss) private var dismiss
 
     let plan: RacePlan
+    var autoAdvanceIntervals: Bool = false
 
     @State private var currentIndex: Int = 0
     @State private var accumulatedBeforeSegment: TimeInterval = 0
@@ -22,6 +23,10 @@ struct LiveRaceSessionView: View {
     @State private var advanceTrigger: Int = 0
     @State private var audioCuesEnabled: Bool = true
     @State private var voiceCoachEnabled: Bool = false
+    @State private var liveAutoAdvanceEnabled: Bool = false
+    @State private var spokeHalfwayForIndex: Int = -1
+    @State private var spokeTenSecForIndex: Int = -1
+    @State private var lastCountdownSecond: Int = -1
     @State private var speechCoach = LiveSpeechCoach()
     @State private var liveActivity = LiveActivityManager()
 
@@ -58,10 +63,18 @@ struct LiveRaceSessionView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(SplitlineTheme.pureBlack.ignoresSafeArea())
+            .onChange(of: timeline.date) { _, now in
+                handleTimedIntervalCues(at: now)
+            }
         }
         .sensoryFeedback(.impact(weight: .heavy), trigger: advanceTrigger)
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
+            liveAutoAdvanceEnabled = autoAdvanceIntervals
+            if autoAdvanceIntervals {
+                voiceCoachEnabled = true
+                speechCoach.speak("Starting \(currentPlanSegment.title). Smooth relaxed pace.")
+            }
             liveActivity.start(plan: plan, segmentIndex: 0, startDate: currentSegmentStart)
         }
         .onDisappear {
@@ -107,6 +120,20 @@ struct LiveRaceSessionView: View {
             Spacer(minLength: 4)
 
             HStack(spacing: 6) {
+                if autoAdvanceIntervals {
+                    Button {
+                        liveAutoAdvanceEnabled.toggle()
+                    } label: {
+                        Text(liveAutoAdvanceEnabled ? "AUTO" : "MANUAL")
+                            .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
+                            .foregroundStyle(liveAutoAdvanceEnabled ? SplitlineTheme.mint : SplitlineTheme.slate)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 6)
+                            .background(liveAutoAdvanceEnabled ? SplitlineTheme.mint.opacity(0.15) : SplitlineTheme.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+
                 Button {
                     voiceCoachEnabled.toggle()
                     if voiceCoachEnabled {
@@ -411,7 +438,7 @@ struct LiveRaceSessionView: View {
         }
         switch currentPlanSegment.kind {
         case .run:
-            return next.kind.isRoxzone ? "ENTER ROXZONE" : "NEXT: \(next.title.uppercased())"
+            return next.kind.isRoxzone ? "ENTER TRANSITION" : "NEXT: \(next.title.uppercased())"
         case .roxzone:
             return "START \(next.title.uppercased())"
         case .station:
@@ -548,6 +575,40 @@ struct LiveRaceSessionView: View {
         dismiss()
     }
 
+    private func handleTimedIntervalCues(at now: Date) {
+        guard !isPaused, !isFinishing else { return }
+        let seg = currentPlanSegment
+        guard seg.targetDuration >= 5 else { return }
+        let elapsed = segmentElapsed(at: now)
+        let remaining = seg.targetDuration - elapsed
+
+        if voiceCoachEnabled {
+            if seg.targetDuration >= 45 && elapsed >= seg.targetDuration * 0.5 && spokeHalfwayForIndex != currentIndex {
+                spokeHalfwayForIndex = currentIndex
+                speechCoach.speak("Halfway through \(seg.title). Stay relaxed.")
+            } else if seg.targetDuration >= 30 && remaining <= 10.2 && remaining > 9.0 && spokeTenSecForIndex != currentIndex {
+                spokeTenSecForIndex = currentIndex
+                if let next = nextPlanSegment {
+                    speechCoach.speak("10 seconds left. Next up: \(next.title).")
+                } else {
+                    speechCoach.speak("10 seconds to finish.")
+                }
+            }
+            if liveAutoAdvanceEnabled {
+                let secLeft = Int(ceil(remaining))
+                if (1...3).contains(secLeft) && secLeft != lastCountdownSecond {
+                    lastCountdownSecond = secLeft
+                    speechCoach.speak("\(secLeft)")
+                }
+            }
+        }
+
+        if liveAutoAdvanceEnabled && elapsed >= seg.targetDuration {
+            lastCountdownSecond = -1
+            advanceSegment(at: now)
+        }
+    }
+
     private func playCue(for kind: SegmentKind) {
         guard audioCuesEnabled else { return }
         switch kind {
@@ -562,8 +623,19 @@ struct LiveRaceSessionView: View {
 @MainActor
 private final class LiveSpeechCoach {
     private let synthesizer = AVSpeechSynthesizer()
+    private var configuredSession = false
 
     func speak(_ text: String) {
+        if !configuredSession {
+            configuredSession = true
+            do {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .mixWithOthers])
+                try session.setActive(true)
+            } catch {
+                // Non-fatal on Simulator or restricted audio contexts
+            }
+        }
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
@@ -575,5 +647,9 @@ private final class LiveSpeechCoach {
 
     func stop() {
         synthesizer.stopSpeaking(at: .immediate)
+        if configuredSession {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            configuredSession = false
+        }
     }
 }
