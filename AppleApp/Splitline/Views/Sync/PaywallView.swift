@@ -47,13 +47,13 @@ struct PaywallView: View {
     private var featureMatrix: some View {
         ChronoPanel {
             VStack(alignment: .leading, spacing: 12) {
-                featureRow("Daily Workouts & Ghost PR on Watch", "Push Coach intervals, today's Rx, Adaptive Z2 swaps & Ghost PR pacer to Garmin + Apple Watch")
+                featureRow("Watch Workouts & Ghost Pacer", "Send today's workout, easy-day swaps & race-vs-best pacing to Garmin + Apple Watch")
                 HairlineDivider()
-                featureRow("First-Principles Physiology & ROI", "Rolling HRV Z-score, ACWR, Cardiac Decoupling (EF) & Cheapest Minutes PR diagnostics")
+                featureRow("Smart Recovery & Time-Saving Insights", "Readiness, leg freshness, cardio vs. leg fade breakdown & fastest ways to shave minutes")
                 HairlineDivider()
-                featureRow("8-Station Visual Form & Judge Guides", "Interactive biomechanics plates, Pass vs. No-Rep schematics & division weight specs")
+                featureRow("8-Station Visual Form & Judge Guides", "Illustrated technique guides, Pass vs. No-Rep diagrams & division weight specs")
                 HairlineDivider()
-                featureRow("Unlimited Logs, Voice Logger & .FIT", "1-tap Voice Quick Log, unlimited race logs, binary .FIT round-trip & iCloud backup")
+                featureRow("Unlimited Logs, Voice Log & Garmin .FIT", "Speak workouts to log them, unlimited race history, .FIT import/export & iCloud backup")
             }
         }
     }

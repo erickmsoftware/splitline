@@ -149,7 +149,7 @@ struct AcademyAndRetentionTests {
     @Test("Glossary terms, live coaching cues, and legacy AthleteProfile decoding work cleanly")
     func glossaryLiveCuesAndProfileCompat() throws {
         let terms = BeginnerAcademyEngine.glossaryTerms()
-        #expect(terms.count == 8)
+        #expect(terms.count == 12)
         #expect(terms.allSatisfy { !$0.plainEnglish.isEmpty && !$0.whyItMatters.isEmpty })
 
         // Verify live coach cues across run 1, subsequent run, roxzone, and all 8 stations

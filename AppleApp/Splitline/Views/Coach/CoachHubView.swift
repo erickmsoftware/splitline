@@ -4,7 +4,7 @@ import SplitlineCore
 private enum CoachSection: String, CaseIterable, Identifiable {
     case plan = "8-Week Plan"
     case tutorials = "Tutorials"
-    case foundations = "HYROX 101"
+    case foundations = "Basics"
 
     var id: String { rawValue }
 }
@@ -72,7 +72,7 @@ struct CoachHubView: View {
         let retention = appState.retentionSnapshot
         return HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 4) {
-                MicroLabel("HYROX ACADEMY & COACHING OS", color: SplitlineTheme.volt)
+                MicroLabel("TRAINING PLAN & GUIDES", color: SplitlineTheme.volt)
                 Text("Race Coaching")
                     .font(.title2.weight(.bold))
                     .foregroundStyle(SplitlineTheme.chalk)

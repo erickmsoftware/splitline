@@ -261,7 +261,7 @@ struct OnboardingFlowView: View {
             ChronoPanel {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        MicroLabel("BODY & TRAINING MODE (CALIBRATES FUEL & LOADS)", color: SplitlineTheme.cyan)
+                        MicroLabel("YOUR STATS & GOAL (TAILORS FUEL & PACING)", color: SplitlineTheme.cyan)
                         Spacer()
                         Picker("Units", selection: state.profile.useMetricUnits) {
                             Text("KM/KG").tag(true)

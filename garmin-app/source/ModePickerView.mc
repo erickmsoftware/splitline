@@ -145,11 +145,11 @@ class ModePickerDelegate extends WatchUi.BehaviorDelegate {
         menu.addItem(new WatchUi.MenuItem("Full Race", "8x1km + 8 Stations", :fmt_full, null));
         menu.addItem(new WatchUi.MenuItem("Half Sim", "4x1km + 4 Stations", :fmt_half, null));
         menu.addItem(new WatchUi.MenuItem("Doubles", "Partner Split Plan", :fmt_doubles, null));
-        menu.addItem(new WatchUi.MenuItem("Brick 4x1", "Station + 1km Blocks", :fmt_brick, null));
+        menu.addItem(new WatchUi.MenuItem("Station + Run", "Station + 1km Blocks", :fmt_brick, null));
         menu.addItem(new WatchUi.MenuItem("Division", _model.getDivisionLabel(), :cycle_div, null));
         menu.addItem(new WatchUi.MenuItem("Goal +2 min", WatchLayout.formatClock(_model.goalSeconds), :goal_plus, null));
         menu.addItem(new WatchUi.MenuItem("Goal -2 min", WatchLayout.formatClock(_model.goalSeconds), :goal_minus, null));
-        menu.addItem(new WatchUi.MenuItem("Roxzone Alert", _model.roxAlertSeconds.toString() + "s beep", :rox_alert, null));
+        menu.addItem(new WatchUi.MenuItem("Transition Alert", _model.roxAlertSeconds.toString() + "s beep", :rox_alert, null));
         WatchUi.pushView(menu, new ModeSetupMenuDelegate(_model, menu), WatchUi.SLIDE_UP);
         return true;
     }

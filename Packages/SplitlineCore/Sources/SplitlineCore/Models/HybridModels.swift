@@ -196,8 +196,8 @@ public enum RaceFormat: String, Codable, CaseIterable, Identifiable, Sendable {
     public var displayName: String {
         switch self {
         case .fullRace: "Full Race"
-        case .halfSim: "Half Sim"
-        case .compromisedIntervals: "Compromised 4×1"
+        case .halfSim: "Half Race Sim"
+        case .compromisedIntervals: "Station + Run 4×1"
         case .doubles: "Doubles Sim"
         }
     }
@@ -684,22 +684,22 @@ public enum TrainingMode: String, Codable, CaseIterable, Identifiable, Sendable 
 
     public var displayName: String {
         switch self {
-        case .racePrep: "HYROX Race Prep"
-        case .hybridLongevity: "Hybrid Engine & Longevity"
+        case .racePrep: "Race Prep"
+        case .hybridLongevity: "Everyday Fitness & Longevity"
         }
     }
 
     public var shortBadge: String {
         switch self {
         case .racePrep: "RACE PREP"
-        case .hybridLongevity: "LONGEVITY"
+        case .hybridLongevity: "FITNESS"
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .racePrep: "Peaking runs, transitions & compromised work toward race day"
-        case .hybridLongevity: "Year-round VO2max, 80/20 aerobic base & functional strength balance"
+        case .racePrep: "Build race speed, faster transitions & strong legs for event day"
+        case .hybridLongevity: "Year-round cardio fitness, easy-pace base & functional strength"
         }
     }
 }
@@ -880,11 +880,11 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         let z4Upper = min(maxHR - 2, Int((Double(lt2) * 1.03).rounded()))
 
         return [
-            HeartRateZoneBand(id: 1, zone: 1, name: "Z1 Recovery", lowerBPM: rhr, upperBPM: z1Upper, purpose: "Flush & warmups"),
-            HeartRateZoneBand(id: 2, zone: 2, name: "Z2 Aerobic Base", lowerBPM: z1Upper + 1, upperBPM: z2Upper, purpose: "80/20 durability & fat oxidation"),
-            HeartRateZoneBand(id: 3, zone: 3, name: "Z3 Tempo / Marathon", lowerBPM: z2Upper + 1, upperBPM: z3Upper, purpose: "Limit junk miles here"),
-            HeartRateZoneBand(id: 4, zone: 4, name: "Z4 Threshold (LT2)", lowerBPM: z3Upper + 1, upperBPM: z4Upper, purpose: "HYROX target ceiling"),
-            HeartRateZoneBand(id: 5, zone: 5, name: "Z5 VO2 & Station Redline", lowerBPM: z4Upper + 1, upperBPM: maxHR, purpose: "Sleds / Wall Balls sprint")
+            HeartRateZoneBand(id: 1, zone: 1, name: "Z1 Very Easy", lowerBPM: rhr, upperBPM: z1Upper, purpose: "Warm-up & active recovery"),
+            HeartRateZoneBand(id: 2, zone: 2, name: "Z2 Easy Base", lowerBPM: z1Upper + 1, upperBPM: z2Upper, purpose: "Conversational pace · builds endurance"),
+            HeartRateZoneBand(id: 3, zone: 3, name: "Z3 Moderate", lowerBPM: z2Upper + 1, upperBPM: z3Upper, purpose: "Steady tempo · limit time spent here"),
+            HeartRateZoneBand(id: 4, zone: 4, name: "Z4 Race Threshold", lowerBPM: z3Upper + 1, upperBPM: z4Upper, purpose: "Hard, sustainable race effort"),
+            HeartRateZoneBand(id: 5, zone: 5, name: "Z5 All-Out", lowerBPM: z4Upper + 1, upperBPM: maxHR, purpose: "Peak effort on sleds & final push")
         ]
     }
 
@@ -913,26 +913,26 @@ public enum LoadBalanceState: String, Codable, Sendable {
 
     public var badgeTitle: String {
         switch self {
-        case .primeReady: "PRIME READY"
-        case .runningDeficit: "RUN THRESHOLD DEFICIT"
-        case .muscularFatigue: "LOWER-BODY FATIGUE"
-        case .balancedBuild: "BALANCED BUILD"
-        case .taperFresh: "RACE TAPER"
+        case .primeReady: "READY TO PUSH"
+        case .runningDeficit: "BUILD RUNNING VOLUME"
+        case .muscularFatigue: "HEAVY LEG FATIGUE"
+        case .balancedBuild: "STEADY PROGRESS"
+        case .taperFresh: "RACE WEEK TAPER"
         }
     }
 
     public var coachingDirective: String {
         switch self {
         case .primeReady:
-            "Aerobic and muscular strain are balanced. Green light for race-pace compromised threshold work."
+            "Cardio and strength workloads are balanced. You're cleared for a race-pace workout today."
         case .runningDeficit:
-            "Strength volume exceeds aerobic load. Prioritize Zone 3-4 compromised running off short station transitions."
+            "Your strength work is ahead of your running lately. Focus on steady running right after station work today."
         case .muscularFatigue:
-            "Heavy sled/lunge strain detected. Keep today's running strictly Zone 2 and protect eccentric recovery."
+            "Your legs are carrying heavy sled and lunge fatigue. Keep today's run at an easy pace so your muscles recover."
         case .balancedBuild:
-            "Consistent concurrent load. Maintain threshold run volume paired with crisp station mechanics."
+            "Your weekly balance looks solid. Keep building steady running alongside clean station technique."
         case .taperFresh:
-            "Inside race-week taper. Cut total volume 40%, retain short sharp neuromuscular bursts and Roxzone flow."
+            "Race week is here. Cut total volume by 40% and keep a few short, crisp bursts to stay sharp."
         }
     }
 }

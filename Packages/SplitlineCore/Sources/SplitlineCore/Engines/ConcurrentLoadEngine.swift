@@ -250,14 +250,14 @@ public enum ConcurrentLoadEngine {
             let z2Low = profile.heartRateZones.first(where: { $0.zone == 2 })?.lowerBPM ?? 125
             let z2High = profile.heartRateZones.first(where: { $0.zone == 2 })?.upperBPM ?? 148
             return PrescribedWorkout(
-                title: acwr > 1.25 ? "Polarized Zone 2 + Erg Economy" : "VO2max & Functional Strength Builder",
-                subtitle: "Long-term aerobic ceiling (Z2 80%) + crisp movement durability",
+                title: acwr > 1.25 ? "Easy Aerobic Run + Erg Flow" : "Cardio & Functional Strength Builder",
+                subtitle: "Build lasting endurance (mostly easy pace) + crisp strength",
                 estimatedMinutes: 42,
                 launchFormat: .compromisedIntervals,
                 blocks: [
-                    WorkoutBlock(code: "Z2", title: "25 min Nasal Zone 2 Engine", prescription: "Lock HR inside Z2 (\(z2Low)–\(z2High) bpm) @ \(z2Pace)", targetZone: "Z2"),
-                    WorkoutBlock(code: "VO2", title: "4× (500 m Erg + 60 m Carry)", prescription: "Crisp posture & controlled recovery (< \(ltCap) bpm)", targetZone: "Z4"),
-                    WorkoutBlock(code: "CD", title: "Mobility & Core Decompression", prescription: "8 min hip flexor & thoracic flow", targetZone: "Z1")
+                    WorkoutBlock(code: "Z2", title: "25 min Easy Pace Run", prescription: "Keep HR in your easy zone (\(z2Low)–\(z2High) bpm) @ \(z2Pace)", targetZone: "Z2"),
+                    WorkoutBlock(code: "VO2", title: "4× (500 m Erg + 60 m Carry)", prescription: "Strong posture & controlled breathing (< \(ltCap) bpm)", targetZone: "Z4"),
+                    WorkoutBlock(code: "CD", title: "Mobility & Core Cool-Down", prescription: "8 min hip & back mobility flow", targetZone: "Z1")
                 ]
             )
         }
@@ -265,52 +265,52 @@ public enum ConcurrentLoadEngine {
         switch state {
         case .taperFresh:
             return PrescribedWorkout(
-                title: "Sharpness & Roxzone Rehearsal",
-                subtitle: "Taper-safe race-pace openers · zero eccentric overload",
+                title: "Race-Week Sharpness & Transitions",
+                subtitle: "Short race-pace openers · light on the legs",
                 estimatedMinutes: 28,
                 launchFormat: .compromisedIntervals,
                 blocks: [
-                    WorkoutBlock(code: "WU", title: "Aerobic Primer", prescription: "10 min easy run + hip mobility @ \(z2Pace)", targetZone: "Z2"),
-                    WorkoutBlock(code: "B1", title: "3× (SkiErg 400m + 600m Run)", prescription: "Crisp 20s Roxzone entry/exit @ \(targetPace) · cap HR < \(ltCap)", targetZone: "Z4"),
-                    WorkoutBlock(code: "CD", title: "Flush Spin / Walk", prescription: "6 min nasal breathing cooldown", targetZone: "Z1")
+                    WorkoutBlock(code: "WU", title: "Easy Warm-Up", prescription: "10 min easy run + hip mobility @ \(z2Pace)", targetZone: "Z2"),
+                    WorkoutBlock(code: "B1", title: "3× (SkiErg 400m + 600m Run)", prescription: "Smooth 20s transitions @ \(targetPace) · keep HR < \(ltCap)", targetZone: "Z4"),
+                    WorkoutBlock(code: "CD", title: "Easy Cool-Down", prescription: "6 min relaxed walk or spin", targetZone: "Z1")
                 ]
             )
         case .runningDeficit:
             return PrescribedWorkout(
-                title: "Compromised Threshold 4×1 km",
-                subtitle: "Build lactate clearance after heavy sled & lunge stress",
+                title: "Station + Run 4×1 km",
+                subtitle: "Practice running smoothly on tired legs after sleds & lunges",
                 estimatedMinutes: 36,
                 launchFormat: .compromisedIntervals,
                 blocks: [
                     WorkoutBlock(code: "B1", title: "Sled Push + 1 km Run", prescription: "50 m @ \(profile.division.stationSpec(for: .sledPush, useMetric: profile.useMetricUnits)) → 1 km @ \(targetPace)", targetZone: "Z4"),
-                    WorkoutBlock(code: "B2", title: "Burpee BJ + 1 km Run", prescription: "40 m BBJ → 1 km controlled rhythm (cap < \(ltCap) bpm)", targetZone: "Z4"),
-                    WorkoutBlock(code: "B3", title: "Farmers + 1 km Run", prescription: "200 m carry → 1 km negative split", targetZone: "Z4"),
-                    WorkoutBlock(code: "B4", title: "Lunges + 1 km Run", prescription: "60 m sandbag → 1 km finish fast", targetZone: "Z4-5")
+                    WorkoutBlock(code: "B2", title: "Burpee BJ + 1 km Run", prescription: "40 m BBJ → 1 km steady rhythm (cap < \(ltCap) bpm)", targetZone: "Z4"),
+                    WorkoutBlock(code: "B3", title: "Farmers + 1 km Run", prescription: "200 m carry → 1 km finishing strong", targetZone: "Z4"),
+                    WorkoutBlock(code: "B4", title: "Lunges + 1 km Run", prescription: "60 m sandbag → 1 km fast finish", targetZone: "Z4-5")
                 ]
             )
         case .muscularFatigue:
             return PrescribedWorkout(
-                title: "Aerobic Engine & Erg Efficiency",
-                subtitle: "Protect lower-body eccentric recovery while keeping aerobic cadence",
+                title: "Easy Cardio & Low-Impact Erg",
+                subtitle: "Give sore legs a break while keeping your cardio moving",
                 estimatedMinutes: 36,
                 launchFormat: .halfSim,
                 blocks: [
-                    WorkoutBlock(code: "B1", title: "Zone 2 Base Flush", prescription: "20 min steady aerobic cadence @ \(z2Pace)", targetZone: "Z2"),
-                    WorkoutBlock(code: "B2", title: "Concentric Erg Efficiency", prescription: "2× 1,000 m SkiErg / Row @ 76% effort (zero knee impact)", targetZone: "Z3"),
+                    WorkoutBlock(code: "B1", title: "Easy Base Run", prescription: "20 min conversational pace @ \(z2Pace)", targetZone: "Z2"),
+                    WorkoutBlock(code: "B2", title: "Low-Impact Erg Technique", prescription: "2× 1,000 m SkiErg / Row at moderate effort (joint-friendly)", targetZone: "Z3"),
                     WorkoutBlock(code: "B3", title: "Mobility + Light Core", prescription: "8 min calf, quad & ankle mobility", targetZone: "Z1")
                 ]
             )
         case .primeReady, .balancedBuild:
             return PrescribedWorkout(
-                title: "Half-Sim Race Execution",
-                subtitle: "4×1 km + 4 stations · Lock Roxzone under 18s per transition",
+                title: "Half Race Simulation",
+                subtitle: "4×1 km + 4 stations · Keep transitions under 18s",
                 estimatedMinutes: 40,
                 launchFormat: .halfSim,
                 blocks: [
                     WorkoutBlock(code: "R1", title: "1 km Run → SkiErg", prescription: "1 km @ \(targetPace) → 1,000 m SkiErg (HR < \(ltCap))", targetZone: "Z3-4"),
-                    WorkoutBlock(code: "R2", title: "1 km Run → Sled Push", prescription: "Short drive cadence on sled, smooth jogging exit", targetZone: "Z4"),
-                    WorkoutBlock(code: "R3", title: "1 km Run → Row", prescription: "Immediate breath control first 200 m", targetZone: "Z4"),
-                    WorkoutBlock(code: "R4", title: "1 km Run → Wall Balls", prescription: "Break into crisp sets before depth slips", targetZone: "Z4-5")
+                    WorkoutBlock(code: "R2", title: "1 km Run → Sled Push", prescription: "Short, quick steps on sled, smooth jog out", targetZone: "Z4"),
+                    WorkoutBlock(code: "R3", title: "1 km Run → Row", prescription: "Control breathing on the first 200 m", targetZone: "Z4"),
+                    WorkoutBlock(code: "R4", title: "1 km Run → Wall Balls", prescription: "Break into planned sets before legs fade", targetZone: "Z4-5")
                 ]
             )
         }
@@ -327,43 +327,43 @@ public enum ConcurrentLoadEngine {
     ) -> AdaptiveWorkoutSwap? {
         var reasons: [String] = []
         if hrvZScore <= -1.0 {
-            reasons.append("HRV \(String(format: "%.1f", hrvZScore)) SD")
+            reasons.append("Low HRV")
         }
         if let sleep = sleepHours, sleep < 6.0 {
             reasons.append(String(format: "%.1fh sleep", sleep))
         }
         if acwr > 1.35 {
-            reasons.append("ACWR \(String(format: "%.2f", acwr))")
+            reasons.append("High Load Ratio (\(String(format: "%.2f", acwr)))")
         }
         if eccentricRecovery < 55 {
-            reasons.append("Quad Rec \(eccentricRecovery)%")
+            reasons.append("Tired Legs (\(eccentricRecovery)%)")
         }
         guard !reasons.isEmpty || readiness < 65 else { return nil }
 
         let z2Upper = profile.heartRateZones.first(where: { $0.zone == 2 })?.upperBPM ?? 148
         let easyPace = SplitlineFormatters.formatPace(profile.threshold10kPaceSecPerKm + 50, useMetric: profile.useMetricUnits)
         let adapted = PrescribedWorkout(
-            title: "Adaptive Z2 Flush + Erg Cadence",
-            subtitle: "Zero quad overload · clears metabolites & protects supercompensation",
+            title: "Easy Recovery Run + Erg Technique",
+            subtitle: "Light on your legs — helps you bounce back without losing momentum",
             estimatedMinutes: 30,
             launchFormat: .compromisedIntervals,
             blocks: [
-                WorkoutBlock(code: "Z2", title: "18 min Easy Aerobic Run", prescription: "Strict ceiling <= \(z2Upper) bpm (~ \(easyPace))", targetZone: "Z2"),
-                WorkoutBlock(code: "ERG", title: "2× 500 m Ski + Row Technique", prescription: "Relaxed nasal breathing, crisp stroke rhythm", targetZone: "Z2-3"),
-                WorkoutBlock(code: "MOB", title: "8 min Downregulation", prescription: "Box breathing + hamstring/hip flexor release", targetZone: "Z1")
+                WorkoutBlock(code: "Z2", title: "18 min Easy Recovery Run", prescription: "Keep HR below \(z2Upper) bpm (~ \(easyPace))", targetZone: "Z2"),
+                WorkoutBlock(code: "ERG", title: "2× 500 m Smooth Ski + Row", prescription: "Relaxed breathing and clean technique", targetZone: "Z2-3"),
+                WorkoutBlock(code: "MOB", title: "8 min Mobility & Breathing", prescription: "Relaxed breathing + hip and hamstring stretch", targetZone: "Z1")
             ]
         )
 
         let summary = reasons.isEmpty
-            ? "Readiness dipped to \(readiness)%. Swap heavy brick work for a Zone 2 aerobic flush."
-            : "Detected \(reasons.joined(separator: " · ")). Swapping heavy loading protects recovery without losing aerobic momentum."
+            ? "Readiness dipped to \(readiness)%. Swap today's hard session for an easy recovery workout."
+            : "Spotted \(reasons.joined(separator: " · ")). Swapping today's hard session for an easy workout protects recovery without losing fitness."
 
         let why = eccentricRecovery < 55
-            ? "Recent eccentric sled/lunge stress still needs 24h for muscle fiber repair while HRV stabilizes."
-            : "Keeping strain below LT1 (\(z2Upper) bpm) accelerates parasympathetic rebound and keeps weekly consistency high."
+            ? "Heavy sled and lunge work still needs 24 hours for your legs to rebuild while your recovery score rebounds."
+            : "Keeping heart rate in your easy zone (under \(z2Upper) bpm) speeds up recovery and keeps your weekly streak on track."
 
         return AdaptiveWorkoutSwap(
-            reasonBadge: "1-TAP ADAPT · \(reasons.first ?? "READINESS \(readiness)%")",
+            reasonBadge: "RECOVERY SWAP · \(reasons.first ?? "READINESS \(readiness)%")",
             summary: summary,
             physiologicalWhy: why,
             originalTitle: prescribed.title,
@@ -374,14 +374,14 @@ public enum ConcurrentLoadEngine {
     private static func buildBiomechanicalTip(profile: AthleteProfile, eccentricRecovery: Int) -> String {
         let ratio = profile.sledPushToBodyweightRatio
         if ratio >= 2.15 {
-            return "Sled leverage (\(String(format: "%.2f", ratio))× bodyweight): lock elbows tight behind hands at 45° and lean bodyweight into the sled rather than pressing with triceps."
+            return "Sled leverage (\(String(format: "%.2f", ratio))× body weight): lock elbows tight behind your hands at 45° and lean your weight into the sled instead of pressing with your arms."
         }
         if profile.heightCm >= 184 {
-            return "Long-lever frame (\(profile.formattedHeight)): widen Wall Ball stance slightly to keep hip crease below knees cleanly and let your tall SkiErg reach drive 34–36 spm."
+            return "Taller build (\(profile.formattedHeight)): widen your Wall Ball stance slightly to hit full squat depth cleanly, and use your long reach for smooth SkiErg pulls."
         }
         if eccentricRecovery < 60 {
-            return "Quad eccentric reserve at \(eccentricRecovery)%: favor step-up Burpee Broad Jumps and short micro-sets on Wall Balls to save leg freshness."
+            return "Leg freshness at \(eccentricRecovery)%: step up cleanly on Burpee Broad Jumps and break Wall Balls into short sets to save your legs."
         }
-        return "Balanced leverage (\(profile.formattedHeight) · \(profile.formattedWeight) · \(String(format: "%.2f", ratio))× sled BW): cap Run 1–3 below \(profile.lactateThresholdHR) bpm so Runs 6–8 hold target pace."
+        return "Balanced build (\(profile.formattedHeight) · \(profile.formattedWeight) · \(String(format: "%.2f", ratio))× sled vs. body weight): keep Runs 1–3 below \(profile.lactateThresholdHR) bpm so Runs 6–8 stay fast."
     }
 }

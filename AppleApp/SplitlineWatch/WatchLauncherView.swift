@@ -93,7 +93,7 @@ struct WatchLauncherView: View {
                         Circle()
                             .fill(isGhost ? mint : cyan)
                             .frame(width: 6, height: 6)
-                        Text(isGhost ? "GHOST PR LOADED" : "WORKOUT · \((controller.syncedLabel ?? "SYNCED").uppercased())")
+                        Text(isGhost ? "PACING VS BEST" : "WORKOUT · \((controller.syncedLabel ?? "SYNCED").uppercased())")
                             .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(isGhost ? mint : cyan)
                             .lineLimit(1)

@@ -93,11 +93,11 @@ struct SyncAndSettingsView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("Roxzone Alert Threshold")
+                        Text("Transition Alert Timer")
                             .font(.subheadline)
                             .foregroundStyle(SplitlineTheme.slate)
                         Spacer()
-                        Text("\(appState.roxAlertSeconds)s vibrate")
+                        Text("\(appState.roxAlertSeconds)s alert")
                             .font(SplitlineTheme.chronoDigits(12.5, weight: .bold))
                             .foregroundStyle(SplitlineTheme.amber)
                     }
@@ -150,7 +150,7 @@ struct SyncAndSettingsView: View {
         return ChronoPanel {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    MicroLabel("BODY, ZONES & COACHING MODE", color: SplitlineTheme.mint)
+                    MicroLabel("BODY, HEART RATE & GOAL", color: SplitlineTheme.mint)
                     Spacer()
                     Text("\(p.formattedHeight) · \(p.formattedWeight)")
                         .font(SplitlineTheme.chronoDigits(11, weight: .bold))
@@ -159,14 +159,14 @@ struct SyncAndSettingsView: View {
 
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        MicroLabel("LT2 / MAX HR")
+                        MicroLabel("THRESHOLD / MAX HR")
                         Text("\(p.lactateThresholdHR) / \(p.maxHeartRate) bpm")
                             .font(SplitlineTheme.chronoDigits(13, weight: .bold))
                             .foregroundStyle(SplitlineTheme.chalk)
                     }
                     Spacer()
                     VStack(alignment: .leading, spacing: 2) {
-                        MicroLabel("SLED / BW")
+                        MicroLabel("SLED / WEIGHT")
                         Text(String(format: "%.2f×", p.sledPushToBodyweightRatio))
                             .font(SplitlineTheme.chronoDigits(13, weight: .bold))
                             .foregroundStyle(SplitlineTheme.ember)
@@ -202,7 +202,7 @@ struct SyncAndSettingsView: View {
                 }
 
                 HStack(spacing: 10) {
-                    HardwareVoltButton(title: "Edit Height, Weight & HR Zones", systemImage: "figure.arms.open") {
+                    HardwareVoltButton(title: "Edit Height, Weight & Heart Rate", systemImage: "figure.arms.open") {
                         appState.showingBodyMetricsSheet = true
                     }
                     HardwareGhostButton(title: "Sync Health", systemImage: "heart.fill", tint: SplitlineTheme.cyan) {
@@ -574,7 +574,7 @@ struct SyncAndSettingsView: View {
 
         return ChronoPanel {
             VStack(alignment: .leading, spacing: 12) {
-                MicroLabel("ATHLETE CALIBRATION")
+                MicroLabel("RACE PROFILE")
 
                 HStack {
                     Text("Target Race")
@@ -631,7 +631,7 @@ struct SyncAndSettingsView: View {
                     }
                 } label: {
                     HStack {
-                        Text("Pacing Archetype")
+                        Text("Pacing Style")
                             .font(.subheadline)
                             .foregroundStyle(SplitlineTheme.slate)
                         Spacer()
@@ -681,7 +681,7 @@ struct SyncAndSettingsView: View {
 
                 Stepper(value: $state.profile.threshold10kPaceSecPerKm, in: 180...420, step: 2) {
                     HStack {
-                        Text("10k Threshold Pace")
+                        Text("10K Race Pace")
                             .font(.subheadline)
                             .foregroundStyle(SplitlineTheme.slate)
                         Spacer()
@@ -795,7 +795,7 @@ struct SyncAndSettingsView: View {
                     }
                 }
 
-                HardwareGhostButton(title: "Re-run Calibration Onboarding", systemImage: "slider.horizontal.3") {
+                HardwareGhostButton(title: "Re-run Setup Guide", systemImage: "slider.horizontal.3") {
                     appState.reopenOnboarding()
                 }
 

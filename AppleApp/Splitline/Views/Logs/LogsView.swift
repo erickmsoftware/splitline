@@ -29,7 +29,7 @@ struct LogsView: View {
                         ChronoPanel {
                             VStack(alignment: .leading, spacing: 8) {
                                 MicroLabel("NO RECORDED SESSIONS")
-                                Text("Run a simulation on iPhone/Watch or import a Garmin .FIT file to inspect compromised run drift and Roxzone splits.")
+                                Text("Run a workout on iPhone/Watch or import a Garmin .FIT file to see how your pace holds up across runs and transitions.")
                                     .font(.subheadline)
                                     .foregroundStyle(SplitlineTheme.slate)
                             }
@@ -63,7 +63,7 @@ struct LogsView: View {
                 .padding(.vertical, 12)
             }
             .background(SplitlineTheme.obsidian.ignoresSafeArea())
-            .navigationTitle("Splits & Drift")
+            .navigationTitle("Workouts & Splits")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if appState.sessions.count >= 2 {
@@ -139,7 +139,7 @@ struct LogsView: View {
             ChronoPanel(padding: 13) {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        MicroLabel("STATION PR BOARD · \(appState.profile.division.shortCode)", color: SplitlineTheme.volt)
+                        MicroLabel("STATION PERSONAL BESTS · \(appState.profile.division.shortCode)", color: SplitlineTheme.volt)
                         Text(overview.overallTier.rawValue)
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
@@ -173,7 +173,7 @@ struct LogsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            MicroLabel("HEAD-TO-HEAD PROGRESSION", color: SplitlineTheme.cyan)
+                            MicroLabel("COMPARE WORKOUTS", color: SplitlineTheme.cyan)
                             Text("\(newest.title) vs \(older.title)")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(SplitlineTheme.chalk)
@@ -293,7 +293,7 @@ struct LogsView: View {
                 HStack(spacing: 10) {
                     Text(session.date.formatted(date: .abbreviated, time: .omitted))
                     Text("·")
-                    Text("DRIFT +\(Int(drift.averageDriftSecPerKm.rounded()))s/km")
+                    Text("PACE DROP +\(Int(drift.averageDriftSecPerKm.rounded()))s/km")
                         .foregroundStyle(drift.averageDriftSecPerKm > 12 ? SplitlineTheme.ember : SplitlineTheme.mint)
                 }
                 .font(.caption)

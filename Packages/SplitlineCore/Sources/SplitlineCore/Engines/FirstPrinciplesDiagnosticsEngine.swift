@@ -10,10 +10,10 @@ public enum BottleneckDiagnosis: String, Codable, Hashable, Sendable {
 
     public var badge: String {
         switch self {
-        case .centralAerobicDrift: "AEROBIC DECOUPLING"
-        case .peripheralMuscularFade: "MUSCULAR FATIGUE"
-        case .evenExecution: "LOCKED EFFICIENCY"
-        case .insufficientHRData: "ADD HR FOR DECOUPLING"
+        case .centralAerobicDrift: "CARDIO FADE"
+        case .peripheralMuscularFade: "TIRED LEGS"
+        case .evenExecution: "STEADY ENGINE"
+        case .insufficientHRData: "ADD HEART RATE"
         }
     }
 }
@@ -115,8 +115,8 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
                 secondHalfEF: 0,
                 decouplingPercent: 0,
                 bottleneckType: .insufficientHRData,
-                headline: "Pair chest strap or Apple/Garmin HR to unlock decoupling",
-                detail: "Efficiency Factor (Speed ÷ HR) separates aerobic heat/fueling fade from pure quad strength fatigue."
+                headline: "Add a watch or HR strap to see Cardio vs. Leg Fade",
+                detail: "Comparing run speed to heart rate shows whether you slowed down from cardio/heat fatigue or tired legs."
             )
         }
 
@@ -138,7 +138,7 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
                 secondHalfEF: 0,
                 decouplingPercent: 0,
                 bottleneckType: .insufficientHRData,
-                headline: "Insufficient run telemetry for Efficiency Factor",
+                headline: "Add more run heart rate data to measure efficiency",
                 detail: "Record at least two 1 km runs with heart rate data."
             )
         }
@@ -152,8 +152,8 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
                 secondHalfEF: ef2,
                 decouplingPercent: roundedDecoupling,
                 bottleneckType: .centralAerobicDrift,
-                headline: String(format: "%.1f%% aerobic decoupling (HR climbed +%.0f bpm while slowing)", roundedDecoupling, hr2 - hr1),
-                detail: "Your cardiovascular cost drifted upward across the race—pointing to too-hot opening splits, indoor heat, or hydration deficit rather than isolated strength failure."
+                headline: String(format: "%.1f%% cardio fade (HR climbed +%.0f bpm while slowing)", roundedDecoupling, hr2 - hr1),
+                detail: "Your heart worked harder even as your pace slowed—usually caused by starting too fast, indoor heat, or under-hydrating."
             )
         } else if (pace2 - pace1) >= 12.0 && (hr2 - hr1) < 2.0 {
             return CardiacDecouplingReport(
@@ -161,8 +161,8 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
                 secondHalfEF: ef2,
                 decouplingPercent: roundedDecoupling,
                 bottleneckType: .peripheralMuscularFade,
-                headline: String(format: "Peripheral leg fade (+%.0fs/km slowdown at stable HR)", pace2 - pace1),
-                detail: "Heart rate stayed stable while stride speed slowed—a classic signature of local quad/glute lactate buildup after sleds and lunges."
+                headline: String(format: "Leg fatigue slowed runs (+%.0fs/km at steady HR)", pace2 - pace1),
+                detail: "Your heart rate stayed under control while your pace dropped—a classic sign of heavy legs after sleds and lunges."
             )
         }
 
@@ -171,8 +171,8 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
             secondHalfEF: ef2,
             decouplingPercent: roundedDecoupling,
             bottleneckType: .evenExecution,
-            headline: String(format: "%.1f%% decoupling — strong late-race running economy", max(0, roundedDecoupling)),
-            detail: "Your Efficiency Factor (Speed ÷ HR) stayed resilient into the back half, confirming strong LT2 pacing discipline."
+            headline: String(format: "Only %.1f%% fade — strong late-race pacing", max(0, roundedDecoupling)),
+            detail: "Your pace-to-heart-rate efficiency stayed steady in the second half, showing smart race-day pacing."
         )
     }
 
@@ -195,10 +195,10 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
                 items.append(
                     TimeGainROIItem(
                         id: "roi-roxzone",
-                        category: "FREE SPEED · ROXZONE",
+                        category: "EASY TIME GAIN · TRANSITIONS",
                         title: "Jog final 25 m & chute exits",
                         recoverableSeconds: save,
-                        action: "Average \(Int((totalRox / Double(rox.count)).rounded()))s/gate → cap at 22s to save \(SplitlineFormatters.formatClock(save)) with zero extra fitness."
+                        action: "Average \(Int((totalRox / Double(rox.count)).rounded()))s/transition → aim for ~22s to save \(SplitlineFormatters.formatClock(save)) with no extra fitness needed."
                     )
                 )
             }
@@ -217,7 +217,7 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
                         category: "PACING DISCIPLINE",
                         title: "Hold back 5s/km on Runs 1–2",
                         recoverableSeconds: save,
-                        action: "Starting \(SplitlineFormatters.formatPace(first2Avg, useMetric: useMetricUnits)) faded to \(SplitlineFormatters.formatPace(last2Avg, useMetric: useMetricUnits)); flatter LT2 pacing saves ~\(SplitlineFormatters.formatClock(save))."
+                        action: "Starting at \(SplitlineFormatters.formatPace(first2Avg, useMetric: useMetricUnits)) slowed to \(SplitlineFormatters.formatPace(last2Avg, useMetric: useMetricUnits)); even pacing saves ~\(SplitlineFormatters.formatClock(save))."
                     )
                 )
             }
@@ -230,10 +230,10 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
             items.append(
                 TimeGainROIItem(
                     id: "roi-drift",
-                    category: "COMPROMISED BRICK",
-                    title: "Clear \(trigger.shortName) lactate faster",
+                    category: "TIRED-LEG RUNNING",
+                    title: "Run stronger right after \(trigger.shortName)",
                     recoverableSeconds: save,
-                    action: "Run 3× (\(trigger.shortName) → 800 m threshold) bricks to cut +\(Int(drift.worstDriftSecPerKm.rounded()))s/km fade by half."
+                    action: "Practice 3× (\(trigger.shortName) → 800 m steady run) drills to cut your +\(Int(drift.worstDriftSecPerKm.rounded()))s/km pace drop in half."
                 )
             )
         }
@@ -246,9 +246,9 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
                 TimeGainROIItem(
                     id: "roi-station",
                     category: "STATION TECHNIQUE",
-                    title: "Cut micro-pauses in \(worst.title)",
+                    title: "Trim extra rest breaks in \(worst.title)",
                     recoverableSeconds: save,
-                    action: "Lost \(SplitlineFormatters.formatDelta(worst.delta)) vs target. Strict 5–6s timed breaks reclaim ~\(SplitlineFormatters.formatClock(save))."
+                    action: "Finished \(SplitlineFormatters.formatDelta(worst.delta)) off target. Keeping breaks to 5–6 seconds saves ~\(SplitlineFormatters.formatClock(save))."
                 )
             )
         }
@@ -257,10 +257,10 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
             items.append(
                 TimeGainROIItem(
                     id: "roi-next-tier",
-                    category: "THRESHOLD PROGRESSION",
-                    title: "Drop 10K threshold pace -3s/km",
+                    category: "SPEED BUILDING",
+                    title: "Lower your 10K pace by 3s/km",
                     recoverableSeconds: 45,
-                    action: "Execution is already tight across segments; push Zone 4 threshold speed for a ~0:45 race PR."
+                    action: "Your splits are already steady; building threshold running speed can shave ~0:45 off your race."
                 )
             )
         }
@@ -281,27 +281,27 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
         let vo2Tier: String
         if let vo2 {
             if vo2 >= 56 {
-                vo2Tier = "SUPERIOR (\(String(format: "%.1f", vo2)))"
+                vo2Tier = "ELITE (\(String(format: "%.1f", vo2)))"
             } else if vo2 >= 49 {
-                vo2Tier = "EXCELLENT (\(String(format: "%.1f", vo2)))"
+                vo2Tier = "STRONG (\(String(format: "%.1f", vo2)))"
             } else if vo2 >= 42 {
                 vo2Tier = "ABOVE AVG (\(String(format: "%.1f", vo2)))"
             } else {
                 vo2Tier = "BUILDING (\(String(format: "%.1f", vo2)))"
             }
         } else {
-            vo2Tier = "SYNC HEALTH / ENTER VO2"
+            vo2Tier = "SYNC HEALTH / ADD VO2"
         }
 
         let gray = load.zoneMidPct
         let low = load.zoneLowPct
         let polarizedGrade: String
         if low >= 72 && gray <= 18 {
-            polarizedGrade = "80/20 OPTIMAL"
+            polarizedGrade = "GREAT PACE MIX"
         } else if gray >= 32 {
-            polarizedGrade = "GRAY-ZONE HEAVY (\(gray)%)"
+            polarizedGrade = "TOO MUCH MODERATE (\(gray)%)"
         } else {
-            polarizedGrade = "THRESHOLD SKEWED"
+            polarizedGrade = "HARD-HEAVY MIX"
         }
 
         let recentRuns = sessions.flatMap(\.segments).filter { $0.kind.isRun && ($0.averageHeartRate ?? 0) > 60 }
@@ -323,13 +323,13 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
 
         let recommendation: String
         if gray >= 32 {
-            recommendation = "\(gray)% of weekly work is stuck in Zone 3 'gray zone'. Slow easy runs below \(profile.heartRateZones.first(where: { $0.zone == 2 })?.upperBPM ?? 148) bpm and keep hard sets crisp."
+            recommendation = "\(gray)% of your week was in the moderate 'middle zone'. Keep easy runs below \(profile.heartRateZones.first(where: { $0.zone == 2 })?.upperBPM ?? 148) bpm so hard days feel fresher."
         } else if load.acwr > 1.35 {
-            recommendation = "ACWR hit \(String(format: "%.2f", load.acwr)). Hold aerobic duration steady for 5 days so tendons and connective tissue adapt."
+            recommendation = "Workload ratio reached \(String(format: "%.2f", load.acwr)). Keep training steady for 5 days so joints and muscles catch up."
         } else if let vo2, vo2 < 45 {
-            recommendation = "Add one weekly 4×4 min aerobic power session (SkiErg or track) to lift VO2max and longevity ceiling."
+            recommendation = "Add one weekly 4×4 min hard interval session (SkiErg or run) to lift cardio fitness (VO2max)."
         } else {
-            recommendation = "Strong 80/20 balance (\(low)% Z1-2) and \(String(format: "%.2f", profile.sledPushToBodyweightRatio))× bodyweight sled power. Stay consistent."
+            recommendation = "Strong easy/hard mix (\(low)% easy pace) and \(String(format: "%.2f", profile.sledPushToBodyweightRatio))× body-weight sled power. Keep it up."
         }
 
         return HybridLongevitySnapshot(

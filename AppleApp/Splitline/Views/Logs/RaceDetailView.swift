@@ -134,7 +134,7 @@ struct RaceDetailView: View {
                         tint: SplitlineTheme.ember
                     )
                     allocationMetric(
-                        label: "ROXZONE · \(Int((roxPct * 100).rounded()))%",
+                        label: "TRANSITIONS · \(Int((roxPct * 100).rounded()))%",
                         value: SplitlineFormatters.formatClock(session.totalRoxzoneDuration),
                         tint: SplitlineTheme.amber
                     )
@@ -159,13 +159,13 @@ struct RaceDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        MicroLabel("COMPROMISED RUN DRIFT")
-                        Text("Pace vs. Fresh Run 1 Baseline")
+                        MicroLabel("RUN PACE FADE")
+                        Text("How Your Pace Held Up After Stations")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
                     }
                     Spacer()
-                    Text("+\(Int(drift.averageDriftSecPerKm.rounded()))s/km AVG")
+                    Text("+\(Int(drift.averageDriftSecPerKm.rounded()))s/km AVG DROP")
                         .font(SplitlineTheme.chronoDigits(12, weight: .bold))
                         .foregroundStyle(drift.averageDriftSecPerKm > 10 ? SplitlineTheme.ember : SplitlineTheme.mint)
                 }
@@ -273,7 +273,7 @@ struct RaceDetailView: View {
         return ChronoPanel(elevated: true) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    MicroLabel("FIRST-PRINCIPLES PHYSIOLOGY", color: badgeTint)
+                    MicroLabel("ENDURANCE VS. LEG FATIGUE", color: badgeTint)
                     Spacer()
                     Text(decoupling.bottleneckType.badge)
                         .font(SplitlineTheme.chronoDigits(10, weight: .bold))
@@ -295,9 +295,9 @@ struct RaceDetailView: View {
 
                 if decoupling.firstHalfEF > 0 {
                     HStack(spacing: 14) {
-                        Text("1ST HALF EF \(String(format: "%.3f", decoupling.firstHalfEF))")
+                        Text("1ST HALF EFFICIENCY \(String(format: "%.2f", decoupling.firstHalfEF))")
                         Text("→")
-                        Text("2ND HALF EF \(String(format: "%.3f", decoupling.secondHalfEF))")
+                        Text("2ND HALF EFFICIENCY \(String(format: "%.2f", decoupling.secondHalfEF))")
                     }
                     .font(SplitlineTheme.chronoDigits(10.5, weight: .semibold))
                     .foregroundStyle(SplitlineTheme.cyan)
@@ -306,9 +306,9 @@ struct RaceDetailView: View {
                 HairlineDivider()
 
                 HStack {
-                    MicroLabel("CHEAPEST MINUTES PR ROI", color: SplitlineTheme.volt)
+                    MicroLabel("FASTEST WAYS TO CUT TIME", color: SplitlineTheme.volt)
                     Spacer()
-                    Text("RECLAIM ~\(SplitlineFormatters.formatClock(roi.totalRecoverableSeconds))")
+                    Text("SAVE ~\(SplitlineFormatters.formatClock(roi.totalRecoverableSeconds))")
                         .font(SplitlineTheme.chronoDigits(11, weight: .bold))
                         .foregroundStyle(SplitlineTheme.volt)
                 }
@@ -339,8 +339,8 @@ struct RaceDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        MicroLabel("TACTICAL DEBRIEF", color: SplitlineTheme.volt)
-                        Text("Top 3 Time Recovery Actions")
+                        MicroLabel("COACH TAKEAWAYS", color: SplitlineTheme.volt)
+                        Text("Top 3 Ways to Improve")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
                     }
@@ -404,7 +404,7 @@ struct RaceDetailView: View {
         ChronoPanel {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    MicroLabel("SESSION LOG & PLAN CALIBRATION", color: SplitlineTheme.cyan)
+                    MicroLabel("NOTES & NEXT RACE GOAL", color: SplitlineTheme.cyan)
                     Spacer()
                     Button(isEditingNotes ? "Save Note" : "Edit") {
                         if isEditingNotes {
@@ -418,7 +418,7 @@ struct RaceDetailView: View {
                 }
 
                 HStack {
-                    Text("Perceived Effort (RPE)")
+                    Text("Effort Rating (1–10)")
                         .font(.caption)
                         .foregroundStyle(SplitlineTheme.slate)
                     Spacer()
@@ -428,7 +428,7 @@ struct RaceDetailView: View {
                 }
 
                 if isEditingNotes {
-                    Stepper("Adjust RPE (\(rpeValue)/10)", value: $rpeValue, in: 1...10)
+                    Stepper("Adjust Effort (\(rpeValue)/10)", value: $rpeValue, in: 1...10)
                         .font(.caption)
                         .foregroundStyle(SplitlineTheme.slate)
 
@@ -444,7 +444,7 @@ struct RaceDetailView: View {
                         .font(.caption)
                         .foregroundStyle(SplitlineTheme.chalk.opacity(0.9))
                 } else {
-                    Text("Tap Edit to record RPE and post-race execution notes.")
+                    Text("Tap Edit to record effort rating and post-race notes.")
                         .font(.caption)
                         .foregroundStyle(SplitlineTheme.slateMuted)
                 }
@@ -452,7 +452,7 @@ struct RaceDetailView: View {
                 HairlineDivider()
 
                 HardwareGhostButton(
-                    title: "Calibrate Next Race Plan (-2%)",
+                    title: "Set Next Goal 2% Faster",
                     systemImage: "slider.horizontal.3",
                     tint: SplitlineTheme.volt
                 ) {
@@ -464,7 +464,7 @@ struct RaceDetailView: View {
 
                 HStack(spacing: 10) {
                     HardwareGhostButton(
-                        title: "Ghost PR on Watch",
+                        title: "Pace vs. This Run (Watch)",
                         systemImage: "applewatch",
                         tint: SplitlineTheme.mint
                     ) {
@@ -472,7 +472,7 @@ struct RaceDetailView: View {
                     }
 
                     HardwareGhostButton(
-                        title: "Run vs Ghost PR",
+                        title: "Race vs. This Time",
                         systemImage: "play.fill",
                         tint: SplitlineTheme.cyan
                     ) {
@@ -487,7 +487,7 @@ struct RaceDetailView: View {
 
     private var fullSegmentTable: some View {
         VStack(alignment: .leading, spacing: 8) {
-            MicroLabel("OFFICIAL SPLIT LEDGER")
+            MicroLabel("FULL SPLIT BREAKDOWN")
             ChronoPanel(padding: 0) {
                 VStack(spacing: 0) {
                     ForEach(Array(session.segments.enumerated()), id: \.element.id) { idx, seg in

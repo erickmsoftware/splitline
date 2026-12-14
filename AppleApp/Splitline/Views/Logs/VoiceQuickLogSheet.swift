@@ -146,7 +146,7 @@ struct VoiceQuickLogSheet: View {
         return ChronoPanel(elevated: true) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    MicroLabel("PARSED HYROX SESSION", color: SplitlineTheme.volt)
+                    MicroLabel("WORKOUT PREVIEW", color: SplitlineTheme.volt)
                     Spacer()
                     if appState.onDeviceAI.isFoundationModelsAvailable {
                         Button {
@@ -161,7 +161,7 @@ struct VoiceQuickLogSheet: View {
                                 self.isEnhancingAI = false
                             }
                         } label: {
-                            Text(isEnhancingAI ? "Refining…" : "Refine Title & RPE")
+                            Text(isEnhancingAI ? "Polishing…" : "Polish Title & Effort")
                                 .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
                                 .foregroundStyle(SplitlineTheme.cyan)
                         }

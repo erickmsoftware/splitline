@@ -372,36 +372,36 @@ struct TodayView: View {
                 appState.showingPlaybook = true
             } label: {
                 ChronoPanel(padding: 12) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack {
-                            MicroLabel("RACE PLAYBOOK", color: SplitlineTheme.volt)
-                            Spacer()
-                            Text("\(packed)/\(playbook.gearChecklist.count)")
-                                .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
-                                .foregroundStyle(packed == playbook.gearChecklist.count ? SplitlineTheme.mint : SplitlineTheme.volt)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                MicroLabel("RACE DAY PREP", color: SplitlineTheme.volt)
+                                Spacer()
+                                Text("\(packed)/\(playbook.gearChecklist.count)")
+                                    .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                    .foregroundStyle(packed == playbook.gearChecklist.count ? SplitlineTheme.mint : SplitlineTheme.volt)
+                            }
+                            Text("Fueling & Gear Checklist")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(SplitlineTheme.chalk)
+                                .lineLimit(1)
                         }
-                        Text("Fueling & Gear Brief")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(SplitlineTheme.chalk)
-                            .lineLimit(1)
                     }
                 }
-            }
-            .buttonStyle(ChronoPressStyle())
+                .buttonStyle(ChronoPressStyle())
 
-            Button {
-                appState.showingBenchmarks = true
-            } label: {
-                ChronoPanel(padding: 12) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack {
-                            MicroLabel("PR BOARD", color: SplitlineTheme.cyan)
-                            Spacer()
-                            Text(overview.overallTier.rawValue.components(separatedBy: " · ").first ?? "PR")
-                                .font(SplitlineTheme.chronoDigits(10, weight: .bold))
-                                .foregroundStyle(SplitlineTheme.cyan)
-                        }
-                        Text("Benchmarks & Splits")
+                Button {
+                    appState.showingBenchmarks = true
+                } label: {
+                    ChronoPanel(padding: 12) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                MicroLabel("PERSONAL BESTS", color: SplitlineTheme.cyan)
+                                Spacer()
+                                Text(overview.overallTier.rawValue.components(separatedBy: " · ").first ?? "PR")
+                                    .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                                    .foregroundStyle(SplitlineTheme.cyan)
+                            }
+                            Text("Station Times & Goals")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
                             .lineLimit(1)
@@ -419,7 +419,7 @@ struct TodayView: View {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            MicroLabel("CONCURRENT LOAD · 7D")
+                            MicroLabel("WEEKLY TRAINING BALANCE")
                             Button {
                                 appState.showingGlossary = true
                             } label: {
@@ -445,13 +445,13 @@ struct TodayView: View {
                 }
 
                 PrecisionLoadBar(
-                    label: "AEROBIC / RUN STRAIN",
+                    label: "RUNNING WORKLOAD",
                     value: snap.runLoad7d,
                     tint: SplitlineTheme.cyan
                 )
 
                 PrecisionLoadBar(
-                    label: "MUSCULAR / STATION STRAIN",
+                    label: "STRENGTH & STATION WORKLOAD",
                     value: snap.strengthLoad7d,
                     tint: SplitlineTheme.ember
                 )
@@ -471,11 +471,11 @@ struct TodayView: View {
                 }
 
                 HStack(spacing: 8) {
-                    metricChip(label: "ACWR", value: String(format: "%.2f", snap.acwr), tint: snap.acwr > 1.35 ? SplitlineTheme.ember : SplitlineTheme.mint)
-                    metricChip(label: "QUAD REC", value: "\(snap.eccentricRecoveryScore)%", tint: snap.eccentricRecoveryScore < 55 ? SplitlineTheme.amber : SplitlineTheme.cyan)
-                    metricChip(label: "80/20 Z1-2", value: "\(snap.zoneLowPct)%", tint: snap.zoneLowPct >= 70 ? SplitlineTheme.volt : SplitlineTheme.amber)
+                    metricChip(label: "LOAD RATIO", value: String(format: "%.2f", snap.acwr), tint: snap.acwr > 1.35 ? SplitlineTheme.ember : SplitlineTheme.mint)
+                    metricChip(label: "LEG FRESHNESS", value: "\(snap.eccentricRecoveryScore)%", tint: snap.eccentricRecoveryScore < 55 ? SplitlineTheme.amber : SplitlineTheme.cyan)
+                    metricChip(label: "EASY PACE", value: "\(snap.zoneLowPct)%", tint: snap.zoneLowPct >= 70 ? SplitlineTheme.volt : SplitlineTheme.amber)
                     Spacer()
-                    Button("Body & Zones") {
+                    Button("Body & HR") {
                         appState.showingBodyMetricsSheet = true
                     }
                     .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
@@ -502,7 +502,7 @@ struct TodayView: View {
 
     private var morningBriefingCard: some View {
         let snap = appState.loadSnapshot
-        let zStr = (snap.hrvZScore >= 0 ? "+" : "") + String(format: "%.1f SD", snap.hrvZScore)
+        let hrvStatus = snap.hrvZScore >= 0.5 ? "HRV Above Avg" : (snap.hrvZScore <= -0.8 ? "HRV Below Avg" : "HRV Normal")
         return ChronoPanel {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -522,7 +522,7 @@ struct TodayView: View {
                     .foregroundStyle(SplitlineTheme.chalk)
                     .fixedSize(horizontal: false, vertical: true)
 
-                // Polarized 80/20 bar + quick biometrics
+                // Easy / Moderate / Hard effort bar + quick biometrics
                 GeometryReader { geo in
                     let total = max(1, snap.zoneLowPct + snap.zoneMidPct + snap.zoneHighPct)
                     HStack(spacing: 2) {
@@ -540,11 +540,11 @@ struct TodayView: View {
                 .frame(height: 5)
 
                 HStack {
-                    Text("HRV \(zStr)")
+                    Text(hrvStatus)
                     Text("·")
                     Text("SLEEP \(snap.latestSleepHours.map { String(format: "%.1fh", $0) } ?? String(format: "%.1fh", appState.profile.sleepHoursBaseline))")
                     Spacer()
-                    Text("Z1-2 \(snap.zoneLowPct)% · Z3 \(snap.zoneMidPct)% · Z4-5 \(snap.zoneHighPct)%")
+                    Text("Easy \(snap.zoneLowPct)% · Mod \(snap.zoneMidPct)% · Hard \(snap.zoneHighPct)%")
                 }
                 .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
                 .foregroundStyle(SplitlineTheme.slate)
@@ -604,16 +604,16 @@ struct TodayView: View {
         return ChronoPanel {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    MicroLabel("HYBRID ENGINE & LONGEVITY", color: SplitlineTheme.mint)
+                    MicroLabel("FITNESS & LONGEVITY", color: SplitlineTheme.mint)
                     Spacer()
                     Text(long.polarizedGrade)
                         .font(SplitlineTheme.chronoDigits(10, weight: .bold))
                         .foregroundStyle(SplitlineTheme.cyan)
                 }
                 HStack(spacing: 12) {
-                    metricChip(label: "VO2MAX", value: long.vo2TierLabel, tint: SplitlineTheme.mint)
+                    metricChip(label: "CARDIO FITNESS", value: long.vo2TierLabel, tint: SplitlineTheme.mint)
                     metricChip(label: "EFFICIENCY", value: long.aerobicEfficiencyLabel, tint: SplitlineTheme.cyan)
-                    metricChip(label: "SLED/BW", value: String(format: "%.2f×", long.sledToBodyweightRatio), tint: SplitlineTheme.ember)
+                    metricChip(label: "SLED / WEIGHT", value: String(format: "%.2f×", long.sledToBodyweightRatio), tint: SplitlineTheme.ember)
                 }
                 Text(long.topRecommendation)
                     .font(.caption)
@@ -628,7 +628,7 @@ struct TodayView: View {
         return ChronoPanel(elevated: true) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    MicroLabel("TODAY'S PRESCRIPTION", color: SplitlineTheme.volt)
+                    MicroLabel("TODAY'S WORKOUT", color: SplitlineTheme.volt)
                     if appState.acceptedAdaptiveSwapToday {
                         Text("ADAPTED")
                             .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
@@ -697,7 +697,7 @@ struct TodayView: View {
 
     private var quickLaunchStrip: some View {
         VStack(alignment: .leading, spacing: 8) {
-            MicroLabel("QUICK EXECUTION MODES")
+            MicroLabel("QUICK START WORKOUTS")
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                 quickTile(title: "Full Race", sub: "8×1km + 8 Stations", code: "FULL", tint: SplitlineTheme.volt) {
                     appState.launchLiveSession(format: .fullRace)
@@ -705,20 +705,20 @@ struct TodayView: View {
                 quickTile(title: "Half Sim", sub: "4×1km + 4 Stations", code: "HALF", tint: SplitlineTheme.cyan) {
                     appState.launchLiveSession(format: .halfSim)
                 }
-                quickTile(title: "Voice Quick Log", sub: "Speak Splits & RPE", code: "MIC", tint: SplitlineTheme.cyan) {
+                quickTile(title: "Voice Quick Log", sub: "Speak Splits & Effort", code: "MIC", tint: SplitlineTheme.cyan) {
                     if appState.canLogAdditionalSession {
                         appState.showingVoiceLog = true
                     } else {
                         appState.showingPaywall = true
                     }
                 }
-                quickTile(title: "Body & HR Zones", sub: "\(appState.profile.formattedWeight) · \(appState.profile.formattedHeight)", code: "BODY", tint: SplitlineTheme.mint) {
+                quickTile(title: "Body & Heart Rate", sub: "\(appState.profile.formattedWeight) · \(appState.profile.formattedHeight)", code: "BODY", tint: SplitlineTheme.mint) {
                     appState.showingBodyMetricsSheet = true
                 }
-                quickTile(title: "Import Garmin .FIT", sub: "Parse Watch Splits", code: ".FIT", tint: SplitlineTheme.amber) {
+                quickTile(title: "Import Garmin .FIT", sub: "Load Watch Workout", code: ".FIT", tint: SplitlineTheme.amber) {
                     showingFITImporter = true
                 }
-                quickTile(title: "Compromised 4×1", sub: "Station → 1km Brick", code: "BRICK", tint: SplitlineTheme.ember) {
+                quickTile(title: "Station + Run 4×1", sub: "Station → 1 km Repeat", code: "4×1", tint: SplitlineTheme.ember) {
                     appState.launchLiveSession(format: .compromisedIntervals)
                 }
             }
@@ -766,7 +766,7 @@ struct TodayView: View {
         let brickStations: [HybridStation] = [.skiErg, .sledPush, .burpeeBroadJump, .sandbagLunges, .wallBalls]
 
         return VStack(alignment: .leading, spacing: 8) {
-            MicroLabel("1-TAP COMPROMISED STATION BRICKS")
+            MicroLabel("QUICK STATION + RUN DRILLS")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(brickStations) { station in
@@ -811,7 +811,7 @@ struct TodayView: View {
             let drift = PacingEngine.analyzeDrift(session: latest)
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    MicroLabel("LATEST TELEMETRY")
+                    MicroLabel("RECENT WORKOUT")
                     Spacer()
                     Button("ALL SPLITS") {
                         appState.selectedTab = .splits
@@ -842,7 +842,7 @@ struct TodayView: View {
                                 Text(latest.title)
                                     .font(.subheadline.weight(.bold))
                                     .foregroundStyle(SplitlineTheme.chalk)
-                                Text("Compromised Drift: +\(Int(drift.averageDriftSecPerKm.rounded()))s/km · Roxzone \(SplitlineFormatters.formatClock(drift.totalRoxzoneSeconds))")
+                                Text("Pace Drop: +\(Int(drift.averageDriftSecPerKm.rounded()))s/km · Transitions \(SplitlineFormatters.formatClock(drift.totalRoxzoneSeconds))")
                                     .font(.caption)
                                     .foregroundStyle(SplitlineTheme.slate)
                             }

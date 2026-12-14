@@ -10,9 +10,9 @@ import FoundationModels
 final class OnDeviceAICoach {
     var engineBadge: String {
         if isFoundationModelsAvailable {
-            return "APPLE INTELLIGENCE · ON-DEVICE"
+            return "APPLE INTELLIGENCE BRIEFING"
         }
-        return "FIRST-PRINCIPLES ENGINE · ON-DEVICE"
+        return "DAILY COACH BRIEFING"
     }
 
     var isFoundationModelsAvailable: Bool {
@@ -41,17 +41,17 @@ final class OnDeviceAICoach {
             } ?? "no recent logged race"
 
             let prompt = """
-            Athlete: \(profile.athleteName), \(profile.formattedHeight), \(profile.formattedWeight), Age \(profile.ageYears), Mode: \(profile.trainingMode.displayName), Division: \(profile.division.displayName)
-            Readiness: \(load.readinessScore)/100, HRV Z-Score: \(String(format: "%.2f", load.hrvZScore)), RHR: \(load.latestRHR ?? profile.restingHeartRate) bpm, Sleep: \(sleepString)
-            ACWR: \(String(format: "%.2f", load.acwr)), Eccentric Quad Recovery: \(load.eccentricRecoveryScore)%, Weekly Zones Z1-2/Z3/Z4-5: \(load.zoneLowPct)%/\(load.zoneMidPct)%/\(load.zoneHighPct)%
-            VO2max: \(vo2String), Sled BW Ratio: \(String(format: "%.2f", profile.sledPushToBodyweightRatio))x, Latest Session: \(latestSessionSummary)
-            Prescribed today: \(load.prescribedWorkout.title). Adaptive swap suggested: \(load.adaptiveSwap?.adaptedWorkout.title ?? "None").
-            Write exactly 2 crisp clinical sentences (max 42 words total, zero fluff, cite concrete numbers) explaining today's physiology verdict and optimal pacing focus.
+            Athlete: \(profile.athleteName), \(profile.formattedHeight), \(profile.formattedWeight), Age \(profile.ageYears), Goal: \(profile.trainingMode.displayName), Division: \(profile.division.displayName)
+            Readiness: \(load.readinessScore)/100, Recovery vs Normal HRV: \(String(format: "%.1f", load.hrvZScore)), Resting HR: \(load.latestRHR ?? profile.restingHeartRate) bpm, Sleep: \(sleepString)
+            Weekly Load Ratio: \(String(format: "%.2f", load.acwr)), Leg Freshness: \(load.eccentricRecoveryScore)%, Weekly Effort Mix Easy/Moderate/Hard: \(load.zoneLowPct)%/\(load.zoneMidPct)%/\(load.zoneHighPct)%
+            Cardio Fitness VO2max: \(vo2String), Sled vs Bodyweight: \(String(format: "%.2f", profile.sledPushToBodyweightRatio))x, Latest Workout: \(latestSessionSummary)
+            Planned today: \(load.prescribedWorkout.title). Recovery swap suggested: \(load.adaptiveSwap?.adaptedWorkout.title ?? "None").
+            Write exactly 2 clear, encouraging sentences (max 42 words total) in everyday athletic English with zero lab jargon explaining today's readiness and pacing focus.
             """
 
             do {
                 let session = LanguageModelSession(
-                    instructions: "You are a clinical endurance and HYROX sports physiologist. Ground every word strictly in the metrics provided."
+                    instructions: "You are a practical endurance and hybrid race coach. Use clear, plain English grounded in the athlete's numbers."
                 )
                 let response = try await session.respond(to: prompt)
                 let trimmed = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -123,14 +123,14 @@ final class OnDeviceAICoach {
             }.joined(separator: " | ")
 
             let prompt = """
-            Synthesize a 2-sentence micro-block root-cause prescription (<= 48 words) for this athlete (\(profile.division.displayName), ACWR \(String(format: "%.2f", load.acwr)), Z1-2 \(load.zoneLowPct)%, Z3 \(load.zoneMidPct)%, Quad Rec \(load.eccentricRecoveryScore)%):
+            Write a clear 2-sentence training focus (<= 48 words) in plain, motivating English for this athlete (\(profile.division.displayName), Weekly Load Ratio \(String(format: "%.2f", load.acwr)), Easy \(load.zoneLowPct)%, Moderate \(load.zoneMidPct)%, Leg Freshness \(load.eccentricRecoveryScore)%):
             Recent sessions: \(compact)
-            Focus on their highest-ROI bottleneck over the next 14 days.
+            Highlight their biggest opportunity to save time over the next 14 days without dense sports jargon.
             """
 
             do {
                 let session = LanguageModelSession(
-                    instructions: "You are an evidence-based hybrid coaching analyst. No hype or emojis."
+                    instructions: "You are a practical, evidence-based hybrid coach. Use clear everyday language, no hype or emojis."
                 )
                 let response = try await session.respond(to: prompt)
                 let trimmed = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -153,12 +153,12 @@ final class OnDeviceAICoach {
     ) -> String {
         let z2Upper = profile.heartRateZones.first(where: { $0.zone == 2 })?.upperBPM ?? 148
         if let swap = load.adaptiveSwap {
-            return "\(swap.summary) Keep aerobic output below \(z2Upper) bpm so HRV and quad fibers rebound cleanly."
+            return "\(swap.summary) Keep easy cardio below \(z2Upper) bpm so your recovery and legs bounce back fast."
         }
         if load.zoneMidPct >= 30 {
-            return "Readiness is \(load.readinessScore)% (ACWR \(String(format: "%.2f", load.acwr))), with \(load.zoneMidPct)% Zone 3 gray-zone load. Polarize today's easy pace strictly below \(z2Upper) bpm."
+            return "Readiness is \(load.readinessScore)% (load ratio \(String(format: "%.2f", load.acwr))), with \(load.zoneMidPct)% in the moderate middle zone. Keep today's easy pace under \(z2Upper) bpm."
         }
-        return "Readiness \(load.readinessScore)% · Quad recovery \(load.eccentricRecoveryScore)% · ACWR \(String(format: "%.2f", load.acwr)). Green light for \(load.prescribedWorkout.title) with \(profile.division.shortCode) splits."
+        return "Readiness \(load.readinessScore)% · Leg freshness \(load.eccentricRecoveryScore)% · Load ratio \(String(format: "%.2f", load.acwr)). Green light for \(load.prescribedWorkout.title) with \(profile.division.shortCode) targets."
     }
 
     private func deterministicRootCause(
@@ -167,7 +167,7 @@ final class OnDeviceAICoach {
         load: ConcurrentLoadSnapshot
     ) -> String {
         guard let latest = sessions.first else {
-            return "Log a Race Sim or Brick workout to unlock multi-session cardiac decoupling and bottleneck synthesis."
+            return "Log a Race Sim or Station + Run workout to unlock cardio vs. leg fade insights and time-saving tips."
         }
         let decoupling = FirstPrinciplesDiagnosticsEngine.analyzeCardiacDecoupling(session: latest)
         let roi = FirstPrinciplesDiagnosticsEngine.analyzeTimeGainROI(
@@ -175,7 +175,7 @@ final class OnDeviceAICoach {
             division: profile.division,
             useMetricUnits: profile.useMetricUnits
         )
-        let topItem = roi.items.first?.title ?? "Threshold pacing discipline"
-        return "\(decoupling.bottleneckType.badge) across recent runs with ACWR \(String(format: "%.2f", load.acwr)). Priority 14-day focus: \(topItem) to reclaim \(SplitlineFormatters.formatClock(roi.totalRecoverableSeconds))."
+        let topItem = roi.items.first?.title ?? "Steady race-day pacing"
+        return "\(decoupling.bottleneckType.badge) across recent workouts with a \(String(format: "%.2f", load.acwr)) load ratio. Top 14-day focus: \(topItem) to save ~\(SplitlineFormatters.formatClock(roi.totalRecoverableSeconds))."
     }
 }

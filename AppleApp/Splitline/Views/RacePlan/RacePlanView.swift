@@ -42,7 +42,7 @@ struct RacePlanView: View {
                     Button {
                         appState.showingPlaybook = true
                     } label: {
-                        Label("Playbook", systemImage: "list.clipboard")
+                        Label("Race Prep", systemImage: "list.clipboard")
                             .font(.caption.weight(.semibold))
                     }
                     .foregroundStyle(SplitlineTheme.cyan)
@@ -134,7 +134,7 @@ struct RacePlanView: View {
                 HStack(spacing: 0) {
                     summaryCell(label: "\(runCount)× RUNS", value: SplitlineFormatters.formatClock(plan.totalRunTarget), tint: SplitlineTheme.cyan)
                     summaryCell(label: "STATIONS", value: SplitlineFormatters.formatClock(plan.totalStationTarget), tint: SplitlineTheme.ember)
-                    summaryCell(label: "ROXZONE", value: SplitlineFormatters.formatClock(plan.totalRoxzoneTarget), tint: SplitlineTheme.amber)
+                    summaryCell(label: "TRANSITIONS", value: SplitlineFormatters.formatClock(plan.totalRoxzoneTarget), tint: SplitlineTheme.amber)
                     summaryCell(
                         label: "AVG RUN",
                         value: SplitlineFormatters.formatPace(plan.averageRunPaceSecPerKm, useMetric: appState.profile.useMetricUnits),
@@ -245,7 +245,7 @@ struct RacePlanView: View {
         return VStack(alignment: .leading, spacing: 8) {
             if appState.guidedModeEnabled {
                 HStack(spacing: 8) {
-                    Text("BLUE Runs · ORANGE Stations · AMBER Roxzone · Tap any stage below to customize its target.")
+                    Text("BLUE Runs · ORANGE Stations · AMBER Transitions (Roxzone) · Tap any stage to adjust its target.")
                         .font(.caption2)
                         .foregroundStyle(SplitlineTheme.slate)
                         .fixedSize(horizontal: false, vertical: true)
@@ -263,7 +263,7 @@ struct RacePlanView: View {
             }
 
             HStack {
-                MicroLabel("SEGMENT TIMING SHEET · TAP TO CALIBRATE")
+                MicroLabel("STAGE-BY-STAGE PLAN · TAP TO EDIT")
                 Spacer()
                 Text("\(appState.activePlan.segments.count) STAGES")
                     .font(SplitlineTheme.chronoDigits(10.5, weight: .semibold))

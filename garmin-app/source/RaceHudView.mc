@@ -173,7 +173,7 @@ class RaceHudView extends WatchUi.View {
     private function drawPaceAndZones(dc as Graphics.Dc, w as Number, h as Number, cx as Number, cur as StagePlanItem, accent as Number) as Void {
         var yHdr = (h * 0.11).toNumber();
         dc.setColor(0xD4FF00, Graphics.COLOR_TRANSPARENT);
-        var projHdr = _model.isGhostMode() ? "PROJECTED VS PR" : "PROJECTED FINISH";
+        var projHdr = _model.isGhostMode() ? "PACE VS BEST" : "PROJECTED FINISH";
         WatchLayout.drawFittedText(dc, cx, yHdr, Graphics.FONT_XTINY, Graphics.FONT_XTINY, projHdr, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yHdr + 8, 20));
 
         var projSec = _model.getProjectedFinishSeconds();
@@ -190,7 +190,7 @@ class RaceHudView extends WatchUi.View {
         WatchLayout.drawFittedText(dc, cx, yPace, Graphics.FONT_XTINY, Graphics.FONT_XTINY, paceStr + " · " + distStr, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yPace + 8, 18));
 
         var yDrift = (h * 0.46).toNumber();
-        var driftStr = "RUN1 DRIFT " + WatchLayout.formatDrift(_model.latestDriftSecPerKm, _model.useMetric);
+        var driftStr = "PACE DROP " + WatchLayout.formatDrift(_model.latestDriftSecPerKm, _model.useMetric);
         dc.setColor(_model.latestDriftSecPerKm > 10 ? 0xFF5722 : 0x2EE59D, Graphics.COLOR_TRANSPARENT);
         WatchLayout.drawFittedText(dc, cx, yDrift, Graphics.FONT_XTINY, Graphics.FONT_XTINY, driftStr, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yDrift + 8, 18));
 
@@ -268,7 +268,7 @@ class RaceHudView extends WatchUi.View {
 
         var yRox = (h * 0.20).toNumber();
         dc.setColor(0xF5B700, Graphics.COLOR_TRANSPARENT);
-        WatchLayout.drawFittedText(dc, cx, yRox, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "ROXZONE " + WatchLayout.formatClock(_model.totalRoxzoneSeconds), Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yRox + 8, 20));
+        WatchLayout.drawFittedText(dc, cx, yRox, Graphics.FONT_XTINY, Graphics.FONT_XTINY, "TRANSITIONS " + WatchLayout.formatClock(_model.totalRoxzoneSeconds), Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, yRox + 8, 20));
 
         var total = _model.splits.size();
         if (total == 0) {

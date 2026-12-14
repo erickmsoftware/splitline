@@ -56,7 +56,7 @@ struct BodyMetricsSheet: View {
                 .padding(.vertical, 12)
             }
             .background(SplitlineTheme.obsidian.ignoresSafeArea())
-            .navigationTitle("Body & Physiology")
+            .navigationTitle("Body & Heart Rate")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -130,11 +130,11 @@ struct BodyMetricsSheet: View {
         ChronoPanel(elevated: true) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    MicroLabel("APPLE HEALTH BIOMETRICS", color: SplitlineTheme.cyan)
+                    MicroLabel("APPLE HEALTH SYNC", color: SplitlineTheme.cyan)
                     Text(appState.healthKit.statusLabel)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(SplitlineTheme.chalk)
-                    Text("Pull height, weight, VO2max, sleep & 30-day HRV/RHR baselines.")
+                    Text("Pull height, weight, VO2max, sleep, and 30-day HRV / resting HR averages.")
                         .font(.caption2)
                         .foregroundStyle(SplitlineTheme.slate)
                 }
@@ -166,11 +166,11 @@ struct BodyMetricsSheet: View {
         let pb = RacePlaybookEngine.build(for: appState.activePlan, profile: p)
         return ChronoPanel {
             VStack(alignment: .leading, spacing: 10) {
-                MicroLabel("LIVE DERIVED METRICS", color: SplitlineTheme.volt)
+                MicroLabel("YOUR CALCULATED TARGETS", color: SplitlineTheme.volt)
                 HStack(spacing: 0) {
                     summaryCell(label: "BMI", value: String(format: "%.1f", p.bmi), tint: SplitlineTheme.chalk)
-                    summaryCell(label: "SLED / BW", value: String(format: "%.2f×", p.sledPushToBodyweightRatio), tint: SplitlineTheme.ember)
-                    summaryCell(label: "DAILY CARB", value: "\(pb.dayBeforeCarbGrams) g", tint: SplitlineTheme.cyan)
+                    summaryCell(label: "SLED / WEIGHT", value: String(format: "%.2f×", p.sledPushToBodyweightRatio), tint: SplitlineTheme.ember)
+                    summaryCell(label: "PRE-RACE CARBS", value: "\(pb.dayBeforeCarbGrams) g", tint: SplitlineTheme.cyan)
                     summaryCell(label: "CAFFEINE", value: pb.caffeineMgWindow.components(separatedBy: " · ").first ?? "", tint: SplitlineTheme.mint)
                 }
             }
@@ -248,9 +248,9 @@ struct BodyMetricsSheet: View {
         ChronoPanel {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    MicroLabel("HEART RATE, HRV & THRESHOLD")
+                    MicroLabel("HEART RATE & RECOVERY")
                     Spacer()
-                    Button("Auto Max/LT") {
+                    Button("Auto-Estimate") {
                         maxHR = previewProfile.estimatedTanakaMaxHR
                         lthr = Int((Double(maxHR) * 0.90).rounded())
                     }
@@ -260,7 +260,7 @@ struct BodyMetricsSheet: View {
 
                 Stepper(value: $restingHR, in: 34...95) {
                     HStack {
-                        Text("Resting HR")
+                        Text("Resting Heart Rate")
                             .font(.subheadline)
                             .foregroundStyle(SplitlineTheme.slate)
                         Spacer()
@@ -274,7 +274,7 @@ struct BodyMetricsSheet: View {
 
                 Stepper(value: $lthr, in: 130...205) {
                     HStack {
-                        Text("Lactate Threshold (LT2)")
+                        Text("Threshold Heart Rate")
                             .font(.subheadline)
                             .foregroundStyle(SplitlineTheme.slate)
                         Spacer()
@@ -288,7 +288,7 @@ struct BodyMetricsSheet: View {
 
                 Stepper(value: $maxHR, in: 150...215) {
                     HStack {
-                        Text("Max HR")
+                        Text("Max Heart Rate")
                             .font(.subheadline)
                             .foregroundStyle(SplitlineTheme.slate)
                         Spacer()
@@ -301,7 +301,7 @@ struct BodyMetricsSheet: View {
                 HairlineDivider()
 
                 HStack {
-                    Text("Baseline HRV")
+                    Text("Typical HRV (Recovery)")
                         .font(.subheadline)
                         .foregroundStyle(SplitlineTheme.slate)
                     Spacer()
@@ -316,7 +316,7 @@ struct BodyMetricsSheet: View {
                 HairlineDivider()
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Toggle("Track VO2max Manually", isOn: $hasVO2Max)
+                    Toggle("Enter Cardio Fitness (VO2max)", isOn: $hasVO2Max)
                         .font(.subheadline)
                         .foregroundStyle(SplitlineTheme.chalk)
                         .tint(SplitlineTheme.volt)
@@ -393,9 +393,9 @@ struct BodyMetricsSheet: View {
         return ChronoPanel(padding: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    MicroLabel("CALIBRATED 5-ZONE HR MODEL")
+                    MicroLabel("YOUR 5 HEART RATE ZONES")
                     Spacer()
-                    Text("LT2 \(lthr) BPM")
+                    Text("THRESHOLD \(lthr) BPM")
                         .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
                         .foregroundStyle(SplitlineTheme.volt)
                 }
@@ -465,7 +465,7 @@ struct BodyMetricsSheet: View {
                 TextField("e.g. Fasted morning weight, quads fresh", text: $checkInNote)
                     .font(.subheadline)
                     .foregroundStyle(SplitlineTheme.chalk)
-                HardwareVoltButton(title: "Save Body & Physiology Check-In", systemImage: "checkmark.circle.fill") {
+                HardwareVoltButton(title: "Save Body & Heart Rate Check-In", systemImage: "checkmark.circle.fill") {
                     applyAndSave(recordHistory: true)
                 }
             }

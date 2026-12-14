@@ -8,7 +8,7 @@ import Observation
 final class VoiceWorkoutTranscriber {
     var transcript: String = ""
     var isRecording: Bool = false
-    var statusLabel: String = "Tap mic to dictate workout or type below"
+    var statusLabel: String = "Tap the mic to describe your workout, or type below"
 
     @ObservationIgnored private var audioEngine: AVAudioEngine?
     @ObservationIgnored private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -69,7 +69,7 @@ final class VoiceWorkoutTranscriber {
             audioEngine = engine
             recognitionRequest = request
             isRecording = true
-            statusLabel = "Listening… speak rounds, stations, pace, time & RPE"
+            statusLabel = "Listening… say your stations, pace, time & effort (1–10)"
 
             recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 let spokenText = result?.bestTranscription.formattedString
@@ -101,7 +101,7 @@ final class VoiceWorkoutTranscriber {
         recognitionTask = nil
         if isRecording {
             isRecording = false
-            statusLabel = transcript.isEmpty ? "Tap mic to dictate workout or type below" : "Transcript ready"
+            statusLabel = transcript.isEmpty ? "Tap the mic to describe your workout, or type below" : "Transcript ready"
         }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }

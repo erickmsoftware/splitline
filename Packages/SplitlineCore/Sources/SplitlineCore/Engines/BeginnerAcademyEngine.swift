@@ -594,17 +594,45 @@ public enum BeginnerAcademyEngine: Sendable {
             ),
             HyroxGlossaryTerm(
                 id: "gl-archetype",
-                term: "Pacing Archetype",
+                term: "Pacing Style (Runner / Balanced / Strength)",
                 tag: "RACE PLAN",
-                plainEnglish: "Balances how much of your total finish budget goes into Runs vs. Stations (Runner, Balanced, or Strength).",
-                whyItMatters: "Strength athletes hold slightly faster sleds and protect late-race runs; runners push steady 1 km splits."
+                plainEnglish: "Controls whether your race goal puts slightly more time toward steady runs or fast heavy stations.",
+                whyItMatters: "Pick Strength if you move sleds quickly, or Runner if running is where you make up time."
             ),
             HyroxGlossaryTerm(
                 id: "gl-load",
-                term: "Concurrent Load & Readiness",
+                term: "Weekly Balance & Readiness",
                 tag: "TODAY SCORE",
-                plainEnglish: "Tracks 7-day aerobic run strain alongside heavy muscular station work, plus HRV and resting HR if Apple Health is connected.",
-                whyItMatters: "Helps balance hard bricks with easy Zone 2 runs so legs arrive fresh instead of overtrained."
+                plainEnglish: "Tracks your 7-day running and strength workload alongside sleep, resting heart rate, and recovery signals from Apple Health.",
+                whyItMatters: "Helps you pair hard race-style sessions with easy days so your legs show up fresh."
+            ),
+            HyroxGlossaryTerm(
+                id: "gl-zones",
+                term: "Heart Rate Zones (Z1–Z5)",
+                tag: "TRAINING",
+                plainEnglish: "Five effort levels based on your personal heart rate—Z2 is conversational easy cardio, while Z4–Z5 are hard race efforts.",
+                whyItMatters: "Keeping most training in Z2 builds endurance without burning you out before race-pace sessions."
+            ),
+            HyroxGlossaryTerm(
+                id: "gl-hrv",
+                term: "HRV (Recovery Score)",
+                tag: "RECOVERY",
+                plainEnglish: "Heart Rate Variability measures tiny beat-to-beat timing changes while resting. Higher than your normal range usually means you are recovered.",
+                whyItMatters: "A sharp drop in HRV alongside poor sleep signals that an easy Z2 day beats an all-out workout."
+            ),
+            HyroxGlossaryTerm(
+                id: "gl-loadratio",
+                term: "Weekly Load Ratio",
+                tag: "WORKLOAD",
+                plainEnglish: "Compares this week's training load against your 4-week average. Between 0.8 and 1.3 is the sweet spot for steady progress.",
+                whyItMatters: "Spikes above 1.35 mean workload jumped fast—a cue to steady out before soreness or injury builds."
+            ),
+            HyroxGlossaryTerm(
+                id: "gl-vo2",
+                term: "VO2max (Cardio Fitness)",
+                tag: "LONGEVITY",
+                plainEnglish: "Estimates how much oxygen your body can use at peak effort—the clearest single measure of overall aerobic fitness.",
+                whyItMatters: "Raising your cardio ceiling makes both 1 km runs and long workout stations feel noticeably smoother."
             )
         ]
     }
