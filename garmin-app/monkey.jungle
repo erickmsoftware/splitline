@@ -3,16 +3,53 @@ project.manifest = manifest.xml
 base.sourcePath = source
 base.resourcePath = resources
 
-# 54x54 launcher icon bucket
+# 40x40 launcher icon bucket (13 devices)
+enduro3.resourcePath = resources;resources-icon-40
+enduro4.resourcePath = resources;resources-icon-40
+fenix7.resourcePath = resources;resources-icon-40
+fenix7s.resourcePath = resources;resources-icon-40
+fenix7x.resourcePath = resources;resources-icon-40
+fenix7pro.resourcePath = resources;resources-icon-40
+fenix7spro.resourcePath = resources;resources-icon-40
+fenix7xpro.resourcePath = resources;resources-icon-40
+fenix8solar47mm.resourcePath = resources;resources-icon-40
+fenix8solar51mm.resourcePath = resources;resources-icon-40
+fr255.resourcePath = resources;resources-icon-40
+fr255m.resourcePath = resources;resources-icon-40
+fr955.resourcePath = resources;resources-icon-40
+
+# 54x54 launcher icon bucket (7 devices)
+fr165.resourcePath = resources;resources-icon-54
+fr165m.resourcePath = resources;resources-icon-54
 fr170.resourcePath = resources;resources-icon-54
 fr170m.resourcePath = resources;resources-icon-54
 fr57042mm.resourcePath = resources;resources-icon-54
 venu441mm.resourcePath = resources;resources-icon-54
 vivoactive6.resourcePath = resources;resources-icon-54
 
-# 60x60 launcher icon bucket
+# 56x56 launcher icon bucket (1 device)
+vivoactive5.resourcePath = resources;resources-icon-56
+
+# 60x60 launcher icon bucket (17 devices)
+approachs7042mm.resourcePath = resources;resources-icon-60
 approachs7243mm.resourcePath = resources;resources-icon-60
+descentmk343mm.resourcePath = resources;resources-icon-60
+descentmk351mm.resourcePath = resources;resources-icon-60
+epix2.resourcePath = resources;resources-icon-60
+epix2pro42mm.resourcePath = resources;resources-icon-60
+epix2pro47mm.resourcePath = resources;resources-icon-60
+epix2pro51mm.resourcePath = resources;resources-icon-60
 fenix843mm.resourcePath = resources;resources-icon-60
 fenix943mm.resourcePath = resources;resources-icon-60
 fenix9pro43mm.resourcePath = resources;resources-icon-60
 fenixe.resourcePath = resources;resources-icon-60
+fr265.resourcePath = resources;resources-icon-60
+fr265s.resourcePath = resources;resources-icon-60
+instinct3amoled45mm.resourcePath = resources;resources-icon-60
+instinct3amoled50mm.resourcePath = resources;resources-icon-60
+marq2.resourcePath = resources;resources-icon-60
+
+# 70x70 launcher icon bucket (3 devices)
+approachs7047mm.resourcePath = resources;resources-icon-70
+venu3.resourcePath = resources;resources-icon-70
+venu3s.resourcePath = resources;resources-icon-70

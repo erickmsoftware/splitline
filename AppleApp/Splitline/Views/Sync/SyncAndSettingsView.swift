@@ -11,7 +11,7 @@ struct SyncAndSettingsView: View {
     @State private var showGarminSyncHelp = false
 
     private var appVersionLabel: String {
-        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6"
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.9"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
         return "Splitline v\(short) (\(build))"
     }

@@ -74,7 +74,8 @@ class StationCoachCardView extends WatchUi.View {
 
     private function drawCoachStrip(dc as Graphics.Dc, w as Number, h as Number, cx as Number, y as Number, accent as Number, tag as String, text as String) as Void {
         var stripH = (h * 0.11).toNumber();
-        if (stripH < 34) { stripH = 34; }
+        var minStrip = (h < 300) ? 26 : 34;
+        if (stripH < minStrip) { stripH = minStrip; }
         var maxChord = WatchLayout.safeChordWidth(w, h, y + stripH, 20);
         var boxW = (w * 0.78).toNumber();
         if (boxW > maxChord) { boxW = maxChord; }

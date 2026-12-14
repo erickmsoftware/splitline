@@ -32,7 +32,7 @@ targets:
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.8"
+        MARKETING_VERSION: "1.9"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline
@@ -110,7 +110,7 @@ targets:
         SUPPORTED_PLATFORMS: "watchos watchsimulator"
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.8"
+        MARKETING_VERSION: "1.9"
         CURRENT_PROJECT_VERSION: "1"
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline.watchkitapp
         INFOPLIST_KEY_CFBundleDisplayName: Splitline
@@ -140,7 +140,7 @@ targets:
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "1.8"
+        MARKETING_VERSION: "1.9"
         CURRENT_PROJECT_VERSION: "1"
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline.widgets
         INFOPLIST_FILE: AppleApp/SplitlineWidgets/Info.plist

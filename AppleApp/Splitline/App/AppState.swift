@@ -93,6 +93,7 @@ final class AppState {
     let reminderManager = TrainingReminderManager()
     let cloudSync = CloudSyncManager()
     let onDeviceAI = OnDeviceAICoach()
+    @ObservationIgnored private var briefingTask: Task<Void, Never>?
 
     init() {
         let loaded = PersistenceStore.load()
@@ -288,6 +289,9 @@ final class AppState {
             recentHealthStrengthMinutes28d: healthKit.recentStrengthMinutes28d,
             zoneMinutes7d: healthKit.zoneMinutes7d
         )
+        if loadSnapshot.adaptiveSwap == nil {
+            acceptedAdaptiveSwapToday = false
+        }
         performanceTrend = PerformanceTrendEngine.evaluate(
             sessions: sessions,
             profile: profile,
@@ -295,6 +299,13 @@ final class AppState {
             manualPRs: manualStationPRs
         )
         refreshMorningIntelligence()
+    }
+
+    var activePrescribedWorkout: PrescribedWorkout {
+        if acceptedAdaptiveSwapToday, let adapted = loadSnapshot.adaptiveSwap?.adaptedWorkout {
+            return adapted
+        }
+        return loadSnapshot.prescribedWorkout
     }
 
     var longevitySnapshot: HybridLongevitySnapshot {
@@ -307,18 +318,20 @@ final class AppState {
     }
 
     func refreshMorningIntelligence() {
+        briefingTask?.cancel()
         let snapshotProfile = profile
         let snapshotLoad = loadSnapshot
         let snapshotLongevity = longevitySnapshot
         let snapshotSessions = Array(sessions.prefix(5))
         isRefreshingBriefing = true
-        Task {
+        briefingTask = Task {
             let summary = await onDeviceAI.generateMorningBriefing(
                 profile: snapshotProfile,
                 load: snapshotLoad,
                 longevity: snapshotLongevity,
                 recentSessions: snapshotSessions
             )
+            guard !Task.isCancelled else { return }
             self.morningBriefingText = summary
             self.isRefreshingBriefing = false
         }
@@ -327,53 +340,67 @@ final class AppState {
     func applyAdaptiveWorkoutSwap() {
         guard let swap = loadSnapshot.adaptiveSwap else { return }
         acceptedAdaptiveSwapToday = true
-        let adaptedPlan = WatchWorkoutBuilder.buildPrescribedWorkoutPlan(from: swap.adaptedWorkout, profile: profile)
-        pushCustomPlanToWatches(adaptedPlan, mode: "workout", label: "ADAPT Z2")
-        showToast("Adapted today's workout & synced to Watch")
+        if storeKit.effectiveProAccess {
+            let adaptedPlan = WatchWorkoutBuilder.buildPrescribedWorkoutPlan(from: swap.adaptedWorkout, profile: profile)
+            pushCustomPlanToWatches(adaptedPlan, mode: "workout", label: "ADAPT Z2")
+        } else {
+            showToast("Adapted today's workout on iPhone · Pro unlocks Watch push")
+        }
+    }
+
+    func revertAdaptiveWorkoutSwap() {
+        acceptedAdaptiveSwapToday = false
+        showToast("Restored original prescribed workout")
     }
 
     func importBodyMetricsFromHealthKit() {
         Task {
-            await healthKit.requestAuthorizationAndRefresh()
-            var updated = false
-            if let weight = healthKit.latestWeightKg, weight > 30, weight < 220 {
-                profile.weightKg = (weight * 10.0).rounded() / 10.0
-                updated = true
-            }
-            if let height = healthKit.latestHeightCm, height > 120, height < 230 {
-                profile.heightCm = height.rounded()
-                updated = true
-            }
-            if let vo2 = healthKit.latestVO2Max, vo2 > 15, vo2 < 95 {
-                profile.vo2Max = (vo2 * 10.0).rounded() / 10.0
-                updated = true
-            }
-            if let rhr = healthKit.latestRHR, (35...105).contains(rhr) {
-                profile.restingHeartRate = rhr
-                updated = true
-            }
-            if let hrv = healthKit.hrvBaseline30d ?? healthKit.latestHRV, hrv > 10, hrv < 220 {
-                profile.baselineHRV = hrv.rounded()
-                updated = true
-            }
-            if let sleep = healthKit.latestSleepHours, sleep >= 3, sleep <= 13 {
-                profile.sleepHoursBaseline = (sleep * 10.0).rounded() / 10.0
-                updated = true
-            }
-            if updated {
-                let entry = BodyMetricEntry(
-                    weightKg: healthKit.latestWeightKg,
-                    restingHeartRate: healthKit.latestRHR,
-                    hrvMs: healthKit.latestHRV,
-                    vo2Max: healthKit.latestVO2Max,
-                    sleepHours: healthKit.latestSleepHours,
-                    note: "Synced from Apple Health"
-                )
-                bodyMetricHistory.insert(entry, at: 0)
-            }
-            rebuildPlanAndLoad()
-            showToast(updated ? "Imported biometrics from Apple Health" : healthKit.statusLabel)
+            _ = await importBodyMetricsFromHealthKitAsync()
         }
+    }
+
+    @discardableResult
+    func importBodyMetricsFromHealthKitAsync() async -> Bool {
+        await healthKit.requestAuthorizationAndRefresh()
+        var updated = false
+        if let weight = healthKit.latestWeightKg, weight > 30, weight < 220 {
+            profile.weightKg = (weight * 10.0).rounded() / 10.0
+            updated = true
+        }
+        if let height = healthKit.latestHeightCm, height > 120, height < 230 {
+            profile.heightCm = height.rounded()
+            updated = true
+        }
+        if let vo2 = healthKit.latestVO2Max, vo2 > 15, vo2 < 95 {
+            profile.vo2Max = (vo2 * 10.0).rounded() / 10.0
+            updated = true
+        }
+        if let rhr = healthKit.latestRHR, (35...105).contains(rhr) {
+            profile.restingHeartRate = rhr
+            updated = true
+        }
+        if let hrv = healthKit.hrvBaseline30d ?? healthKit.latestHRV, hrv > 10, hrv < 220 {
+            profile.baselineHRV = hrv.rounded()
+            updated = true
+        }
+        if let sleep = healthKit.latestSleepHours, sleep >= 3, sleep <= 13 {
+            profile.sleepHoursBaseline = (sleep * 10.0).rounded() / 10.0
+            updated = true
+        }
+        if updated {
+            let entry = BodyMetricEntry(
+                weightKg: healthKit.latestWeightKg,
+                restingHeartRate: healthKit.latestRHR,
+                hrvMs: healthKit.latestHRV,
+                vo2Max: healthKit.latestVO2Max,
+                sleepHours: healthKit.latestSleepHours,
+                note: "Synced from Apple Health"
+            )
+            bodyMetricHistory.insert(entry, at: 0)
+        }
+        rebuildPlanAndLoad()
+        showToast(updated ? "Imported biometrics from Apple Health" : healthKit.statusLabel)
+        return updated
     }
 
     func recordBodyMetricCheckIn(
@@ -586,8 +613,9 @@ final class AppState {
     }
 
     func pushPrescribedWorkoutToWatches() {
-        let rxPlan = WatchWorkoutBuilder.buildPrescribedWorkoutPlan(from: loadSnapshot.prescribedWorkout, profile: profile)
-        pushCustomPlanToWatches(rxPlan, mode: "workout", label: "TODAY RX")
+        let rxPlan = WatchWorkoutBuilder.buildPrescribedWorkoutPlan(from: activePrescribedWorkout, profile: profile)
+        let label = acceptedAdaptiveSwapToday ? "ADAPT Z2" : "TODAY RX"
+        pushCustomPlanToWatches(rxPlan, mode: "workout", label: label)
     }
 
     func pushCoachSessionToWatches(_ item: CoachSessionItem) {

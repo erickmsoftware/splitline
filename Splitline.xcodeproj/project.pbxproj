@@ -694,7 +694,7 @@
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Splitline saves completed hybrid sessions to Apple Health.";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.erickmurillo.splitline;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
-				MARKETING_VERSION = 1.8;
+				MARKETING_VERSION = 1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.watchkitapp;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -794,7 +794,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.8;
+				MARKETING_VERSION = 1.9;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -821,7 +821,7 @@
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Splitline saves completed hybrid sessions to Apple Health.";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.erickmurillo.splitline;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
-				MARKETING_VERSION = 1.8;
+				MARKETING_VERSION = 1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.watchkitapp;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -847,7 +847,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.8;
+				MARKETING_VERSION = 1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.widgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -872,7 +872,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.8;
+				MARKETING_VERSION = 1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.erickmurillo.splitline.widgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -908,7 +908,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.8;
+				MARKETING_VERSION = 1.9;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",

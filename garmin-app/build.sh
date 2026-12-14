@@ -11,6 +11,7 @@ EXPORT_IQ=0
 RUN_SIM=0
 TEST_COMPILE=0
 APP_ID_OVERRIDE=""
+OUT_OVERRIDE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -34,9 +35,13 @@ while [[ $# -gt 0 ]]; do
       APP_ID_OVERRIDE="$2"
       shift 2
       ;;
+    --out)
+      OUT_OVERRIDE="$2"
+      shift 2
+      ;;
     -h|--help)
       cat <<'EOF'
-Usage: ./build.sh [--export-iq] [--test-compile] [--sim] [--device fr970] [--app-id <uuid>]
+Usage: ./build.sh [--export-iq] [--test-compile] [--sim] [--device fr970] [--app-id <uuid>] [--out <path>]
 
 Options:
   --export-iq      Export signed .iq package to dist/Splitline.iq for Connect IQ Store.
@@ -44,6 +49,7 @@ Options:
   --sim            Launch the compiled .prg in the Garmin Connect IQ Simulator.
   --device <id>    Target Garmin product ID (default: fr970).
   --app-id <uuid>  Temporarily override manifest iq:application id during build/export.
+  --out <path>     Override output file path (for --export-iq, .prg, or --test-compile).
 EOF
       exit 0
       ;;
@@ -115,7 +121,8 @@ open(path, "w", encoding="utf-8").write(updated)
 fi
 
 if [[ "$EXPORT_IQ" -eq 1 ]]; then
-  OUT_IQ="$DIST_DIR/Splitline.iq"
+  OUT_IQ="${OUT_OVERRIDE:-$DIST_DIR/Splitline.iq}"
+  mkdir -p "$(dirname "$OUT_IQ")"
   echo "Exporting Connect IQ Store package -> $OUT_IQ ..."
   "$MONKEYC" \
     -e \
@@ -135,7 +142,7 @@ if [[ ! -d "$CIQ_HOME/Devices/$DEVICE" ]]; then
 fi
 
 if [[ "$TEST_COMPILE" -eq 1 ]]; then
-  OUT_TEST="$DIST_DIR/Splitline-test-${DEVICE}.prg"
+  OUT_TEST="${OUT_OVERRIDE:-$DIST_DIR/Splitline-test-${DEVICE}.prg}"
   echo "Compiling Monkey C (:test) suite -> $OUT_TEST ..."
   "$MONKEYC" \
     -t \
@@ -149,7 +156,7 @@ if [[ "$TEST_COMPILE" -eq 1 ]]; then
   exit 0
 fi
 
-OUT_PRG="$DIST_DIR/Splitline-${DEVICE}.prg"
+OUT_PRG="${OUT_OVERRIDE:-$DIST_DIR/Splitline-${DEVICE}.prg}"
 echo "Compiling Splitline -> $OUT_PRG ..."
 "$MONKEYC" \
   -d "$DEVICE" \

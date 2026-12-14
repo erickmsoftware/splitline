@@ -33,14 +33,14 @@ Trademark-compliant App Store & Garmin Connect IQ Store metadata built around **
 First-principles hybrid racing OS: compromised run drift analytics, 8-station visual form guides, Apple Health readiness, Ghost PR watch pacing & voice workout logging.
 ```
 
-### What's New — Version `1.8 (1)`
+### What's New — Version `1.9 (1)`
 ```
-• Refreshed Concept A Splitline icon across iPhone and Apple Watch
-• Body & Physiology Calibration: set Height, Weight, Age, LTHR, Sweat Rate, and HR Zones (plus Apple Health sync & progress chart)
-• First-Principles Physiology Engine: rolling HRV Z-score, Sleep, ACWR load ratio, Eccentric Quad Recovery, 80/20 polarized bar & 1-Tap Adaptive Swap pushed to Watch
-• Cardiac Decoupling (Efficiency Factor) & "Cheapest Minutes" PR ROI diagnostics
-• On-Device AI morning briefings & 1-tap Voice Workout Logger
-• Visual Biomechanics Form Guides & Pass vs. No-Rep judge schematics for all 8 stations
+• Dual-UUID Garmin Companion Bridge: supports both the Public Garmin Connect IQ Store app and Beta builds automatically
+• Live 1-Tap Adaptive Swap: Zone 2 swaps update Today's Prescription immediately on iPhone and Apple Watch/Garmin
+• Refreshed Concept A Splitline icon across iPhone, Apple Watch, and 52 Garmin watches
+• Body & Physiology Calibration: set Height, Weight, Age, LTHR, Sweat Rate, and HR Zones (plus live Apple Health sync & trend chart)
+• First-Principles Physiology Engine: rolling HRV Z-score, Sleep, ACWR load ratio, Eccentric Quad Recovery, 80/20 polarized bar & Cheapest Minutes PR ROI
+• On-Device AI morning briefings, 1-tap Voice Workout Logger & 8-station Visual Form Guides
 ```
 
 ### App Store Description
@@ -71,15 +71,17 @@ STATION FORM GUIDES & ON-DEVICE AI
 ## 2. Garmin Connect IQ Store Metadata
 
 - **Watch Launcher Name (`AppName` in `strings.xml`):** `Splitline`
+- **Public Connect IQ Manifest App UUID (`1.0.0` Public Store):** `9cb8a676-4c18-4dfb-a1d3-d2189ca5bd7b`
+- **Beta Connect IQ Manifest App UUID (`1.3.x` Beta Track):** `e4b91d7a-3f20-4c88-a712-9d0c6e51b304`
 - **Connect IQ Store Title:**
   ```
   Splitline: Hybrid Race Coach & Pacer
   ```
 - **Store Icon (`500×500` opaque PNG):** `store-assets/connect-iq/hero_500x500.png`
-- **Store Release Notes (`v1.3.x`):**
+- **Store Release Notes (`v1.0.0 Public` / `v1.3.1 Beta`):**
   ```
-  • Updated Splitline Concept A launcher icon across all 22 supported Garmin watches
+  • Concept A Splitline launcher icon and chord-aware HUD across 52 supported Garmin watches
   • Ghost PR Pacer mode with live PR delta and projected finish vs. personal best
   • Daily Structured Workout mode pushed wirelessly from the Splitline iPhone app
-  • Polished circular/rectangular HUD layouts and post-race split summary
+  • Polished circular/rectangular HUD layouts, 5-zone HR bar, Station Coach, and post-race split summary
   ```

@@ -37,11 +37,11 @@ final class HealthKitManager {
         }
 
         var readTypes: Set<HKObjectType> = [
-            HKObjectType.quantityType(forIdentifier: .heartRate)!,
-            HKObjectType.quantityType(forIdentifier: .heartRateVariabilitySDNN)!,
-            HKObjectType.quantityType(forIdentifier: .restingHeartRate)!,
             HKObjectType.workoutType()
         ]
+        if let hr = HKObjectType.quantityType(forIdentifier: .heartRate) { readTypes.insert(hr) }
+        if let hrv = HKObjectType.quantityType(forIdentifier: .heartRateVariabilitySDNN) { readTypes.insert(hrv) }
+        if let rhr = HKObjectType.quantityType(forIdentifier: .restingHeartRate) { readTypes.insert(rhr) }
         if let vo2 = HKObjectType.quantityType(forIdentifier: .vo2Max) { readTypes.insert(vo2) }
         if let mass = HKObjectType.quantityType(forIdentifier: .bodyMass) { readTypes.insert(mass) }
         if let height = HKObjectType.quantityType(forIdentifier: .height) { readTypes.insert(height) }

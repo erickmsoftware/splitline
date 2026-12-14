@@ -114,7 +114,7 @@ class RaceHudView extends WatchUi.View {
         WatchLayout.drawFittedText(dc, cx, ySub, Graphics.FONT_XTINY, Graphics.FONT_XTINY, tgtLabel + " · " + diffLabel, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, ySub + 8, 20));
 
         // Massive monospaced segment timer at widest equatorial diameter
-        var timerFont = (w < 420) ? Graphics.FONT_NUMBER_HOT : Graphics.FONT_NUMBER_THAI_HOT;
+        var timerFont = (w < 300) ? Graphics.FONT_NUMBER_MEDIUM : ((w < 420) ? Graphics.FONT_NUMBER_HOT : Graphics.FONT_NUMBER_THAI_HOT);
         dc.setColor(_model.isPaused ? 0xF5B700 : 0xFFFFFF, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.47).toNumber(), timerFont, WatchLayout.formatClock(segSec), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
@@ -178,8 +178,9 @@ class RaceHudView extends WatchUi.View {
 
         var projSec = _model.getProjectedFinishSeconds();
         var projColor = projSec <= _model.goalSeconds ? 0x2EE59D : 0xFF5722;
+        var projFont = (w < 300) ? Graphics.FONT_SMALL : Graphics.FONT_MEDIUM;
         dc.setColor(projColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, (h * 0.20).toNumber(), Graphics.FONT_MEDIUM, WatchLayout.formatClock(projSec), Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, (h * 0.20).toNumber(), projFont, WatchLayout.formatClock(projSec), Graphics.TEXT_JUSTIFY_CENTER);
 
         // Live unit-calibrated pace + stage distance
         var yPace = (h * 0.36).toNumber();

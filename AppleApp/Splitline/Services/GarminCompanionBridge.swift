@@ -2,13 +2,15 @@ import Foundation
 import Observation
 import SplitlineCore
 #if canImport(ConnectIQ)
-import ConnectIQ
+@preconcurrency import ConnectIQ
 #endif
 
 @MainActor
 @Observable
 final class GarminCompanionBridge: NSObject {
-    static let garminAppUUID = "e4b91d7a-3f20-4c88-a712-9d0c6e51b304"
+    static let garminPublicAppUUID = "9cb8a676-4c18-4dfb-a1d3-d2189ca5bd7b"
+    static let garminBetaAppUUID = "e4b91d7a-3f20-4c88-a712-9d0c6e51b304"
+    static let garminAppUUID = garminBetaAppUUID
     static let garminStoreUUID = "eec53a63-fb6a-4376-a603-c995f4700787"
     static let callbackURLScheme = "splitline-ciq"
     private static let savedDeviceKey = "splitline_saved_iq_device_v1"
@@ -43,6 +45,9 @@ final class GarminCompanionBridge: NSObject {
     #if canImport(ConnectIQ)
     private var pairedDevice: IQDevice?
     private var isSDKInitialized = false
+    @ObservationIgnored private var resolvedInstalledAppUUID: String?
+    @ObservationIgnored private var activePushCandidates: [IQApp] = []
+    @ObservationIgnored private var activePushPayload: [String: Any] = [:]
     #endif
 
     override init() {
@@ -123,6 +128,9 @@ final class GarminCompanionBridge: NSObject {
         ConnectIQ.sharedInstance().unregister(forAllDeviceEvents: self)
         ConnectIQ.sharedInstance().unregister(forAllAppMessages: self)
         pairedDevice = nil
+        resolvedInstalledAppUUID = nil
+        activePushCandidates = []
+        activePushPayload = [:]
         #endif
         pairedDeviceName = nil
         isDeviceReadyForMessaging = false
@@ -145,18 +153,38 @@ final class GarminCompanionBridge: NSObject {
         }
     }
 
+    private func makeTargetApps(for device: IQDevice) -> [IQApp] {
+        var apps: [IQApp] = []
+        if let publicUUID = UUID(uuidString: Self.garminPublicAppUUID),
+           let publicApp = IQApp(uuid: publicUUID, store: publicUUID, device: device) {
+            apps.append(publicApp)
+        }
+        if let betaUUID = UUID(uuidString: Self.garminBetaAppUUID),
+           let betaApp = IQApp(
+               uuid: betaUUID,
+               store: UUID(uuidString: Self.garminStoreUUID) ?? betaUUID,
+               device: device
+           ) {
+            apps.append(betaApp)
+        }
+        if let resolved = resolvedInstalledAppUUID {
+            apps.sort { lhs, rhs in
+                let lMatch = lhs.uuid.uuidString.lowercased() == resolved
+                let rMatch = rhs.uuid.uuidString.lowercased() == resolved
+                return lMatch && !rMatch
+            }
+        }
+        return apps
+    }
+
     private func register(device: IQDevice) {
         pairedDevice = device
         pairedDeviceName = device.friendlyName
         isDeviceReadyForMessaging = false
+        resolvedInstalledAppUUID = nil
         statusText = "Paired · \(device.friendlyName ?? "Garmin Watch")"
         ConnectIQ.sharedInstance().register(forDeviceEvents: device, delegate: self)
-        if let uuid = UUID(uuidString: Self.garminAppUUID),
-           let watchApp = IQApp(
-               uuid: uuid,
-               store: UUID(uuidString: Self.garminStoreUUID) ?? uuid,
-               device: device
-           ) {
+        for watchApp in makeTargetApps(for: device) {
             ConnectIQ.sharedInstance().register(forAppMessages: watchApp, delegate: self)
         }
     }
@@ -206,14 +234,13 @@ final class GarminCompanionBridge: NSObject {
             label: label
         )
         #if canImport(ConnectIQ)
-        guard let device = pairedDevice,
-              let uuid = UUID(uuidString: Self.garminAppUUID),
-              let watchApp = IQApp(
-                  uuid: uuid,
-                  store: UUID(uuidString: Self.garminStoreUUID) ?? uuid,
-                  device: device
-              ) else {
+        guard let device = pairedDevice else {
             statusText = "Pair Garmin Watch in Settings tab for wireless push"
+            return
+        }
+        let candidates = makeTargetApps(for: device)
+        guard !candidates.isEmpty else {
+            statusText = "Garmin Connect IQ app UUID unavailable"
             return
         }
         let payload = makePlistSafePayload(
@@ -226,21 +253,60 @@ final class GarminCompanionBridge: NSObject {
         )
         let deviceLabel = device.friendlyName ?? "Garmin"
         let segmentCount = plan.segments.count
+        activePushCandidates = candidates
+        activePushPayload = payload
         isPushing = true
         statusText = "Pushing \(segmentCount) stages to \(deviceLabel)..."
-        ConnectIQ.sharedInstance().sendMessage(payload, to: watchApp, progress: nil) { [weak self] result in
-            Task { @MainActor in
-                self?.isPushing = false
-                if result == .success {
-                    self?.lastPushSucceededAt = Date()
-                    self?.statusText = "Synced \(segmentCount) stages to \(deviceLabel)"
+        sendToCandidateApps(
+            index: 0,
+            segmentCount: segmentCount,
+            deviceLabel: deviceLabel
+        )
+        #endif
+    }
+
+    #if canImport(ConnectIQ)
+    private func sendToCandidateApps(
+        index: Int,
+        segmentCount: Int,
+        deviceLabel: String
+    ) {
+        guard activePushCandidates.indices.contains(index) else {
+            isPushing = false
+            return
+        }
+        let targetApp = activePushCandidates[index]
+        let targetUUID = targetApp.uuid.uuidString.lowercased()
+        let nextIndex = index + 1
+        let hasNext = nextIndex < activePushCandidates.count
+        ConnectIQ.sharedInstance().sendMessage(activePushPayload, to: targetApp, progress: nil) { [weak self] result in
+            let isSuccess = (result == .success)
+            let reason = isSuccess ? "" : (NSStringFromSendMessageResult(result) ?? "code \(result.rawValue)")
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if isSuccess {
+                    self.isPushing = false
+                    self.lastPushSucceededAt = Date()
+                    self.resolvedInstalledAppUUID = targetUUID
+                    self.activePushCandidates = []
+                    self.activePushPayload = [:]
+                    self.statusText = "Synced \(segmentCount) stages to \(deviceLabel)"
+                } else if hasNext {
+                    self.sendToCandidateApps(
+                        index: nextIndex,
+                        segmentCount: segmentCount,
+                        deviceLabel: deviceLabel
+                    )
                 } else {
-                    self?.statusText = "Open Splitline on \(deviceLabel) & retry (\(NSStringFromSendMessageResult(result)))"
+                    self.isPushing = false
+                    self.activePushCandidates = []
+                    self.activePushPayload = [:]
+                    self.statusText = "Open Splitline on \(deviceLabel) & retry (\(reason))"
                 }
             }
         }
-        #endif
     }
+    #endif
 
     func makePlistSafePayload(
         for plan: RacePlan,
@@ -354,11 +420,28 @@ extension GarminCompanionBridge: IQDeviceEventDelegate, IQAppMessageDelegate, IQ
         }
     }
 
+    private func probeInstalledApps(for device: IQDevice) {
+        for app in makeTargetApps(for: device) {
+            let appUUID = app.uuid.uuidString.lowercased()
+            ConnectIQ.sharedInstance().getAppStatus(app) { [weak self] appStatus in
+                let installed = appStatus?.isInstalled == true
+                guard installed else { return }
+                Task { @MainActor [weak self] in
+                    self?.resolvedInstalledAppUUID = appUUID
+                }
+            }
+        }
+    }
+
     nonisolated func deviceCharacteristicsDiscovered(_ device: IQDevice!) {
         let name = device?.friendlyName ?? "Garmin Watch"
         Task { @MainActor [weak self] in
-            self?.isDeviceReadyForMessaging = true
-            self?.statusText = "Connected & Ready · \(name)"
+            guard let self else { return }
+            self.isDeviceReadyForMessaging = true
+            self.statusText = "Connected & Ready · \(name)"
+            if let paired = self.pairedDevice {
+                self.probeInstalledApps(for: paired)
+            }
         }
     }
 

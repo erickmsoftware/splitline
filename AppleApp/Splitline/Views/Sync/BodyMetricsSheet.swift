@@ -20,6 +20,7 @@ struct BodyMetricsSheet: View {
     @State private var trainingMode: TrainingMode = .racePrep
     @State private var thresholdPaceSec: Double = 248
     @State private var checkInNote: String = ""
+    @State private var isSyncingHealth: Bool = false
 
     private var previewProfile: AthleteProfile {
         var copy = appState.profile
@@ -139,9 +140,14 @@ struct BodyMetricsSheet: View {
                 }
                 Spacer()
                 Button {
-                    appState.importBodyMetricsFromHealthKit()
+                    Task {
+                        isSyncingHealth = true
+                        _ = await appState.importBodyMetricsFromHealthKitAsync()
+                        loadFromProfile()
+                        isSyncingHealth = false
+                    }
                 } label: {
-                    Text("Sync")
+                    Text(isSyncingHealth ? "Syncing..." : "Sync")
                         .font(SplitlineTheme.chronoDigits(12, weight: .bold))
                         .foregroundStyle(SplitlineTheme.obsidian)
                         .padding(.horizontal, 12)
@@ -150,6 +156,7 @@ struct BodyMetricsSheet: View {
                         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .disabled(isSyncingHealth)
             }
         }
     }

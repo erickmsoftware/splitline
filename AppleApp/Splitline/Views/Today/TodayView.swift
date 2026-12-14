@@ -571,8 +571,29 @@ struct TodayView: View {
                     .font(.caption)
                     .foregroundStyle(SplitlineTheme.slate)
                     .fixedSize(horizontal: false, vertical: true)
-                HardwareVoltButton(title: "Adapt & Sync to Watch", systemImage: "arrow.triangle.2.circlepath") {
-                    appState.applyAdaptiveWorkoutSwap()
+                if appState.acceptedAdaptiveSwapToday {
+                    HStack(spacing: 10) {
+                        HardwareVoltButton(
+                            title: appState.storeKit.effectiveProAccess ? "Re-Sync to Watch" : "Upgrade to Push Watch",
+                            systemImage: "arrow.triangle.2.circlepath"
+                        ) {
+                            if appState.storeKit.effectiveProAccess {
+                                appState.applyAdaptiveWorkoutSwap()
+                            } else {
+                                appState.showingPaywall = true
+                            }
+                        }
+                        HardwareGhostButton(title: "Revert", systemImage: "arrow.uturn.backward") {
+                            appState.revertAdaptiveWorkoutSwap()
+                        }
+                    }
+                } else {
+                    HardwareVoltButton(
+                        title: appState.storeKit.effectiveProAccess ? "Adapt & Sync to Watch" : "Adapt Today's Workout",
+                        systemImage: "arrow.triangle.2.circlepath"
+                    ) {
+                        appState.applyAdaptiveWorkoutSwap()
+                    }
                 }
             }
         }
@@ -603,11 +624,20 @@ struct TodayView: View {
     }
 
     private var prescribedWorkoutCard: some View {
-        let workout = appState.loadSnapshot.prescribedWorkout
+        let workout = appState.activePrescribedWorkout
         return ChronoPanel(elevated: true) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     MicroLabel("TODAY'S PRESCRIPTION", color: SplitlineTheme.volt)
+                    if appState.acceptedAdaptiveSwapToday {
+                        Text("ADAPTED")
+                            .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.obsidian)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(SplitlineTheme.mint)
+                            .clipShape(Capsule())
+                    }
                     Spacer()
                     Text("\(workout.estimatedMinutes) MIN")
                         .font(SplitlineTheme.chronoDigits(11, weight: .bold))

@@ -24,24 +24,27 @@
   <main class="container legal-shell">
     <div class="eyebrow">LOCAL-FIRST PRIVACY</div>
     <h1>Privacy Policy</h1>
-    <p class="mono" style="font-size: 13px;">Effective Date: December 12, 2026 · Bundle ID: com.erickmurillo.splitline</p>
+    <p class="mono" style="font-size: 13px;">Effective Date: December 13, 2026 · Bundle ID: com.erickmurillo.splitline</p>
 
-    <h2>1. Local-First Data Storage</h2>
-    <p>Splitline stores your athlete profile, division targets, custom segment overrides, and recorded race sessions locally on your devices (iPhone Application Support, Apple Watch UserDefaults, and Garmin Application.Storage). We do not operate tracking clouds or sell personal athletic data.</p>
+    <h2>1. Local-First Data Storage &amp; Optional iCloud Sync</h2>
+    <p>Splitline stores your athlete profile, division targets, custom segment overrides, body metrics history, and recorded race sessions locally on your devices (iPhone Application Support, Apple Watch UserDefaults, and Garmin Application.Storage). If iCloud is enabled on your Apple ID, Splitline may optionally sync your training state across your own Apple devices via Apple iCloud Key-Value Storage (<code>NSUbiquitousKeyValueStore</code>), and you can export or import a local JSON backup at any time. We do not operate tracking clouds or sell personal athletic data.</p>
 
     <h2>2. Apple Health (HealthKit)</h2>
-    <p>With your explicit permission, Splitline reads Heart Rate Variability (HRV), Resting Heart Rate (RHR), heart rate samples, and recent running/strength workout durations solely on-device to calculate your 7-day Concurrent Load &amp; Readiness index, and saves completed hybrid workouts back to Apple Health. HealthKit data is never shared with advertisers, data brokers, or external servers.</p>
+    <p>With your explicit permission, Splitline reads Heart Rate Variability (HRV), Resting Heart Rate (RHR), heart rate samples, VO2max, sleep analysis, respiratory rate, height, body weight, and recent running/strength workout durations solely on-device to calculate your 7-day Concurrent Load, Eccentric Quad Recovery, ACWR, and Readiness index, and saves completed hybrid workouts back to Apple Health. HealthKit data is never shared with advertisers, data brokers, or external servers.</p>
 
     <h2>3. Garmin Connect IQ &amp; Binary .FIT Files</h2>
     <p>Splitline parses and generates standard binary Garmin .FIT files entirely locally on your iPhone. Watch plan synchronization runs directly between your iPhone and paired watch without intermediate analytics tracking.</p>
 
-    <h2>4. Optional Gemini API Key</h2>
+    <h2>4. Microphone, Speech Recognition &amp; On-Device AI</h2>
+    <p>When you use Voice Quick Log, Splitline accesses your microphone and Apple's on-device Speech Recognition framework solely while you actively record to convert spoken splits, stations, and RPE into structured workout logs. Morning physiology briefings run strictly on-device via Splitline's first-principles engine or Apple Intelligence (<code>FoundationModels</code>), with zero audio or personal notes sent to third-party servers.</p>
+
+    <h2>5. Optional Gemini API Key</h2>
     <p>By default, all post-race performance debriefs run 100% offline using Splitline's built-in deterministic engine. If you choose to enter your own Gemini API key in Settings, it is stored solely in your iOS device Keychain and is only used when you explicitly tap Gemini Deep Pass to analyze anonymized segment durations and average heart rates.</p>
 
-    <h2>5. Subscriptions &amp; Payments</h2>
+    <h2>6. Subscriptions &amp; Payments</h2>
     <p>Splitline Pro subscriptions are processed directly by Apple via StoreKit 2. Splitline never accesses or stores your payment card information.</p>
 
-    <h2>6. Data Deletion</h2>
+    <h2>7. Data Deletion</h2>
     <p>You can clear sample sessions or delete any recorded session directly inside the app, or remove all local data by uninstalling Splitline.</p>
   </main>
 

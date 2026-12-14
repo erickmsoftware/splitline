@@ -47,13 +47,13 @@ struct PaywallView: View {
     private var featureMatrix: some View {
         ChronoPanel {
             VStack(alignment: .leading, spacing: 12) {
-                featureRow("Daily Workouts & Ghost PR on Watch", "Push Coach intervals, today's Rx & Ghost PR pacer to Garmin + Apple Watch")
+                featureRow("Daily Workouts & Ghost PR on Watch", "Push Coach intervals, today's Rx, Adaptive Z2 swaps & Ghost PR pacer to Garmin + Apple Watch")
                 HairlineDivider()
-                featureRow("Finish Trajectory & Division Percentiles", "Rolling full-race prediction curve and Top-% benchmarks")
+                featureRow("First-Principles Physiology & ROI", "Rolling HRV Z-score, ACWR, Cardiac Decoupling (EF) & Cheapest Minutes PR diagnostics")
                 HairlineDivider()
-                featureRow("Compromised Drift & Binary .FIT Telemetry", "Pinpoint pace fade stations and round-trip .FIT files")
+                featureRow("8-Station Visual Form & Judge Guides", "Interactive biomechanics plates, Pass vs. No-Rep schematics & division weight specs")
                 HairlineDivider()
-                featureRow("Unlimited Custom Splits & iCloud Backup", "Full custom pace overrides, unlimited race logs & iCloud sync")
+                featureRow("Unlimited Logs, Voice Logger & .FIT", "1-tap Voice Quick Log, unlimited race logs, binary .FIT round-trip & iCloud backup")
             }
         }
     }
@@ -136,7 +136,10 @@ struct PaywallView: View {
 
     private var ctaBlock: some View {
         VStack(spacing: 10) {
-            HardwareVoltButton(title: appState.storeKit.isLoading ? "Processing..." : "Continue") {
+            let ctaTitle = appState.storeKit.isLoading
+                ? "Processing..."
+                : (selectedProductID == StoreKitManager.annualProductID ? "Start 7-Day Free Trial" : "Subscribe Monthly")
+            HardwareVoltButton(title: ctaTitle) {
                 Task {
                     if let product = appState.storeKit.products.first(where: { $0.id == selectedProductID }) {
                         let ok = await appState.storeKit.purchase(product)
