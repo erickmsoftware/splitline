@@ -48,21 +48,25 @@ public struct ParsedFITSummary: Hashable, Sendable {
     public let sessionElapsedSeconds: TimeInterval?
     public let sessionAvgHeartRate: Int?
     public let totalDistanceMeters: Double
+    public let sessionTimestamp: Date?
 
     public init(
         laps: [ParsedFITLap],
         sessionElapsedSeconds: TimeInterval?,
         sessionAvgHeartRate: Int?,
-        totalDistanceMeters: Double
+        totalDistanceMeters: Double,
+        sessionTimestamp: Date? = nil
     ) {
         self.laps = laps
         self.sessionElapsedSeconds = sessionElapsedSeconds
         self.sessionAvgHeartRate = sessionAvgHeartRate
         self.totalDistanceMeters = totalDistanceMeters
+        self.sessionTimestamp = sessionTimestamp
     }
 }
 
 public enum GarminFITParser {
+    private static let fitEpochOffset: TimeInterval = 631_065_600.0
     private struct FieldDef {
         let number: UInt8
         let size: Int
@@ -102,6 +106,7 @@ public enum GarminFITParser {
         var sessionElapsed: TimeInterval?
         var sessionAvgHR: Int?
         var sessionDistance: Double = 0
+        var sessionTimestamp: Date?
 
         var cursor = streamStart
         while cursor < streamEnd {
@@ -122,7 +127,8 @@ public enum GarminFITParser {
                     laps: &laps,
                     sessionElapsed: &sessionElapsed,
                     sessionAvgHR: &sessionAvgHR,
-                    sessionDistance: &sessionDistance
+                    sessionDistance: &sessionDistance,
+                    sessionTimestamp: &sessionTimestamp
                 )
             } else {
                 let isDefinition = (recordHeader & 0x40) != 0
@@ -190,7 +196,8 @@ public enum GarminFITParser {
                         laps: &laps,
                         sessionElapsed: &sessionElapsed,
                         sessionAvgHR: &sessionAvgHR,
-                        sessionDistance: &sessionDistance
+                        sessionDistance: &sessionDistance,
+                        sessionTimestamp: &sessionTimestamp
                     )
                 }
             }
@@ -205,7 +212,8 @@ public enum GarminFITParser {
             laps: laps,
             sessionElapsedSeconds: sessionElapsed,
             sessionAvgHeartRate: sessionAvgHR,
-            totalDistanceMeters: totalDist
+            totalDistanceMeters: totalDist,
+            sessionTimestamp: sessionTimestamp
         )
     }
 
@@ -217,6 +225,7 @@ public enum GarminFITParser {
     ) throws -> RaceSession {
         let summary = try parseSummary(from: data)
         let laps = summary.laps
+        let recordedDate = summary.sessionTimestamp ?? Date()
 
         if laps.isEmpty, let elapsed = summary.sessionElapsedSeconds {
             let singleSeg = RecordedSegment(
@@ -232,18 +241,22 @@ public enum GarminFITParser {
             )
             return RaceSession(
                 title: title,
-                date: Date(),
+                date: recordedDate,
                 division: division,
-                format: .fullRace,
+                format: .compromisedIntervals,
                 source: .garminFITImport,
                 targetDuration: plan?.goalSeconds ?? elapsed,
-                segments: [singleSeg]
+                segments: [singleSeg],
+                category: .trainingBrick
             )
         }
 
+        // Only align against active plan when lap counts match (avoids misaligning 16-lap races vs 24-stage plans)
+        let alignedPlan: RacePlan? = (plan?.segments.count == laps.count) ? plan : nil
+
         // Map parsed laps to hybrid segments
         let mappedSegments: [RecordedSegment] = laps.enumerated().map { idx, lap in
-            if let matchedPlanSeg = plan?.segments[safe: idx] {
+            if let matchedPlanSeg = alignedPlan?.segments[safe: idx] {
                 return RecordedSegment(
                     id: "fit-\(idx + 1)",
                     order: idx + 1,
@@ -271,6 +284,9 @@ public enum GarminFITParser {
             case .station(let st):
                 titleText = st.displayName
                 specText = division.stationSpec(for: st)
+            case .recovery(let n):
+                titleText = "Recovery \(n)"
+                specText = "Easy Recovery"
             }
 
             return RecordedSegment(
@@ -287,12 +303,12 @@ public enum GarminFITParser {
             )
         }
 
-        let detectedFormat: RaceFormat = mappedSegments.count >= 20 ? .fullRace : (mappedSegments.count >= 10 ? .halfSim : .compromisedIntervals)
-        let targetTotal = plan?.goalSeconds ?? mappedSegments.reduce(0.0) { $0 + $1.targetDuration }
+        let detectedFormat: RaceFormat = mappedSegments.count >= 16 ? .fullRace : (mappedSegments.count >= 8 ? .halfSim : .compromisedIntervals)
+        let targetTotal = alignedPlan?.goalSeconds ?? mappedSegments.reduce(0.0) { $0 + $1.targetDuration }
 
         return RaceSession(
             title: title,
-            date: Date(),
+            date: recordedDate,
             division: division,
             format: detectedFormat,
             source: .garminFITImport,
@@ -311,13 +327,15 @@ public enum GarminFITParser {
         laps: inout [ParsedFITLap],
         sessionElapsed: inout TimeInterval?,
         sessionAvgHR: inout Int?,
-        sessionDistance: inout Double
+        sessionDistance: inout Double,
+        sessionTimestamp: inout Date?
     ) throws {
         var elapsedSec: TimeInterval?
         var timerSec: TimeInterval?
         var distMeters: Double?
         var avgHR: Int?
         var maxHR: Int?
+        var msgTimestampRaw: UInt32?
 
         for field in definition.fields {
             guard cursor + field.size <= streamEnd else {
@@ -326,9 +344,14 @@ public enum GarminFITParser {
             let offset = cursor
             cursor += field.size
 
-            // Global msg 18 = session, Global msg 19 = lap
+            // Global msg 18 = session, 19 = lap, 34 = activity, 0 = file_id
             if definition.globalMessageNumber == 18 || definition.globalMessageNumber == 19 {
                 switch field.number {
+                case 253 where field.size == 4, 2 where field.size == 4:
+                    let raw = readUInt32(data, offset: offset, bigEndian: definition.isBigEndian)
+                    if raw != 0xFFFF_FFFF && raw > 0 {
+                        msgTimestampRaw = raw
+                    }
                 case 7 where field.size == 4:
                     let raw = readUInt32(data, offset: offset, bigEndian: definition.isBigEndian)
                     if raw != 0xFFFF_FFFF { elapsedSec = Double(raw) / 1000.0 }
@@ -339,14 +362,13 @@ public enum GarminFITParser {
                     let raw = readUInt32(data, offset: offset, bigEndian: definition.isBigEndian)
                     if raw != 0xFFFF_FFFF { distMeters = Double(raw) / 100.0 }
                 case 15 where field.size == 1:
-                    // In FIT lap: field 15 = avg_heart_rate (uint8); in session: field 16 = avg_heart_rate
                     if definition.globalMessageNumber == 19 {
                         let v = data[offset]
-                        if v != 0xFF { avgHR = Int(v) }
+                        if v != 0xFF && v > 0 { avgHR = Int(v) }
                     }
                 case 16 where field.size == 1:
                     let v = data[offset]
-                    if v != 0xFF {
+                    if v != 0xFF && v > 0 {
                         if definition.globalMessageNumber == 19 {
                             maxHR = Int(v)
                         } else {
@@ -356,10 +378,15 @@ public enum GarminFITParser {
                 case 17 where field.size == 1:
                     if definition.globalMessageNumber == 18 {
                         let v = data[offset]
-                        if v != 0xFF { maxHR = Int(v) }
+                        if v != 0xFF && v > 0 { maxHR = Int(v) }
                     }
                 default:
                     break
+                }
+            } else if definition.globalMessageNumber == 0 && field.number == 4 && field.size == 4 {
+                let raw = readUInt32(data, offset: offset, bigEndian: definition.isBigEndian)
+                if raw != 0xFFFF_FFFF && raw > 0 && sessionTimestamp == nil {
+                    sessionTimestamp = Date(timeIntervalSince1970: Double(raw) + fitEpochOffset)
                 }
             }
         }
@@ -391,6 +418,9 @@ public enum GarminFITParser {
             }
             if let hr = avgHR { sessionAvgHR = hr }
             if let dist = distMeters { sessionDistance = dist }
+            if let ts = msgTimestampRaw {
+                sessionTimestamp = Date(timeIntervalSince1970: Double(ts) + fitEpochOffset)
+            }
         }
     }
 
@@ -441,19 +471,46 @@ public enum GarminFITParser {
 // MARK: - FIT File Exporter
 
 public enum GarminFITWriter {
-    /// Serializes a RaceSession into a valid Garmin .FIT binary containing Lap (19) and Session (18) records.
+    private static let fitEpochOffset: TimeInterval = 631_065_600.0
+
+    private static func encodedHR(_ hr: Int?) -> UInt8 {
+        guard let hr, hr > 0 else { return 0xFF }
+        return UInt8(min(254, hr))
+    }
+
+    /// Serializes a RaceSession into a valid Garmin .FIT binary with file_id (0), Lap (19), Session (18), and Activity (34).
     public static func makeFITData(from session: RaceSession) -> Data {
         var payload = Data()
+        let baseTimestamp = UInt32(max(1.0, (session.date.timeIntervalSince1970 - fitEpochOffset).rounded()))
+
+        // Local type 2 -> Definition for file_id (global mesg 0)
+        // Fields: 0 type (enum,1,0x00), 1 manufacturer (uint16,2,0x84), 2 product (uint16,2,0x84), 4 time_created (uint32,4,0x86)
+        payload.append(contentsOf: [
+            0x42,       // Definition message, local type 2
+            0x00,
+            0x00,
+            0, 0,       // Global message 0 (file_id)
+            4,
+            0, 1, 0x00,
+            1, 2, 0x84,
+            2, 2, 0x84,
+            4, 4, 0x86
+        ])
+        payload.append(0x02)
+        payload.append(4) // activity
+        appendUInt16LE(&payload, 1) // garmin-compatible
+        appendUInt16LE(&payload, 1)
+        appendUInt32LE(&payload, baseTimestamp)
 
         // Local type 0 -> Definition for Lap (global mesg 19)
-        // Fields: 7 total_elapsed_time (uint32,4,0x86), 8 total_timer_time (uint32,4,0x86),
-        // 9 total_distance (uint32,4,0x86), 15 avg_heart_rate (uint8,1,0x02), 16 max_heart_rate (uint8,1,0x02)
+        // Fields: 253 timestamp (4), 7 total_elapsed_time (4), 8 total_timer_time (4), 9 total_distance (4), 15 avg_hr (1), 16 max_hr (1)
         payload.append(contentsOf: [
             0x40,       // Definition message, local type 0
             0x00,       // Reserved
             0x00,       // Little-endian
             19, 0,      // Global message 19 (lap)
-            5,          // 5 fields
+            6,          // 6 fields
+            253, 4, 0x86,
             7, 4, 0x86,
             8, 4, 0x86,
             9, 4, 0x86,
@@ -461,27 +518,33 @@ public enum GarminFITWriter {
             16, 1, 0x02
         ])
 
+        var runningOffsetSec: TimeInterval = 0
         for seg in session.segments {
+            runningOffsetSec += seg.actualDuration
+            let lapTS = UInt32(max(1.0, Double(baseTimestamp) + runningOffsetSec.rounded()))
             payload.append(0x00) // Data message local type 0
             let elapsedMs = UInt32(max(1, Int((seg.actualDuration * 1000.0).rounded())))
             let distCm = UInt32(max(0, seg.distanceMeters * 100))
-            let avgHR = UInt8(min(254, max(0, seg.averageHeartRate ?? 0xFF)))
-            let maxHR = UInt8(min(254, max(0, seg.maxHeartRate ?? 0xFF)))
+            appendUInt32LE(&payload, lapTS)
             appendUInt32LE(&payload, elapsedMs)
             appendUInt32LE(&payload, elapsedMs)
             appendUInt32LE(&payload, distCm)
-            payload.append(avgHR == 0 ? 0xFF : avgHR)
-            payload.append(maxHR == 0 ? 0xFF : maxHR)
+            payload.append(encodedHR(seg.averageHeartRate))
+            payload.append(encodedHR(seg.maxHeartRate))
         }
 
+        let endTimestamp = UInt32(max(Double(baseTimestamp), Double(baseTimestamp) + session.totalDuration.rounded()))
+
         // Local type 1 -> Definition for Session (global mesg 18)
-        // Fields: 7 total_elapsed_time (4), 8 total_timer_time (4), 9 total_distance (4), 16 avg_hr (1), 17 max_hr (1)
+        // Fields: 253 timestamp (4), 2 start_time (4), 7 total_elapsed_time (4), 8 total_timer_time (4), 9 total_distance (4), 16 avg_hr (1), 17 max_hr (1)
         payload.append(contentsOf: [
             0x41,       // Definition message, local type 1
             0x00,
             0x00,
             18, 0,      // Global message 18 (session)
-            5,
+            7,
+            253, 4, 0x86,
+            2, 4, 0x86,
             7, 4, 0x86,
             8, 4, 0x86,
             9, 4, 0x86,
@@ -492,13 +555,31 @@ public enum GarminFITWriter {
         payload.append(0x01) // Data message local type 1
         let totalMs = UInt32(max(1, Int((session.totalDuration * 1000.0).rounded())))
         let totalDistCm = UInt32(max(0, session.segments.reduce(0) { $0 + $1.distanceMeters } * 100))
-        let sessAvgHR = UInt8(min(254, max(0, session.averageHeartRate ?? 0xFF)))
-        let sessMaxHR = UInt8(min(254, max(0, session.segments.compactMap(\.maxHeartRate).max() ?? 0xFF)))
+        appendUInt32LE(&payload, endTimestamp)
+        appendUInt32LE(&payload, baseTimestamp)
         appendUInt32LE(&payload, totalMs)
         appendUInt32LE(&payload, totalMs)
         appendUInt32LE(&payload, totalDistCm)
-        payload.append(sessAvgHR == 0 ? 0xFF : sessAvgHR)
-        payload.append(sessMaxHR == 0 ? 0xFF : sessMaxHR)
+        payload.append(encodedHR(session.averageHeartRate))
+        payload.append(encodedHR(session.segments.compactMap(\.maxHeartRate).max()))
+
+        // Local type 3 -> Definition for Activity (global mesg 34)
+        payload.append(contentsOf: [
+            0x43,
+            0x00,
+            0x00,
+            34, 0,      // Global message 34 (activity)
+            4,
+            253, 4, 0x86,
+            0, 4, 0x86,
+            1, 2, 0x84,
+            2, 1, 0x00
+        ])
+        payload.append(0x03)
+        appendUInt32LE(&payload, endTimestamp)
+        appendUInt32LE(&payload, totalMs)
+        appendUInt16LE(&payload, 1)
+        payload.append(0) // manual/generic activity
 
         // 14-byte FIT header
         var header = Data()

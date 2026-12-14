@@ -24,9 +24,10 @@ struct LiveRaceSessionView: View {
     @State private var audioCuesEnabled: Bool = true
     @State private var voiceCoachEnabled: Bool = false
     @State private var liveAutoAdvanceEnabled: Bool = false
-    @State private var spokeHalfwayForIndex: Int = -1
-    @State private var spokeTenSecForIndex: Int = -1
+    @State private var spokeHalfwayIndices: Set<Int> = []
+    @State private var spokeTenSecIndices: Set<Int> = []
     @State private var lastCountdownSecond: Int = -1
+    @State private var stationRepSets: Int = 0
     @State private var speechCoach = LiveSpeechCoach()
     @State private var liveActivity = LiveActivityManager()
 
@@ -39,32 +40,41 @@ struct LiveRaceSessionView: View {
         return next < plan.segments.count ? plan.segments[next] : nil
     }
 
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.2)) { timeline in
-            let segElapsed = segmentElapsed(at: timeline.date)
-            let totalElapsed = accumulatedBeforeSegment + segElapsed
-            let targetUpToNow = plan.segments.prefix(currentIndex + 1).reduce(0.0) { $0 + $1.targetDuration }
-            let liveDelta = totalElapsed - targetUpToNow
+    private func cumulativeLiveDelta(segElapsed: TimeInterval) -> TimeInterval {
+        let completedDelta = completedSegments.reduce(0.0) { $0 + $1.delta }
+        let currentOverrun = max(0.0, segElapsed - currentPlanSegment.targetDuration)
+        return completedDelta + currentOverrun
+    }
 
-            VStack(spacing: 10) {
-                topBar(totalElapsed: totalElapsed, liveDelta: liveDelta)
-                progressStrip
-                projectedFinishRow(liveDelta: liveDelta)
-                Spacer(minLength: 2)
-                activeStageDisplay(segElapsed: segElapsed)
-                if appState.guidedModeEnabled {
-                    liveCoachCueStrip
+    var body: some View {
+        GeometryReader { geo in
+            let isCompactHeight = geo.size.height < 700
+            TimelineView(.periodic(from: .now, by: 0.2)) { timeline in
+                let segElapsed = segmentElapsed(at: timeline.date)
+                let totalElapsed = accumulatedBeforeSegment + segElapsed
+                let liveDelta = cumulativeLiveDelta(segElapsed: segElapsed)
+
+                VStack(spacing: isCompactHeight ? 6 : 10) {
+                    topBar(totalElapsed: totalElapsed, liveDelta: liveDelta)
+                    progressStrip
+                    projectedFinishRow(liveDelta: liveDelta)
+                    Spacer(minLength: 2)
+                    activeStageDisplay(segElapsed: segElapsed, isCompactHeight: isCompactHeight)
+                    if appState.guidedModeEnabled || currentPlanSegment.kind.stationValue != nil || currentPlanSegment.kind.isRecovery {
+                        liveCoachCueStrip
+                    }
+                    Spacer(minLength: 2)
+                    recentSplitStrip
+                    nextPreviewBar
+                    controlDeck(at: timeline.date, isCompactHeight: isCompactHeight)
                 }
-                Spacer(minLength: 2)
-                recentSplitStrip
-                nextPreviewBar
-                controlDeck(at: timeline.date)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(SplitlineTheme.pureBlack.ignoresSafeArea())
-            .onChange(of: timeline.date) { _, now in
-                handleTimedIntervalCues(at: now)
+                .padding(.horizontal, 16)
+                .padding(.vertical, isCompactHeight ? 6 : 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(SplitlineTheme.pureBlack.ignoresSafeArea())
+                .onChange(of: timeline.date) { _, now in
+                    handleTimedIntervalCues(at: now)
+                }
             }
         }
         .sensoryFeedback(.impact(weight: .heavy), trigger: advanceTrigger)
@@ -88,7 +98,7 @@ struct LiveRaceSessionView: View {
             Button("Resume", role: .cancel) {}
         }
         .sheet(item: $activeFormTutorial) { tutorial in
-            StationTutorialSheet(tutorial: tutorial)
+            StationTutorialSheet(tutorial: tutorial, isInsideLiveSession: true)
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
@@ -213,13 +223,16 @@ struct LiveRaceSessionView: View {
         }
     }
 
-    private func activeStageDisplay(segElapsed: TimeInterval) -> some View {
+    private func activeStageDisplay(segElapsed: TimeInterval, isCompactHeight: Bool) -> some View {
         let seg = currentPlanSegment
         let accent = SplitlineTheme.accent(for: seg.kind)
         let ringColor = segElapsed > seg.targetDuration ? SplitlineTheme.ember : accent
         let progress = min(1.0, max(0.0, segElapsed / max(1.0, seg.targetDuration)))
+        let ringSize: CGFloat = isCompactHeight ? 172 : 202
+        let outerFrame: CGFloat = isCompactHeight ? 194 : 226
+        let tickRadius: CGFloat = -(ringSize * 0.54)
 
-        return VStack(spacing: 10) {
+        return VStack(spacing: isCompactHeight ? 6 : 10) {
             HStack(spacing: 8) {
                 SegmentCodeBadge(kind: seg.kind)
                 Text("STAGE \(currentIndex + 1) OF \(plan.segments.count)")
@@ -240,63 +253,78 @@ struct LiveRaceSessionView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     }
                     .buttonStyle(.plain)
+
+                    Button {
+                        stationRepSets += 1
+                    } label: {
+                        Text("SET \(stationRepSets)")
+                            .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.volt)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(SplitlineTheme.volt.opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
 
             Text(seg.title.uppercased())
-                .font(.system(size: 27, weight: .heavy))
+                .font(.system(size: isCompactHeight ? 23 : 27, weight: .heavy))
                 .tracking(0.8)
                 .foregroundStyle(accent)
                 .multilineTextAlignment(.center)
                 .lineLimit(1)
-                .minimumScaleFactor(0.78)
+                .minimumScaleFactor(0.75)
 
             ZStack {
                 ForEach(0..<60, id: \.self) { tick in
                     Rectangle()
                         .fill(Color.white.opacity(tick % 5 == 0 ? 0.24 : 0.08))
                         .frame(width: tick % 5 == 0 ? 1.5 : 1.0, height: tick % 5 == 0 ? 7 : 4)
-                        .offset(y: -109)
+                        .offset(y: tickRadius)
                         .rotationEffect(.degrees(Double(tick) * 6.0))
                 }
 
                 Circle()
                     .stroke(Color.white.opacity(0.08), lineWidth: 7)
-                    .frame(width: 202, height: 202)
+                    .frame(width: ringSize, height: ringSize)
 
                 Circle()
                     .trim(from: 0, to: progress)
                     .stroke(ringColor, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .frame(width: 202, height: 202)
+                    .frame(width: ringSize, height: ringSize)
                     .animation(.linear(duration: 0.2), value: progress)
 
                 VStack(spacing: 4) {
                     Text(SplitlineFormatters.formatClock(segElapsed))
-                        .font(SplitlineTheme.heroDigits(54))
+                        .font(SplitlineTheme.heroDigits(isCompactHeight ? 44 : 54))
                         .monospacedDigit()
                         .foregroundStyle(isPaused ? SplitlineTheme.amber : SplitlineTheme.chalk)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.78)
                         .lineLimit(1)
                     Text(seg.specLabel.uppercased())
-                        .font(SplitlineTheme.chronoDigits(11, weight: .semibold))
+                        .font(SplitlineTheme.chronoDigits(10.5, weight: .semibold))
                         .foregroundStyle(SplitlineTheme.slate)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 16)
             }
-            .frame(width: 226, height: 226)
+            .frame(width: outerFrame, height: outerFrame)
 
             HStack(spacing: 14) {
                 Text("TARGET \(SplitlineFormatters.formatClock(seg.targetDuration))")
-                    .font(SplitlineTheme.chronoDigits(13, weight: .semibold))
+                    .font(SplitlineTheme.chronoDigits(12.5, weight: .semibold))
                     .foregroundStyle(SplitlineTheme.slate)
                 if segElapsed > seg.targetDuration {
                     Text("OVER +\(Int((segElapsed - seg.targetDuration).rounded()))s")
-                        .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                        .font(SplitlineTheme.chronoDigits(12.5, weight: .bold))
                         .foregroundStyle(SplitlineTheme.ember)
                 } else {
                     Text("REM \(SplitlineFormatters.formatClock(seg.targetDuration - segElapsed))")
-                        .font(SplitlineTheme.chronoDigits(13, weight: .semibold))
+                        .font(SplitlineTheme.chronoDigits(12.5, weight: .semibold))
                         .foregroundStyle(SplitlineTheme.mint)
                 }
             }
@@ -304,15 +332,22 @@ struct LiveRaceSessionView: View {
     }
 
     private var liveCoachCueStrip: some View {
-        let cue = BeginnerAcademyEngine.liveCoachCue(for: currentPlanSegment.kind)
+        let cue: String = {
+            if let station = currentPlanSegment.kind.stationValue,
+               (appState.profile.equipmentProfile != .officialHyrox || !appState.profile.activeJointFlags.isEmpty) {
+                let swap = EquipmentSwapEngine.swap(
+                    for: station,
+                    equipment: appState.profile.equipmentProfile,
+                    division: appState.profile.division,
+                    useMetric: appState.profile.useMetricUnits,
+                    activeJoints: appState.profile.activeJointFlags
+                )
+                return "\(swap.coachingCue) (\(swap.breathingCue))"
+            }
+            return BeginnerAcademyEngine.liveCoachCue(for: currentPlanSegment.kind)
+        }()
         return HStack(alignment: .top, spacing: 8) {
-            Text("COACH")
-                .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                .foregroundStyle(SplitlineTheme.obsidian)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .background(SplitlineTheme.cyan)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+            StatusBadge(text: "COACH", tint: SplitlineTheme.cyan, filled: true)
             Text(cue)
                 .font(.caption)
                 .foregroundStyle(SplitlineTheme.chalk.opacity(0.92))
@@ -382,8 +417,8 @@ struct LiveRaceSessionView: View {
         }
     }
 
-    private func controlDeck(at now: Date) -> some View {
-        VStack(spacing: 10) {
+    private func controlDeck(at now: Date, isCompactHeight: Bool) -> some View {
+        VStack(spacing: isCompactHeight ? 7 : 10) {
             HStack(spacing: 10) {
                 HardwareGhostButton(
                     title: "Undo Split",
@@ -408,16 +443,17 @@ struct LiveRaceSessionView: View {
             } label: {
                 HStack {
                     Text(primaryAdvanceButtonTitle)
-                        .font(.system(size: 15.5, weight: .heavy))
-                        .tracking(1.2)
+                        .font(.system(size: 15, weight: .heavy))
+                        .tracking(1.1)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                        .minimumScaleFactor(0.8)
                     Image(systemName: currentIndex + 1 < plan.segments.count ? "arrow.right" : "checkmark")
-                        .font(.system(size: 15.5, weight: .heavy))
+                        .font(.system(size: 15, weight: .heavy))
                 }
                 .foregroundStyle(SplitlineTheme.obsidian)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 17)
+                .padding(.horizontal, 12)
+                .padding(.vertical, isCompactHeight ? 14 : 17)
                 .background(SplitlineTheme.volt)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
@@ -443,6 +479,8 @@ struct LiveRaceSessionView: View {
             return "START \(next.title.uppercased())"
         case .station:
             return "NEXT: \(next.title.uppercased())"
+        case .recovery:
+            return "NEXT: \(next.title.uppercased())"
         }
     }
 
@@ -453,6 +491,7 @@ struct LiveRaceSessionView: View {
         } else {
             pausedAccumulatedInSegment += max(0, now.timeIntervalSince(currentSegmentStart))
             isPaused = true
+            speechCoach.stop()
         }
         syncLiveActivity(at: now)
     }
@@ -481,11 +520,12 @@ struct LiveRaceSessionView: View {
             pausedAccumulatedInSegment = 0
             currentSegmentStart = now
             isPaused = false
+            stationRepSets = 0
+            lastCountdownSecond = -1
             playCue(for: currentPlanSegment.kind)
             if voiceCoachEnabled {
-                let targetUpToNow = plan.segments.prefix(currentIndex).reduce(0.0) { $0 + $1.targetDuration }
-                let delta = accumulatedBeforeSegment - targetUpToNow
-                let deltaRounded = Int(delta.rounded())
+                let completedDelta = completedSegments.reduce(0.0) { $0 + $1.delta }
+                let deltaRounded = Int(completedDelta.rounded())
                 let deltaPhrase: String
                 if abs(deltaRounded) < 3 {
                     deltaPhrase = "On target pace."
@@ -509,19 +549,24 @@ struct LiveRaceSessionView: View {
 
     private func undoLastSplit(at now: Date) {
         guard let last = completedSegments.popLast() else { return }
+        let wasPaused = isPaused
+        let currentSegmentElapsed = segmentElapsed(at: now)
         currentIndex = max(0, currentIndex - 1)
         accumulatedBeforeSegment = max(0, accumulatedBeforeSegment - last.actualDuration)
-        pausedAccumulatedInSegment = last.actualDuration + segmentElapsed(at: now)
+        pausedAccumulatedInSegment = last.actualDuration + currentSegmentElapsed
         currentSegmentStart = now
-        isPaused = false
+        isPaused = wasPaused
+        stationRepSets = 0
+        spokeHalfwayIndices.remove(currentIndex)
+        spokeTenSecIndices.remove(currentIndex)
+        lastCountdownSecond = -1
         advanceTrigger += 1
         syncLiveActivity(at: now)
     }
 
     private func syncLiveActivity(at now: Date) {
-        let targetUpToNow = plan.segments.prefix(currentIndex + 1).reduce(0.0) { $0 + $1.targetDuration }
-        let totalElapsed = accumulatedBeforeSegment + segmentElapsed(at: now)
-        let delta = totalElapsed - targetUpToNow
+        let segElapsed = segmentElapsed(at: now)
+        let delta = cumulativeLiveDelta(segElapsed: segElapsed)
         let effectiveStart = now.addingTimeInterval(-pausedAccumulatedInSegment)
         liveActivity.update(
             plan: plan,
@@ -529,7 +574,7 @@ struct LiveRaceSessionView: View {
             stageStartDate: effectiveStart,
             cumulativeDelta: delta,
             isPaused: isPaused,
-            pausedElapsed: segmentElapsed(at: now)
+            pausedElapsed: segElapsed
         )
     }
 
@@ -558,13 +603,14 @@ struct LiveRaceSessionView: View {
 
         let targetSum = completedSegments.reduce(0.0) { $0 + $1.targetDuration }
         let session = RaceSession(
-            title: "\(plan.name) · \(plan.format.shortLabel)",
+            title: "\(plan.name) · \(plan.format.shortLabel(useMetric: appState.profile.useMetricUnits))",
             date: Date(),
             division: plan.division,
             format: plan.format,
             source: .iPhoneLive,
             targetDuration: max(1, targetSum),
-            segments: completedSegments
+            segments: completedSegments,
+            category: plan.category
         )
         speechCoach.stop()
         liveActivity.end()
@@ -572,7 +618,6 @@ struct LiveRaceSessionView: View {
             AudioServicesPlaySystemSound(1025)
         }
         appState.completeLiveSession(session)
-        dismiss()
     }
 
     private func handleTimedIntervalCues(at now: Date) {
@@ -583,11 +628,11 @@ struct LiveRaceSessionView: View {
         let remaining = seg.targetDuration - elapsed
 
         if voiceCoachEnabled {
-            if seg.targetDuration >= 45 && elapsed >= seg.targetDuration * 0.5 && spokeHalfwayForIndex != currentIndex {
-                spokeHalfwayForIndex = currentIndex
+            if seg.targetDuration >= 45 && elapsed >= seg.targetDuration * 0.5 && !spokeHalfwayIndices.contains(currentIndex) {
+                spokeHalfwayIndices.insert(currentIndex)
                 speechCoach.speak("Halfway through \(seg.title). Stay relaxed.")
-            } else if seg.targetDuration >= 30 && remaining <= 10.2 && remaining > 9.0 && spokeTenSecForIndex != currentIndex {
-                spokeTenSecForIndex = currentIndex
+            } else if seg.targetDuration >= 30 && remaining <= 10.5 && remaining > 0 && !spokeTenSecIndices.contains(currentIndex) {
+                spokeTenSecIndices.insert(currentIndex)
                 if let next = nextPlanSegment {
                     speechCoach.speak("10 seconds left. Next up: \(next.title).")
                 } else {
@@ -616,14 +661,21 @@ struct LiveRaceSessionView: View {
             AudioServicesPlaySystemSound(1057)
         case .run, .station:
             AudioServicesPlaySystemSound(1104)
+        case .recovery:
+            AudioServicesPlaySystemSound(1103)
         }
     }
 }
 
 @MainActor
-private final class LiveSpeechCoach {
+private final class LiveSpeechCoach: NSObject, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
     private var configuredSession = false
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
 
     func speak(_ text: String) {
         if !configuredSession {
@@ -647,9 +699,26 @@ private final class LiveSpeechCoach {
 
     func stop() {
         synthesizer.stopSpeaking(at: .immediate)
-        if configuredSession {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            configuredSession = false
+        deactivateAudioSessionIfNeeded()
+    }
+
+    private func deactivateAudioSessionIfNeeded() {
+        guard configuredSession else { return }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        configuredSession = false
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor [weak self] in
+            guard let self, !self.synthesizer.isSpeaking else { return }
+            self.deactivateAudioSessionIfNeeded()
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor [weak self] in
+            guard let self, !self.synthesizer.isSpeaking else { return }
+            self.deactivateAudioSessionIfNeeded()
         }
     }
 }

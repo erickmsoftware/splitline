@@ -79,16 +79,17 @@ public struct RaceComparisonSummary: Hashable, Sendable {
 
 public enum RaceComparisonEngine {
     public static func compare(newer: RaceSession, older: RaceSession) -> RaceComparisonSummary {
-        var olderByCode: [String: RecordedSegment] = [:]
-        for seg in older.segments {
-            olderByCode[seg.kind.code] = seg
+        var olderQueueByCode: [String: [RecordedSegment]] = [:]
+        for seg in older.segments.sorted(by: { $0.order < $1.order }) {
+            olderQueueByCode[seg.kind.code, default: []].append(seg)
         }
 
         var rows: [SegmentComparisonRow] = []
         for (idx, newerSeg) in newer.segments.enumerated() {
-            let match = olderByCode[newerSeg.kind.code]
-                ?? (older.segments.indices.contains(idx) ? older.segments[idx] : nil)
-            guard let olderSeg = match else { continue }
+            var queue = olderQueueByCode[newerSeg.kind.code] ?? []
+            guard !queue.isEmpty else { continue }
+            let olderSeg = queue.removeFirst()
+            olderQueueByCode[newerSeg.kind.code] = queue
             rows.append(
                 SegmentComparisonRow(
                     id: "\(newerSeg.id)-\(idx)",

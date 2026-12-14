@@ -22,11 +22,11 @@ public struct CoachSessionItem: Identifiable, Hashable, Codable, Sendable {
     public let id: String
     public let weekNumber: Int
     public let dayLabel: String
-    public let title: String
+    public var title: String
     public let focusTag: String
-    public let estimatedMinutes: Int
-    public let prescription: String
-    public let coachingNote: String
+    public var estimatedMinutes: Int
+    public var prescription: String
+    public var coachingNote: String
     public let launchFormat: RaceFormat?
     public let drillStation: HybridStation?
 
@@ -61,7 +61,7 @@ public struct TrainingWeekPlan: Identifiable, Hashable, Codable, Sendable {
     public let phase: TrainingPhase
     public let themeTitle: String
     public let weeklyObjective: String
-    public let sessions: [CoachSessionItem]
+    public var sessions: [CoachSessionItem]
 
     public init(
         id: String,
@@ -167,7 +167,7 @@ public enum CoachingAndRetentionEngine: Sendable {
             ? "Keep Run 1–4 cadence calm at Z2–Z3 so legs build 8 km durability."
             : "Pair clean run turnover with patient station setup—zero rushed exits."
 
-        return [
+        let baseWeeks = [
             TrainingWeekPlan(
                 id: "week-1",
                 weekNumber: 1,
@@ -580,6 +580,73 @@ public enum CoachingAndRetentionEngine: Sendable {
                 ]
             )
         ]
+
+        let scale = max(0.75, min(1.20, profile.adaptiveDifficultyScale))
+        let hasAdaptation = profile.equipmentProfile != .officialHyrox || profile.activeJointFlags.contains { $0 != .allGood }
+        return baseWeeks.map { week in
+            var copy = week
+            copy.sessions = week.sessions.map { item in
+                var s = item
+                if scale != 1.0 && item.launchFormat != .fullRace {
+                    s.estimatedMinutes = max(15, Int((Double(item.estimatedMinutes) * scale).rounded()))
+                }
+                if !profile.useMetricUnits {
+                    s.title = s.title
+                        .replacingOccurrences(of: "1 km", with: "0.62 mi")
+                        .replacingOccurrences(of: "5 km", with: "3.1 mi")
+                        .replacingOccurrences(of: "800 m", with: "0.5 mi")
+                    s.prescription = s.prescription
+                        .replacingOccurrences(of: "1,000 m", with: "0.62 mi")
+                        .replacingOccurrences(of: "1 km", with: "0.62 mi")
+                        .replacingOccurrences(of: "800 m", with: "0.5 mi")
+                        .replacingOccurrences(of: "6 km", with: "3.7 mi")
+                        .replacingOccurrences(of: "5 km", with: "3.1 mi")
+                        .replacingOccurrences(of: "4 km", with: "2.5 mi")
+                        .replacingOccurrences(of: "2 km", with: "1.25 mi")
+                        .replacingOccurrences(of: "2,000 m", with: "1.25 mi")
+                        .replacingOccurrences(of: "12.5 m", with: "41 ft")
+                        .replacingOccurrences(of: "200 m", with: "220 yd")
+                        .replacingOccurrences(of: "100 m", with: "110 yd")
+                        .replacingOccurrences(of: "s/km", with: "s/mi")
+                }
+                if hasAdaptation, let station = item.drillStation {
+                    let adapted = EquipmentSwapEngine.swap(
+                        for: station,
+                        equipment: profile.equipmentProfile,
+                        division: profile.division,
+                        useMetric: profile.useMetricUnits,
+                        activeJoints: profile.activeJointFlags
+                    )
+                    s.prescription = "\(adapted.substituteTitle) (\(adapted.substituteSpec)) · \(s.prescription)"
+                    s.coachingNote = adapted.jointNote ?? adapted.coachingCue
+                }
+                return s
+            }
+            return copy
+        }
+    }
+
+    private struct WeekKey: Hashable {
+        let year: Int
+        let week: Int
+
+        init(_ date: Date, calendar: Calendar) {
+            let comps = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
+            self.year = comps.yearForWeekOfYear ?? 0
+            self.week = comps.weekOfYear ?? 0
+        }
+
+        func previousWeek(calendar: Calendar) -> WeekKey? {
+            var comps = DateComponents()
+            comps.yearForWeekOfYear = year
+            comps.weekOfYear = week
+            comps.weekday = calendar.firstWeekday
+            guard let d = calendar.date(from: comps),
+                  let prev = calendar.date(byAdding: .weekOfYear, value: -1, to: d) else {
+                return nil
+            }
+            return WeekKey(prev, calendar: calendar)
+        }
     }
 
     public static func evaluateRetention(
@@ -593,50 +660,57 @@ public enum CoachingAndRetentionEngine: Sendable {
         now: Date = Date()
     ) -> RetentionSnapshot {
         let clampedTarget = max(1, min(7, weeklyTarget))
-        let calendar = Calendar.current
-        let realSessions = sessions.filter { !$0.isDemoData }
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.firstWeekday = 2
+        let realSessions = sessions.filter { !$0.isDemoData && $0.date <= now }
 
-        let currentWeekStart = startOfWeek(for: now, calendar: calendar)
+        let currentWeek = WeekKey(now, calendar: calendar)
         let currentWeekCount = realSessions.filter { session in
-            startOfWeek(for: session.date, calendar: calendar) == currentWeekStart
+            WeekKey(session.date, calendar: calendar) == currentWeek
         }.count
 
-        // Count consecutive weeks ending at current week (or previous week if this week just started),
-        // honoring forgiving Recovery Passes so resting never breaks long-term habit streaks.
-        var activeWeekCounts: [Date: Int] = [:]
+        var activeWeekCounts: [WeekKey: Int] = [:]
         for session in realSessions {
-            let ws = startOfWeek(for: session.date, calendar: calendar)
-            activeWeekCounts[ws, default: 0] += 1
+            activeWeekCounts[WeekKey(session.date, calendar: calendar), default: 0] += 1
         }
         for passDate in restPassDates {
-            let ws = startOfWeek(for: passDate, calendar: calendar)
-            activeWeekCounts[ws, default: 0] += 1
+            activeWeekCounts[WeekKey(passDate, calendar: calendar), default: 0] += 1
         }
         var streak = 0
-        var cursorWeek = currentWeekStart
-        if (activeWeekCounts[cursorWeek] ?? 0) == 0 {
-            if let prev = calendar.date(byAdding: .weekOfYear, value: -1, to: cursorWeek) {
-                cursorWeek = prev
-            }
+        var cursorWeek: WeekKey? = currentWeek
+        if let cw = cursorWeek, (activeWeekCounts[cw] ?? 0) == 0 {
+            cursorWeek = cw.previousWeek(calendar: calendar)
         }
-        while (activeWeekCounts[cursorWeek] ?? 0) > 0 {
+        while let cw = cursorWeek, (activeWeekCounts[cw] ?? 0) > 0 {
             streak += 1
-            guard let prev = calendar.date(byAdding: .weekOfYear, value: -1, to: cursorWeek) else { break }
-            cursorWeek = prev
+            cursorWeek = cw.previousWeek(calendar: calendar)
         }
+
+        let hasRestThisWeek = restPassDates.contains { WeekKey($0, calendar: calendar) == currentWeek }
 
         let academyTotal = HybridStation.allCases.count + BeginnerAcademyEngine.foundationsLessons().count
         let academyCompleted = min(academyTotal, completedLessonIDs.count)
 
-        let planTotal = 32 // 8 weeks * 4 sessions
-        let planCompleted = min(planTotal, completedPlanWorkoutIDs.count)
+        let isStarter = (profile.experienceLevel == .startingFresh)
+        let starterWeeks = isStarter ? StarterOnRampEngine.generateTwelveWeekOnRamp(profile: profile) : []
+        let planTotal = isStarter ? 36 : 32
+        let trackCompletedCount = isStarter
+            ? completedPlanWorkoutIDs.filter { $0.hasPrefix("onramp-") }.count
+            : completedPlanWorkoutIDs.filter { !$0.hasPrefix("onramp-") }.count
+        let planCompleted = min(planTotal, trackCompletedCount)
 
         let rulesTotal = BeginnerAcademyEngine.rulesCheckQuestions().count
         let rulesPassed = min(rulesTotal, completedQuizIDs.count)
 
-        // Map daysToRace (56..0 days out) onto Week 1..8 cleanly
-        let weeksOut = max(0, min(7, (profile.daysToRace + 6) / 7))
-        let recommendedWeek = max(1, min(8, 8 - weeksOut))
+        let recommendedWeek: Int
+        if isStarter {
+            recommendedWeek = starterWeeks.first(where: { week in
+                week.sessions.contains { !completedPlanWorkoutIDs.contains($0.id) }
+            })?.weekNumber ?? 12
+        } else {
+            let weeksOut = max(0, min(7, (profile.daysToRace + 6) / 7))
+            recommendedWeek = max(1, min(8, 8 - weeksOut))
+        }
 
         // Composite readiness score combining Academy (30%), Rules (20%), Plan (35%), Telemetry (15%)
         let academyRatio = Double(academyCompleted) / Double(max(1, academyTotal))
@@ -647,19 +721,23 @@ public enum CoachingAndRetentionEngine: Sendable {
 
         let nextTitle: String
         let nextDetail: String
-        if academyCompleted < 3 {
+        if hasRestThisWeek {
+            nextTitle = "Recovery Pass Active · Streak Protected"
+            nextDetail = "Intentional recovery locks in adaptation. Resume Week \(recommendedWeek) whenever you feel fresh."
+        } else if academyCompleted < 3 && profile.trainingMode == .racePrep {
             nextTitle = "Study 3 Station Tutorials"
             nextDetail = "Master SkiErg, Sled Push & Sled Pull standards in Coach → Tutorials to lock race-legal form."
-        } else if rulesPassed < rulesTotal {
-            nextTitle = "Pass the HYROX Rules Check"
-            nextDetail = "\(rulesPassed)/\(rulesTotal) rule scenarios cleared. Take 90s in HYROX 101 to avoid race-day penalties."
+        } else if rulesPassed < rulesTotal && profile.trainingMode == .racePrep {
+            nextTitle = "Pass the Rules Check"
+            nextDetail = "\(rulesPassed)/\(rulesTotal) rule scenarios cleared. Take 90s in Coach → Basics to avoid penalties."
         } else if currentWeekCount < clampedTarget {
             let remaining = clampedTarget - currentWeekCount
+            let streakCopy = streak > 0 ? "keep your \(streak)-week streak alive" : "start your weekly momentum streak"
             nextTitle = "Complete \(remaining) More Session\(remaining == 1 ? "" : "s") This Week"
-            nextDetail = "Jump into Week \(recommendedWeek) in the Coach tab or log a watch workout to keep your \(streak)-week streak alive."
+            nextDetail = "Jump into Week \(recommendedWeek) in the Coach tab or log a watch workout to \(streakCopy)."
         } else {
             nextTitle = "Weekly Target Hit · Review Week \(recommendedWeek)"
-            nextDetail = "All \(clampedTarget) weekly sessions logged. Stay fresh and sharpen Wall Ball splits or recovery."
+            nextDetail = "All \(clampedTarget) weekly sessions logged. Stay fresh and keep recovery sharp."
         }
 
         let milestones: [RetentionMilestone] = [

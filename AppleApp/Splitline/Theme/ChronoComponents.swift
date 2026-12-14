@@ -6,6 +6,7 @@ import SplitlineCore
 struct ChronoPanel<Content: View>: View {
     var elevated: Bool = false
     var padding: CGFloat = 16
+    var cornerRadius: CGFloat = SplitlineTheme.Radius.lg
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -13,14 +14,14 @@ struct ChronoPanel<Content: View>: View {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(elevated ? SplitlineTheme.surfaceElevated : SplitlineTheme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
                             colors: [
-                                Color.white.opacity(elevated ? 0.22 : 0.13),
-                                Color.white.opacity(0.04)
+                                Color.white.opacity(elevated ? 0.20 : 0.12),
+                                Color.white.opacity(0.03)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -28,6 +29,66 @@ struct ChronoPanel<Content: View>: View {
                         lineWidth: 0.75
                     )
             )
+    }
+}
+
+struct StatusBadge: View {
+    let text: String
+    var tint: Color = SplitlineTheme.volt
+    var filled: Bool = false
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+            .tracking(0.6)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .foregroundStyle(filled ? SplitlineTheme.obsidian : tint)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3.5)
+            .background(filled ? tint : tint.opacity(0.14))
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(filled ? Color.clear : tint.opacity(0.32), lineWidth: 0.5)
+            )
+    }
+}
+
+struct MetricWell: View {
+    let label: String
+    let value: String
+    var detail: String? = nil
+    var accent: Color = SplitlineTheme.chalk
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            MicroLabel(label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+            Text(value)
+                .font(SplitlineTheme.chronoDigits(17, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            if let detail, !detail.isEmpty {
+                Text(detail)
+                    .font(.caption2)
+                    .foregroundStyle(SplitlineTheme.slate)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(SplitlineTheme.surfaceInset)
+        .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous)
+                .strokeBorder(SplitlineTheme.hairline, lineWidth: 0.6)
+        )
     }
 }
 
@@ -136,13 +197,13 @@ struct PrecisionLoadBar: View {
             }
 
             GeometryReader { geo in
-                let fraction = min(1.0, max(0.05, Double(value) / 100.0))
+                let fraction = min(1.0, max(0.04, Double(value) / 100.0))
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(Color.white.opacity(0.07))
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                        .fill(SplitlineTheme.surfaceInset)
+                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
                         .fill(tint)
-                        .frame(width: geo.size.width * fraction)
+                        .frame(width: max(4, geo.size.width * fraction))
                     // 75% race-optimal threshold notch
                     Rectangle()
                         .fill(SplitlineTheme.chalk.opacity(0.45))
@@ -166,20 +227,23 @@ struct HardwareVoltButton: View {
             tapCount += 1
             action()
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 13, weight: .bold))
                 }
                 Text(title.uppercased())
                     .font(.system(size: 13, weight: .bold))
-                    .tracking(1.1)
+                    .tracking(1.0)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.76)
             }
             .foregroundStyle(SplitlineTheme.obsidian)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, minHeight: 18)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 13)
             .background(SplitlineTheme.volt)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous))
         }
         .buttonStyle(ChronoPressStyle())
         .sensoryFeedback(.impact(weight: .light), trigger: tapCount)
@@ -198,25 +262,25 @@ struct HardwareGhostButton: View {
             tapCount += 1
             action()
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 12, weight: .semibold))
                 }
                 Text(title.uppercased())
                     .font(.system(size: 12, weight: .semibold))
-                    .tracking(0.9)
+                    .tracking(0.8)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.75)
             }
             .foregroundStyle(tint)
             .frame(maxWidth: .infinity, minHeight: 18)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .padding(.vertical, 13)
             .background(SplitlineTheme.surfaceElevated)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous)
                     .strokeBorder(SplitlineTheme.hairlineStrong, lineWidth: 0.75)
             )
         }
@@ -229,9 +293,7 @@ struct ChronoReadinessDial: View {
     let score: Int
 
     private var tint: Color {
-        if score >= 75 { return SplitlineTheme.mint }
-        if score >= 55 { return SplitlineTheme.amber }
-        return SplitlineTheme.ember
+        SplitlineTheme.readinessColor(for: score)
     }
 
     private var progress: Double {
@@ -285,7 +347,7 @@ struct RaceAnatomyRibbon: View {
             let usableWidth = max(40, geo.size.width - spacing * CGFloat(max(0, plan.segments.count - 1)))
             HStack(spacing: spacing) {
                 ForEach(plan.segments) { seg in
-                    let w = max(2, usableWidth * (seg.targetDuration / total))
+                    let w = max(1.5, usableWidth * (seg.targetDuration / total))
                     RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                         .fill(seg.isCustomOverride ? SplitlineTheme.volt : SplitlineTheme.accent(for: seg.kind))
                         .frame(width: w, height: seg.kind.isRoxzone ? 6 : 10)
@@ -294,5 +356,6 @@ struct RaceAnatomyRibbon: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
         .frame(height: 10)
+        .clipped()
     }
 }

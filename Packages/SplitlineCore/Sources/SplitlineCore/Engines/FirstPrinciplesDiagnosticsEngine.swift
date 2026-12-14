@@ -156,13 +156,23 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
                 detail: "Your heart worked harder even as your pace slowed—usually caused by starting too fast, indoor heat, or under-hydrating."
             )
         } else if (pace2 - pace1) >= 12.0 && (hr2 - hr1) < 2.0 {
+            let paceSuffix = "at steady HR"
             return CardiacDecouplingReport(
                 firstHalfEF: ef1,
                 secondHalfEF: ef2,
                 decouplingPercent: roundedDecoupling,
                 bottleneckType: .peripheralMuscularFade,
-                headline: String(format: "Leg fatigue slowed runs (+%.0fs/km at steady HR)", pace2 - pace1),
+                headline: String(format: "Leg fatigue slowed runs (+%.0fs %@", pace2 - pace1, paceSuffix) + ")",
                 detail: "Your heart rate stayed under control while your pace dropped—a classic sign of heavy legs after sleds and lunges."
+            )
+        } else if decoupling >= 6.0 {
+            return CardiacDecouplingReport(
+                firstHalfEF: ef1,
+                secondHalfEF: ef2,
+                decouplingPercent: roundedDecoupling,
+                bottleneckType: .centralAerobicDrift,
+                headline: String(format: "%.1f%% late-race efficiency fade", roundedDecoupling),
+                detail: "Output per heartbeat drifted downward in the second half; steady opening pacing and cool hydration prevent this drop."
             )
         }
 
@@ -206,16 +216,20 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
 
         // 2. Opening-run overpacing tax
         let runs = session.segments.filter { $0.kind.isRun }.sorted { $0.order < $1.order }
-        if runs.count >= 4 {
-            let first2Avg = runs.prefix(2).compactMap(\.paceSecPerKm).reduce(0, +) / 2.0
-            let last2Avg = runs.suffix(2).compactMap(\.paceSecPerKm).reduce(0, +) / 2.0
-            if last2Avg - first2Avg > 12 {
+        let runPaces = runs.compactMap(\.paceSecPerKm)
+        if runs.count >= 4, runPaces.count >= 4 {
+            let first2 = runs.prefix(2).compactMap(\.paceSecPerKm)
+            let last2 = runs.suffix(2).compactMap(\.paceSecPerKm)
+            let first2Avg = first2.isEmpty ? 0 : first2.reduce(0, +) / Double(first2.count)
+            let last2Avg = last2.isEmpty ? 0 : last2.reduce(0, +) / Double(last2.count)
+            if first2Avg > 0, last2Avg - first2Avg > 12 {
                 let save = max(20, ((last2Avg - first2Avg) * Double(runs.count) * 0.25).rounded())
+                let stepDrop = useMetricUnits ? "5s/km" : "8s/mi"
                 items.append(
                     TimeGainROIItem(
                         id: "roi-pacing",
                         category: "PACING DISCIPLINE",
-                        title: "Hold back 5s/km on Runs 1–2",
+                        title: "Hold back \(stepDrop) on Runs 1–2",
                         recoverableSeconds: save,
                         action: "Starting at \(SplitlineFormatters.formatPace(first2Avg, useMetric: useMetricUnits)) slowed to \(SplitlineFormatters.formatPace(last2Avg, useMetric: useMetricUnits)); even pacing saves ~\(SplitlineFormatters.formatClock(save))."
                     )
@@ -227,13 +241,16 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
         let drift = PacingEngine.analyzeDrift(session: session)
         if let trigger = drift.worstTriggerStation, drift.worstDriftSecPerKm >= 8 {
             let save = max(20, (drift.worstDriftSecPerKm * 2.5).rounded())
+            let runDist = useMetricUnits ? "800 m" : "0.5 mi"
+            let driftVal = Int((useMetricUnits ? drift.worstDriftSecPerKm : drift.worstDriftSecPerKm * 1.60934).rounded())
+            let unit = useMetricUnits ? "s/km" : "s/mi"
             items.append(
                 TimeGainROIItem(
                     id: "roi-drift",
                     category: "TIRED-LEG RUNNING",
                     title: "Run stronger right after \(trigger.shortName)",
                     recoverableSeconds: save,
-                    action: "Practice 3× (\(trigger.shortName) → 800 m steady run) drills to cut your +\(Int(drift.worstDriftSecPerKm.rounded()))s/km pace drop in half."
+                    action: "Practice 3× (\(trigger.shortName) → \(runDist) steady run) drills to cut your +\(driftVal)\(unit) pace drop in half."
                 )
             )
         }
@@ -254,11 +271,13 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
         }
 
         if items.isEmpty {
+            let paceBump = useMetricUnits ? "3s/km" : "5s/mi"
+            let goalDist = useMetricUnits ? "10K" : "6.2 mi"
             items.append(
                 TimeGainROIItem(
                     id: "roi-next-tier",
                     category: "SPEED BUILDING",
-                    title: "Lower your 10K pace by 3s/km",
+                    title: "Lower your \(goalDist) pace by \(paceBump)",
                     recoverableSeconds: 45,
                     action: "Your splits are already steady; building threshold running speed can shave ~0:45 off your race."
                 )
@@ -280,12 +299,12 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
         let vo2 = load.latestVO2Max ?? profile.vo2Max
         let vo2Tier: String
         if let vo2 {
-            if vo2 >= 56 {
+            if vo2 >= 54 {
                 vo2Tier = "ELITE (\(String(format: "%.1f", vo2)))"
-            } else if vo2 >= 49 {
+            } else if vo2 >= 46 {
                 vo2Tier = "STRONG (\(String(format: "%.1f", vo2)))"
-            } else if vo2 >= 42 {
-                vo2Tier = "ABOVE AVG (\(String(format: "%.1f", vo2)))"
+            } else if vo2 >= 39 {
+                vo2Tier = "HEALTHY (\(String(format: "%.1f", vo2)))"
             } else {
                 vo2Tier = "BUILDING (\(String(format: "%.1f", vo2)))"
             }
@@ -304,11 +323,14 @@ public enum FirstPrinciplesDiagnosticsEngine: Sendable {
             polarizedGrade = "HARD-HEAVY MIX"
         }
 
-        let recentRuns = sessions.flatMap(\.segments).filter { $0.kind.isRun && ($0.averageHeartRate ?? 0) > 60 }
+        let recentRuns = sessions
+            .filter { !$0.isDemoData && $0.category != .runWalk }
+            .flatMap(\.segments)
+            .filter { $0.kind.isRun && $0.distanceMeters >= 500 && ($0.averageHeartRate ?? 0) > 60 }
         let efLabel: String
         if recentRuns.count >= 2 {
             let ef = averageEF(for: recentRuns)
-            efLabel = String(format: "%.3f m/s/beat", ef)
+            efLabel = String(format: "%.2f m/beat", ef)
         } else {
             efLabel = SplitlineFormatters.formatPace(profile.threshold10kPaceSecPerKm + 42, useMetric: profile.useMetricUnits) + " Z2 EST"
         }

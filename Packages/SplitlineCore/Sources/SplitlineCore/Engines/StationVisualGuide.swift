@@ -226,7 +226,7 @@ public enum StationVisualGuideEngine: Sendable {
             let reps = (division == .openWomen || division == .doublesWomen) ? 75 : 100
             let heightLabel: String = {
                 switch division {
-                case .openWomen, .doublesWomen:
+                case .openWomen, .doublesWomen, .proWomen:
                     return useMetric ? "2.70 m" : "9 ft"
                 default:
                     return useMetric ? "3.00 m" : "10 ft"

@@ -63,11 +63,15 @@ struct RootTabView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: appState.toastBanner)
-        .fullScreenCover(item: $state.activeLivePlan) { plan in
+        .fullScreenCover(item: $state.activeLivePlan, onDismiss: {
+            appState.flushPendingPresentation()
+        }) { plan in
             LiveRaceSessionView(plan: plan, autoAdvanceIntervals: appState.activeLiveAutoAdvance)
                 .environment(appState)
         }
-        .sheet(item: $state.newlyCompletedSession) { session in
+        .sheet(item: $state.newlyCompletedSession, onDismiss: {
+            appState.flushPendingPresentation()
+        }) { session in
             NavigationStack {
                 RaceDetailView(session: session)
                     .toolbar {
@@ -82,32 +86,44 @@ struct RootTabView: View {
             .environment(appState)
             .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $state.showingPaywall) {
+        .sheet(isPresented: $state.showingPaywall, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
             PaywallView()
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $state.showingComparison) {
+        .sheet(isPresented: $state.showingComparison, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
             RaceComparisonView()
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $state.showingPlaybook) {
+        .sheet(isPresented: $state.showingPlaybook, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
             RacePlaybookView()
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $state.showingBenchmarks) {
+        .sheet(isPresented: $state.showingBenchmarks, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
             StationBenchmarksView()
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $state.showingLogRace) {
+        .sheet(isPresented: $state.showingLogRace, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
             LogRaceSheet()
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
-        .sheet(item: $state.selectedDetailSession) { session in
+        .sheet(item: $state.selectedDetailSession, onDismiss: {
+            appState.flushPendingPresentation()
+        }) { session in
             NavigationStack {
                 RaceDetailView(session: session)
                     .toolbar {
@@ -122,42 +138,58 @@ struct RootTabView: View {
             .environment(appState)
             .preferredColorScheme(.dark)
         }
-        .sheet(item: $state.selectedTutorial) { tutorial in
+        .sheet(item: $state.selectedTutorial, onDismiss: {
+            appState.flushPendingPresentation()
+        }) { tutorial in
             StationTutorialSheet(tutorial: tutorial)
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $state.showingGlossary) {
+        .sheet(isPresented: $state.showingGlossary, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
             HyroxGlossarySheet()
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $state.showingVoiceLog) {
+        .sheet(isPresented: $state.showingVoiceLog, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
             VoiceQuickLogSheet()
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $state.showingBodyMetricsSheet) {
+        .sheet(isPresented: $state.showingBodyMetricsSheet, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
             BodyMetricsSheet()
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $state.showingDoublesStrategist) {
+        .sheet(isPresented: $state.showingDoublesStrategist, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
             DoublesStrategistSheet()
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $state.showingQuickWinSheet) {
+        .sheet(isPresented: $state.showingQuickWinSheet, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
             QuickWinWorkoutSheet()
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $state.showingEquipmentSheet) {
+        .sheet(isPresented: $state.showingEquipmentSheet, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
             EquipmentSetupSheet()
                 .environment(appState)
                 .preferredColorScheme(.dark)
         }
-        .fullScreenCover(isPresented: $state.showingOnboarding) {
+        .fullScreenCover(isPresented: $state.showingOnboarding, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
             OnboardingFlowView()
                 .environment(appState)
                 .preferredColorScheme(.dark)

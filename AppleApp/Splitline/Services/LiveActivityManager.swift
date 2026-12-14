@@ -6,6 +6,7 @@ import SplitlineCore
 @MainActor
 final class LiveActivityManager {
     private var currentActivityID: String?
+    private var lastLifecycleTask: Task<Void, Never>?
 
     func start(plan: RacePlan, segmentIndex: Int, startDate: Date) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -26,6 +27,17 @@ final class LiveActivityManager {
         )
 
         do {
+            // End any orphaned activities before starting a fresh one
+            let existingIDs = Activity<SplitlineLiveAttributes>.activities.map(\.id)
+            if !existingIDs.isEmpty {
+                let prev = lastLifecycleTask
+                lastLifecycleTask = Task.detached {
+                    await prev?.value
+                    for staleID in existingIDs {
+                        await Self.performEnd(id: staleID)
+                    }
+                }
+            }
             let activity = try Activity.request(
                 attributes: attributes,
                 content: .init(state: state, staleDate: nil),
@@ -56,16 +68,22 @@ final class LiveActivityManager {
             isPaused: isPaused,
             pausedElapsedSec: Int(pausedElapsed.rounded())
         )
-        Task.detached {
+        let prev = lastLifecycleTask
+        lastLifecycleTask = Task.detached {
+            await prev?.value
             await Self.performUpdate(id: id, state: state)
         }
     }
 
     func end() {
-        guard let id = currentActivityID else { return }
+        let id = currentActivityID
         currentActivityID = nil
-        Task.detached {
-            await Self.performEnd(id: id)
+        let prev = lastLifecycleTask
+        lastLifecycleTask = Task.detached {
+            await prev?.value
+            if let id {
+                await Self.performEnd(id: id)
+            }
         }
     }
 
@@ -93,7 +111,7 @@ final class LiveActivityManager {
     ) -> SplitlineLiveAttributes.ContentState {
         let cat: String = switch segment.kind {
         case .run: "run"
-        case .roxzone: "roxzone"
+        case .roxzone, .recovery: "roxzone"
         case .station: "station"
         }
         return SplitlineLiveAttributes.ContentState(

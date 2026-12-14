@@ -4,6 +4,7 @@ import SplitlineCore
 struct EquipmentSetupSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    @State private var expandedStation: HybridStation? = nil
 
     var body: some View {
         NavigationStack {
@@ -122,6 +123,7 @@ struct EquipmentSetupSheet: View {
                                 Text(area.displayName)
                                     .font(.caption.weight(.semibold))
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
                                 Spacer()
                             }
                             .foregroundStyle(isSelected ? SplitlineTheme.obsidian : SplitlineTheme.chalk)
@@ -161,33 +163,57 @@ struct EquipmentSetupSheet: View {
                             useMetric: appState.profile.useMetricUnits,
                             activeJoints: appState.profile.activeJointFlags
                         )
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(st.displayName)
-                                    .font(SplitlineTheme.chronoDigits(11, weight: .bold))
-                                    .foregroundStyle(SplitlineTheme.slate)
-                                if swapped.isJointModified {
-                                    Text("JOINT-SAFE")
-                                        .font(SplitlineTheme.chronoDigits(8.5, weight: .bold))
-                                        .foregroundStyle(SplitlineTheme.obsidian)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1.5)
-                                        .background(SplitlineTheme.mint)
-                                        .clipShape(Capsule())
+                        let isExpanded = expandedStation == st
+                        VStack(alignment: .leading, spacing: 10) {
+                            Button {
+                                withAnimation(.snappy(duration: 0.22)) {
+                                    expandedStation = isExpanded ? nil : st
                                 }
-                                Spacer()
-                                Text(swapped.substituteSpec)
-                                    .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
-                                    .foregroundStyle(SplitlineTheme.cyan)
-                                    .lineLimit(1)
+                            } label: {
+                                HStack(alignment: .center, spacing: 10) {
+                                    VariationMiniDiagramBadge(
+                                        pattern: swapped.movementPattern,
+                                        isJointModified: swapped.isJointModified
+                                    )
+
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 6) {
+                                            Text(st.shortName)
+                                                .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                                .foregroundStyle(SplitlineTheme.slate)
+                                                .lineLimit(1)
+                                            if swapped.isJointModified {
+                                                StatusBadge(text: "JOINT-SAFE", tint: SplitlineTheme.mint, filled: true)
+                                            }
+                                            Spacer()
+                                            Text(swapped.substituteSpec)
+                                                .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                                .foregroundStyle(SplitlineTheme.cyan)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.8)
+                                        }
+                                        Text(swapped.substituteTitle)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(SplitlineTheme.chalk)
+                                            .lineLimit(2)
+                                            .multilineTextAlignment(.leading)
+                                        Text(swapped.coachingCue)
+                                            .font(.caption2)
+                                            .foregroundStyle(SplitlineTheme.slate)
+                                            .lineLimit(isExpanded ? nil : 2)
+                                            .multilineTextAlignment(.leading)
+                                    }
+
+                                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(SplitlineTheme.slateMuted)
+                                }
                             }
-                            Text(swapped.substituteTitle)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(SplitlineTheme.chalk)
-                            Text(swapped.coachingCue)
-                                .font(.caption2)
-                                .foregroundStyle(SplitlineTheme.slate)
-                                .fixedSize(horizontal: false, vertical: true)
+                            .buttonStyle(.plain)
+
+                            if isExpanded {
+                                VariationFormVisualCard(swap: swapped, showCompactHeader: true)
+                            }
                         }
                         .padding(12)
                         if idx < HybridStation.allCases.count - 1 {

@@ -18,6 +18,7 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
     }
 
     var onSessionReceived: ((WatchCompletedSessionPayload) -> Void)?
+    var onWatchBecameReady: (() -> Void)?
 
     override init() {
         super.init()
@@ -36,7 +37,8 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
         roxAlertSeconds: Int = 25,
         coachEnabled: Bool = true,
         mode: String? = nil,
-        label: String? = nil
+        label: String? = nil,
+        z5Bpm: Int? = nil
     ) -> Bool {
         guard WCSession.isSupported() else { return false }
         let session = WCSession.default
@@ -52,7 +54,8 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
                 roxAlertSeconds: roxAlertSeconds,
                 coachEnabled: coachEnabled,
                 mode: mode,
-                label: label
+                label: label,
+                z5Bpm: z5Bpm
             )
             try session.updateApplicationContext(["splitline_plan_v1": payloadData])
             if session.isReachable {
@@ -81,6 +84,26 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
                 self.statusMessage = error.localizedDescription
             } else if paired && installed {
                 self.statusMessage = reachable ? "Apple Watch Ready" : "Apple Watch Paired"
+                self.onWatchBecameReady?()
+            } else if paired {
+                self.statusMessage = "Install Watch App on Watch"
+            } else {
+                self.statusMessage = "No Apple Watch Paired"
+            }
+        }
+    }
+
+    nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
+        let paired = session.isPaired
+        let installed = session.isWatchAppInstalled
+        let reachable = session.isReachable
+        Task { @MainActor in
+            self.isPaired = paired
+            self.isWatchAppInstalled = installed
+            self.isReachable = reachable
+            if paired && installed {
+                self.statusMessage = reachable ? "Apple Watch Ready" : "Apple Watch Paired"
+                self.onWatchBecameReady?()
             } else if paired {
                 self.statusMessage = "Install Watch App on Watch"
             } else {

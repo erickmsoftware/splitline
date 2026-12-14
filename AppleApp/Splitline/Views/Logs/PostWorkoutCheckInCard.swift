@@ -7,6 +7,8 @@ struct PostWorkoutCheckInCard: View {
 
     @State private var selectedEffort: WorkoutEffortFeedback = .justRight
     @State private var selectedJoints: Set<JointCheckArea> = [.allGood]
+    @State private var isEditing = false
+    @State private var hasSeeded = false
 
     private var existingCheckIn: PostWorkoutCheckIn? {
         appState.postWorkoutCheckIns.first { $0.sessionID == session.id }
@@ -15,21 +17,22 @@ struct PostWorkoutCheckInCard: View {
     var body: some View {
         ChronoPanel(elevated: true) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
+                HStack(spacing: 8) {
                     MicroLabel("2-TAP RECOVERY & ADAPTATION CHECK", color: SplitlineTheme.mint)
                     Spacer()
                     if let saved = existingCheckIn {
-                        Text("SAVED · \(saved.effort.badge)")
-                            .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                            .foregroundStyle(SplitlineTheme.obsidian)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(SplitlineTheme.mint)
-                            .clipShape(Capsule())
+                        StatusBadge(text: "SAVED · \(saved.effort.badge)", tint: SplitlineTheme.mint, filled: true)
+                        Button(isEditing ? "Done" : "Edit") {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                isEditing.toggle()
+                            }
+                        }
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(SplitlineTheme.volt)
                     }
                 }
 
-                if let saved = existingCheckIn {
+                if let saved = existingCheckIn, !isEditing {
                     let jointNames = saved.flaggedJoints.isEmpty
                         ? "All joints felt good"
                         : saved.flaggedJoints.map(\.displayName).joined(separator: ", ")
@@ -109,9 +112,21 @@ struct PostWorkoutCheckInCard: View {
                                 effort: selectedEffort,
                                 joints: joints
                             )
+                            isEditing = false
                         }
                     }
                 }
+            }
+        }
+        .onAppear {
+            guard !hasSeeded else { return }
+            hasSeeded = true
+            if let saved = existingCheckIn {
+                selectedEffort = saved.effort
+                selectedJoints = saved.flaggedJoints.isEmpty ? [.allGood] : Set(saved.flaggedJoints)
+            } else {
+                let active = appState.profile.activeJointFlags.filter { $0 != .allGood }
+                selectedJoints = active.isEmpty ? [.allGood] : Set(active)
             }
         }
     }

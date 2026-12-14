@@ -44,12 +44,19 @@ public struct ParsedQuickLog: Hashable, Codable, Sendable {
 
     public func toRaceSession(profile: AthleteProfile, source: SessionSource = .manual) -> RaceSession {
         let effectiveRuns = max(1, min(8, runCount))
-        let stations = detectedStations.isEmpty ? [.skiErg, .sledPush] : detectedStations
+        let stations = detectedStations
         let roxEach = 22.0
         let totalRox = Double(stations.count) * roxEach
         let runTotal = Double(effectiveRuns) * runPaceSecPerKm
-        let remainingStationTime = max(Double(stations.count) * 90.0, totalDurationSeconds - runTotal - totalRox)
-        let eachStationTime = remainingStationTime / Double(max(1, stations.count))
+        let remainingStationTime: TimeInterval = stations.isEmpty
+            ? 0
+            : max(Double(stations.count) * 90.0, totalDurationSeconds - runTotal - totalRox)
+        let eachStationTime = stations.isEmpty
+            ? 0
+            : remainingStationTime / Double(stations.count)
+        let runDurationEach = stations.isEmpty && totalDurationSeconds > 0
+            ? max(90.0, totalDurationSeconds / Double(effectiveRuns))
+            : runPaceSecPerKm
 
         var segments: [RecordedSegment] = []
         var order = 1
@@ -65,7 +72,7 @@ public struct ParsedQuickLog: Hashable, Codable, Sendable {
                         specLabel: profile.useMetricUnits ? "1,000 m" : "0.62 mi",
                         distanceMeters: 1000,
                         targetDuration: profile.threshold10kPaceSecPerKm + 14,
-                        actualDuration: runPaceSecPerKm
+                        actualDuration: runDurationEach
                     )
                 )
                 order += 1
@@ -112,7 +119,8 @@ public struct ParsedQuickLog: Hashable, Codable, Sendable {
             targetDuration: targetSum,
             segments: segments,
             notes: notes.isEmpty ? rawTranscript : notes,
-            rpe: rpe
+            rpe: rpe,
+            category: .trainingBrick
         )
     }
 }
@@ -121,19 +129,19 @@ public enum QuickLogNLPParser: Sendable {
     public static func parse(_ transcript: String, profile: AthleteProfile) -> ParsedQuickLog {
         let lower = transcript.lowercased()
 
-        // 1. Stations detection
+        // 1. Stations detection using whole-word regex boundaries (avoids matching "skip", "throw", "double unders")
         var stations: [HybridStation] = []
         let mappings: [(HybridStation, [String])] = [
-            (.skiErg, ["ski erg", "skierg", "ski"]),
-            (.sledPush, ["sled push", "push sled", "prowler"]),
-            (.sledPull, ["sled pull", "pull sled", "rope pull"]),
-            (.burpeeBroadJump, ["burpee broad", "bbj", "burpees", "burpee"]),
-            (.row, ["rowerg", "rowing", "row"]),
-            (.farmersCarry, ["farmers carry", "farmer carry", "farmers", "kettlebell carry"]),
-            (.sandbagLunges, ["sandbag lunge", "lunges", "lunge", "sandbag"]),
-            (.wallBalls, ["wall ball", "wallball", "wall balls"])
+            (.skiErg, [#"ski\s?erg"#, #"skierg"#, #"concept2 ski"#, #"ski machine"#]),
+            (.sledPush, [#"sled\s+push"#, #"push\s+sled"#, #"prowler"#]),
+            (.sledPull, [#"sled\s+pull"#, #"pull\s+sled"#, #"rope\s+pull"#]),
+            (.burpeeBroadJump, [#"burpee\s+broad"#, #"bbj"#, #"burpees?"#]),
+            (.row, [#"row\s?erg"#, #"rowing"#, #"erg\s+row"#, #"row\s+\d"#, #"^\s*row\b"#]),
+            (.farmersCarry, [#"farmers?\s+carry"#, #"farmers"#, #"kettlebell\s+carry"#]),
+            (.sandbagLunges, [#"sandbag\s+lunges?"#, #"walking\s+lunges?"#, #"lunges?"#, #"sandbag"#]),
+            (.wallBalls, [#"wall\s?balls?"#])
         ]
-        for (station, keywords) in mappings where keywords.contains(where: { lower.contains($0) }) {
+        for (station, patterns) in mappings where matchesAnyWordPattern(patterns, in: lower) {
             stations.append(station)
         }
 
@@ -143,15 +151,21 @@ public enum QuickLogNLPParser: Sendable {
             format = .fullRace
         } else if lower.contains("half sim") || lower.contains("half") || stations.count == 4 {
             format = .halfSim
-        } else if lower.contains("double") {
+        } else if lower.contains("doubles") && !lower.contains("double under") {
             format = .doubles
         } else {
             format = .compromisedIntervals
         }
 
-        // 3. Detect run count ("4x1k", "4 rounds", "8 runs")
-        var runCount = format == .fullRace ? 8 : (format == .halfSim ? 4 : max(2, stations.count))
-        if let roundMatch = firstIntMatch(in: lower, patterns: [#"(\d+)\s*(?:x|×|rounds?|runs?|km|k\b)"#]) {
+        // 3. Detect run count ("4x1k", "4 rounds", "8 runs") without matching rep sets like "3x20 wall balls"
+        var runCount = format == .fullRace ? 8 : (format == .halfSim ? 4 : max(1, stations.count))
+        if let roundMatch = firstIntMatch(
+            in: lower,
+            patterns: [
+                #"(\d+)\s*[x×]\s*(?:1\s*k|1000\s*m|800\s*m|600\s*m|500\s*m|0\.\d+\s*mi)"#,
+                #"(\d+)\s*(?:rounds?|runs?|laps?)\b"#
+            ]
+        ) {
             runCount = max(1, min(8, roundMatch))
         }
 
@@ -161,20 +175,22 @@ public enum QuickLogNLPParser: Sendable {
             paceSecPerKm = pace
         }
 
-        // 5. Detect total duration ("34 min", "42m", "1:18:30", "1h 15m")
-        let defaultDuration = Double(runCount) * paceSecPerKm + Double(max(1, stations.count)) * 185.0
+        // 5. Detect total duration ("34 min", "34:10", "42m", "1:18:30", "1h 15m")
+        let defaultDuration = Double(runCount) * paceSecPerKm + Double(stations.count) * 185.0
         let totalDuration = extractDurationSeconds(in: lower) ?? defaultDuration
 
-        // 6. Detect RPE ("rpe 8", "effort 9/10")
-        let rpe = max(3, min(10, firstIntMatch(in: lower, patterns: [#"rpe\s*(?:of\s*)?(\d{1,2})"#, #"(\d{1,2})\s*/\s*10"#]) ?? 8))
+        // 6. Detect RPE ("rpe 8", "rpe: 8/10", "effort 9/10")
+        let rpe = max(3, min(10, firstIntMatch(in: lower, patterns: [#"rpe[:\s]*(?:of\s*)?(\d{1,2})"#, #"(\d{1,2})\s*/\s*10"#]) ?? 8))
 
         let title: String
-        if stations.count == 1 {
+        if stations.isEmpty {
+            title = "\(runCount)× Hybrid Run Flow"
+        } else if stations.count == 1 {
             title = "\(stations[0].shortName) Compromised Brick"
         } else if stations.count >= 2 && stations.count <= 3 {
             title = "\(stations.map(\.shortName).joined(separator: " + ")) Brick"
         } else {
-            title = "\(format.shortLabel) Training Session"
+            title = "\(format.shortLabel(useMetric: profile.useMetricUnits)) Training Session"
         }
 
         return ParsedQuickLog(
@@ -188,6 +204,17 @@ public enum QuickLogNLPParser: Sendable {
             rpe: rpe,
             notes: transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         )
+    }
+
+    private static func matchesAnyWordPattern(_ patterns: [String], in text: String) -> Bool {
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        for p in patterns {
+            guard let regex = try? NSRegularExpression(pattern: "\\b(?:\(p))\\b", options: [.caseInsensitive]) else { continue }
+            if regex.firstMatch(in: text, options: [], range: range) != nil {
+                return true
+            }
+        }
+        return false
     }
 
     private static func firstIntMatch(in text: String, patterns: [String]) -> Int? {
@@ -252,8 +279,24 @@ public enum QuickLogNLPParser: Sendable {
         if let mins = firstIntMatch(in: text, patterns: [#"(\d{1,3})\s*(?:min|minutes?)"#]) {
             return TimeInterval(mins * 60)
         }
-        let standardDistances: Set<Int> = [25, 50, 80, 100, 150, 200, 300, 400, 500, 600, 800, 1000]
-        if let regex = try? NSRegularExpression(pattern: #"\b(\d{2,3})\s*m\b"#, options: [.caseInsensitive]) {
+        // Parse MM:SS standalone total workout durations >= 11:00 (e.g. "34:10")
+        if let regex = try? NSRegularExpression(pattern: #"\b(\d{2}):(\d{2})\b"#) {
+            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+            for match in regex.matches(in: text, options: [], range: range) {
+                if let rM = Range(match.range(at: 1), in: text),
+                   let rS = Range(match.range(at: 2), in: text),
+                   let m = Int(text[rM]),
+                   let s = Int(text[rS]),
+                   m >= 11, s < 60 {
+                    return TimeInterval(m * 60 + s)
+                }
+            }
+        }
+        let standardDistances: Set<Int> = [25, 50, 60, 75, 80, 100, 150, 200, 300, 400, 500, 600, 800, 1000]
+        if let regex = try? NSRegularExpression(
+            pattern: #"\b(\d{2,3})\s*m\b(?!\s*(?:sled|lunge|carry|burpee|row|ski|ball|walk|run|jog|of\b))"#,
+            options: [.caseInsensitive]
+        ) {
             let range = NSRange(text.startIndex..<text.endIndex, in: text)
             for match in regex.matches(in: text, options: [], range: range) {
                 if let r = Range(match.range(at: 1), in: text),

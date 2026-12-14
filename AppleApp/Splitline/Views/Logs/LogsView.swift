@@ -190,26 +190,27 @@ struct LogsView: View {
                         let durations = chronological.map(\.totalDuration).filter { $0.isFinite && $0 >= 0 }
                         let rawMin = durations.min() ?? 4000
                         let rawMax = durations.max() ?? 5000
-                        let minSec = max(0, rawMin - 60)
-                        let maxSec = max(minSec + 60, rawMax + 60)
+                        let maxSec = rawMax + 60
+                        let span = max(120, maxSec - max(0, rawMin - 60))
                         Chart {
                             ForEach(Array(chronological.enumerated()), id: \.element.id) { idx, item in
+                                let fasterVal = maxSec - item.totalDuration
                                 LineMark(
                                     x: .value("Race", idx),
-                                    y: .value("Time", item.totalDuration)
+                                    y: .value("Faster", fasterVal)
                                 )
                                 .foregroundStyle(SplitlineTheme.cyan)
                                 .lineStyle(StrokeStyle(lineWidth: 2))
 
                                 PointMark(
                                     x: .value("Race", idx),
-                                    y: .value("Time", item.totalDuration)
+                                    y: .value("Faster", fasterVal)
                                 )
                                 .foregroundStyle(item.id == fastestFullRaceID ? SplitlineTheme.volt : SplitlineTheme.cyan)
                                 .symbolSize(item.id == fastestFullRaceID ? 50 : 28)
                             }
                         }
-                        .chartYScale(domain: minSec...maxSec)
+                        .chartYScale(domain: 0...span)
                         .chartXAxis(.hidden)
                         .chartYAxis(.hidden)
                         .frame(height: 38)
@@ -227,7 +228,7 @@ struct LogsView: View {
                     selectedFilter = nil
                 }
                 ForEach(RaceFormat.allCases) { fmt in
-                    chipButton(title: fmt.shortLabel, isSelected: selectedFilter == fmt) {
+                    chipButton(title: fmt.shortLabel(useMetric: appState.profile.useMetricUnits), isSelected: selectedFilter == fmt) {
                         selectedFilter = fmt
                     }
                 }
@@ -293,7 +294,9 @@ struct LogsView: View {
                 HStack(spacing: 10) {
                     Text(session.date.formatted(date: .abbreviated, time: .omitted))
                     Text("·")
-                    Text("PACE DROP +\(Int(drift.averageDriftSecPerKm.rounded()))s/km")
+                    let paceFactor = appState.profile.useMetricUnits ? 1.0 : 1.60934
+                    let paceUnit = appState.profile.useMetricUnits ? "km" : "mi"
+                    Text("PACE DROP +\(Int((drift.averageDriftSecPerKm * paceFactor).rounded()))s/\(paceUnit)")
                         .foregroundStyle(drift.averageDriftSecPerKm > 12 ? SplitlineTheme.ember : SplitlineTheme.mint)
                 }
                 .font(.caption)

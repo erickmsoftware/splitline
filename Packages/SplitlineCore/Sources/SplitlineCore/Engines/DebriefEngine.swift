@@ -17,25 +17,32 @@ public enum DebriefEngine {
         let roxHeadline = roxDelta > 15
             ? "Roxzone transitions cost \(Int(roxDelta.rounded()))s over plan"
             : "Crisp transition discipline across \(roxCount) Roxzone gates"
+        let roxDist = useMetricUnits ? "30 m" : "33 yd"
         let roxAction = roxDelta > 15
-            ? "Rehearse jogging the final 30 m out of every station and locking watch lap presses in one stride to shave ~\(Int(max(20, roxDelta * 0.7).rounded()))s."
+            ? "Rehearse jogging the final \(roxDist) out of every station and locking watch lap presses in one stride to shave ~\(Int(max(20, roxDelta * 0.7).rounded()))s."
             : "Transition time is race-sharp. Keep your first 80 m out of each station controlled so HR settles before hitting goal pace."
 
         // 2. Compromised Run Trigger Diagnostic
+        let paceUnit = useMetricUnits ? "s/km" : "s/mi"
+        let paceFactor = useMetricUnits ? 1.0 : 1.60934
         let triggerName = drift.worstTriggerStation?.displayName ?? "Mid-Race Stations"
-        let driftRounded = Int(drift.worstDriftSecPerKm.rounded())
-        let driftCallout = "\(driftRounded >= 0 ? "+" : "")\(driftRounded)s/km worst fade"
+        let driftRounded = Int((drift.worstDriftSecPerKm * paceFactor).rounded())
+        let avgDriftRounded = Int((drift.averageDriftSecPerKm * paceFactor).rounded())
+        let driftCallout = "\(driftRounded >= 0 ? "+" : "")\(driftRounded)\(paceUnit) worst fade"
         let driftHeadline = drift.worstTriggerStation != nil
             ? "\(triggerName) triggered your steepest run fade"
-            : "Compromised run variance averaged \(Int(drift.averageDriftSecPerKm.rounded()))s/km"
-        let driftAction = "Run a 4× (Heavy \(triggerName) → 800 m at target pace) brick session once weekly to raise quad clearance under peak lactate."
+            : "Compromised run variance averaged \(avgDriftRounded)\(paceUnit)"
+        let brickDist = useMetricUnits ? "800 m" : "0.5 mi"
+        let driftAction = "Run a 4× (Heavy \(triggerName) → \(brickDist) at target pace) brick session once weekly to raise quad clearance under peak lactate."
 
         // 3. Pacing & Station Execution Split
         let firstHalfRuns = Array(runs.prefix(max(1, runs.count / 2)))
         let secondHalfRuns = Array(runs.dropFirst(max(1, runs.count / 2)))
-        let firstAvg = firstHalfRuns.compactMap(\.paceSecPerKm).reduce(0, +) / Double(max(1, firstHalfRuns.count))
-        let secondAvg = secondHalfRuns.compactMap(\.paceSecPerKm).reduce(0, +) / Double(max(1, secondHalfRuns.count))
-        let halfFade = secondAvg - firstAvg
+        let firstPaces = firstHalfRuns.compactMap(\.paceSecPerKm)
+        let secondPaces = secondHalfRuns.compactMap(\.paceSecPerKm)
+        let firstAvg = firstPaces.isEmpty ? 0 : firstPaces.reduce(0, +) / Double(firstPaces.count)
+        let secondAvg = secondPaces.isEmpty ? 0 : secondPaces.reduce(0, +) / Double(secondPaces.count)
+        let halfFade = (!firstPaces.isEmpty && !secondPaces.isEmpty) ? (secondAvg - firstAvg) : 0
 
         let slowestStation = stations.max { $0.delta < $1.delta }
         let pacingCallout: String
@@ -43,9 +50,12 @@ public enum DebriefEngine {
         let pacingAction: String
 
         if halfFade > 14 {
+            let halfFadeScaled = Int((halfFade * paceFactor).rounded())
+            let bankRange = useMetricUnits ? "4–6 s/km" : "7–10 s/mi"
+            let finalDist = useMetricUnits ? "2 km" : "1.2 mi"
             pacingCallout = "\(SplitlineFormatters.formatPace(firstAvg, useMetric: useMetricUnits)) → \(SplitlineFormatters.formatPace(secondAvg, useMetric: useMetricUnits))"
-            pacingHeadline = "Opening runs \(Int(halfFade.rounded()))s/km hotter than back half"
-            pacingAction = "Bank 4-6s/km slower on Runs 1-2 to preserve glycogen for Runs 6-8; negative-splitting the final 2 km yields a faster net finish."
+            pacingHeadline = "Opening runs \(halfFadeScaled)\(paceUnit) hotter than back half"
+            pacingAction = "Bank \(bankRange) slower on Runs 1–2 to preserve glycogen late; negative-splitting the final \(finalDist) yields a faster finish."
         } else if let st = slowestStation, st.delta > 12 {
             pacingCallout = "\(st.title) \(SplitlineFormatters.formatDelta(st.delta))"
             pacingHeadline = "\(st.title) was the largest single-station bottleneck"

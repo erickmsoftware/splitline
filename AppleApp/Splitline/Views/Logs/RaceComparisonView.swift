@@ -22,12 +22,14 @@ struct RaceComparisonView: View {
     }
 
     private var olderSession: RaceSession? {
-        if let olderID, let found = candidateSessions.first(where: { $0.id == olderID }) {
+        let newerIDResolved = newerSession?.id
+        if let olderID, olderID != newerIDResolved,
+           let found = candidateSessions.first(where: { $0.id == olderID }) {
             return found
         }
-        let fullRaces = candidateSessions.filter { $0.format == .fullRace }
-        if fullRaces.count >= 2 { return fullRaces[1] }
-        return candidateSessions.dropFirst().first
+        let fullRaces = candidateSessions.filter { $0.format == .fullRace && $0.id != newerIDResolved }
+        if let first = fullRaces.first { return first }
+        return candidateSessions.first(where: { $0.id != newerIDResolved })
     }
 
     var body: some View {
@@ -72,9 +74,15 @@ struct RaceComparisonView: View {
         HStack(spacing: 10) {
             sessionPickerMenu(title: "NEWER", session: newerSession, tint: SplitlineTheme.volt) { chosen in
                 newerID = chosen.id
+                if olderID == chosen.id {
+                    olderID = candidateSessions.first(where: { $0.id != chosen.id })?.id
+                }
             }
             sessionPickerMenu(title: "BASELINE", session: olderSession, tint: SplitlineTheme.cyan) { chosen in
                 olderID = chosen.id
+                if newerID == chosen.id {
+                    newerID = candidateSessions.first(where: { $0.id != chosen.id })?.id
+                }
             }
         }
     }
@@ -157,24 +165,26 @@ struct RaceComparisonView: View {
 
     private func runCurveOverlayCard(_ summary: RaceComparisonSummary) -> some View {
         let runRows = summary.rows.filter { $0.kind.isRun }
+        let unitFactor = appState.profile.useMetricUnits ? 1.0 : 1.60934
+        let unitSuffix = appState.profile.useMetricUnits ? "km" : "mi"
         return ChronoPanel {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        MicroLabel("RUN PACE OVERLAY")
+                        MicroLabel("RUN PACE OVERLAY · FASTER ↓")
                         Text("Newer (Volt) vs. Baseline (Cyan)")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
                     }
                     Spacer()
-                    let driftDelta = Int(summary.driftDeltaSecPerKm.rounded())
-                    Text("DRIFT \(driftDelta <= 0 ? "" : "+")\(driftDelta)s/km")
+                    let driftDelta = Int((summary.driftDeltaSecPerKm * unitFactor).rounded())
+                    Text("DRIFT \(driftDelta <= 0 ? "" : "+")\(driftDelta)s/\(unitSuffix)")
                         .font(SplitlineTheme.chronoDigits(11, weight: .bold))
                         .foregroundStyle(driftDelta <= 0 ? SplitlineTheme.mint : SplitlineTheme.ember)
                 }
 
                 if runRows.count >= 2 {
-                    let allDurations = runRows.flatMap { [$0.newerDuration, $0.olderDuration] }.filter { $0.isFinite && $0 >= 0 }
+                    let allDurations = runRows.flatMap { [$0.newerDuration * unitFactor, $0.olderDuration * unitFactor] }.filter { $0.isFinite && $0 >= 0 }
                     let rawMin = allDurations.min() ?? 240
                     let rawMax = allDurations.max() ?? 330
                     let minY = max(0, rawMin - 18)
@@ -184,7 +194,7 @@ struct RaceComparisonView: View {
                         ForEach(runRows) { row in
                             LineMark(
                                 x: .value("Run", row.code),
-                                y: .value("Baseline", row.olderDuration),
+                                y: .value("Baseline", row.olderDuration * unitFactor),
                                 series: .value("Session", "Baseline")
                             )
                             .foregroundStyle(SplitlineTheme.cyan.opacity(0.8))
@@ -193,7 +203,7 @@ struct RaceComparisonView: View {
 
                             LineMark(
                                 x: .value("Run", row.code),
-                                y: .value("Newer", row.newerDuration),
+                                y: .value("Newer", row.newerDuration * unitFactor),
                                 series: .value("Session", "Newer")
                             )
                             .foregroundStyle(SplitlineTheme.volt)

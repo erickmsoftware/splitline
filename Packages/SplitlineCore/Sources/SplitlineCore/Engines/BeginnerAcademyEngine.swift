@@ -646,6 +646,8 @@ public enum BeginnerAcademyEngine: Sendable {
             return "First 200 m feels heavy—shorten stride, relax shoulders, then lock into target pace."
         case .roxzone:
             return "Clock is rolling: jog smoothly, spot your station lane early, and clear one transition step."
+        case .recovery:
+            return "Walk upright, relax shoulders, breathe deep in through your nose and long out through your mouth."
         case .station(let station):
             switch station {
             case .skiErg:

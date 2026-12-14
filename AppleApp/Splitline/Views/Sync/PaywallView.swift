@@ -6,6 +6,7 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedProductID: String = StoreKitManager.annualProductID
+    @State private var showingManageSubscriptions = false
 
     var body: some View {
         NavigationStack {
@@ -13,8 +14,12 @@ struct PaywallView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     headerBlock
                     featureMatrix
-                    pricingOptions
-                    ctaBlock
+                    if appState.storeKit.effectiveProAccess {
+                        proActiveCard
+                    } else {
+                        pricingOptions
+                        ctaBlock
+                    }
                     #if DEBUG
                     debugToggle
                     #endif
@@ -27,6 +32,37 @@ struct PaywallView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close") { dismiss() }
                         .foregroundStyle(SplitlineTheme.slate)
+                }
+            }
+            .manageSubscriptionsSheet(isPresented: $showingManageSubscriptions)
+            .task {
+                if appState.storeKit.products.isEmpty && !appState.storeKit.isLoading {
+                    await appState.storeKit.loadProducts()
+                }
+            }
+        }
+    }
+
+    private var proActiveCard: some View {
+        ChronoPanel(elevated: true) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    MicroLabel("SUBSCRIPTION STATUS", color: SplitlineTheme.mint)
+                    Spacer()
+                    StatusBadge(text: "PRO ACTIVE", tint: SplitlineTheme.mint, filled: true)
+                }
+                Text("All Watch Pacing Sync, Station Benchmarks, Voice Logging & Recovery Diagnostics are unlocked.")
+                    .font(.caption)
+                    .foregroundStyle(SplitlineTheme.chalk)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 10) {
+                    HardwareGhostButton(title: "Manage Plan", systemImage: "gearshape", tint: SplitlineTheme.cyan) {
+                        showingManageSubscriptions = true
+                    }
+                    HardwareVoltButton(title: "Done") {
+                        dismiss()
+                    }
                 }
             }
         }

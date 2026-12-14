@@ -81,10 +81,23 @@ public enum StationBenchmarkEngine: Sendable {
         var bestFullRace: TimeInterval?
         var bestRoxzone: TimeInterval?
 
-        for session in sessions {
-            if session.format == .fullRace {
+        let userIsTeam = (division == .doublesMen || division == .doublesWomen || division == .doublesMixed || division == .relay)
+        let realSessions = sessions.filter { !$0.isDemoData }
+        let pool = realSessions.isEmpty ? sessions : realSessions
+        for session in pool {
+            let categoryEligible = (session.category == .officialRaceSim || session.category == .trainingBrick || session.category == .doublesRace)
+            guard categoryEligible else { continue }
+            let sessionIsTeam = session.format == .doubles
+                || session.division == .doublesMen
+                || session.division == .doublesWomen
+                || session.division == .doublesMixed
+                || session.division == .relay
+            guard sessionIsTeam == userIsTeam || realSessions.isEmpty else { continue }
+
+            let stationCount = session.segments.filter(\.kind.isStation).count
+            if session.format == .fullRace, stationCount >= 8, session.totalDuration >= 1800 {
                 let total = session.totalDuration
-                if total > 0, bestFullRace.map({ total < $0 }) ?? true {
+                if bestFullRace.map({ total < $0 }) ?? true {
                     bestFullRace = total
                 }
                 let rox = session.totalRoxzoneDuration
@@ -232,7 +245,20 @@ public enum StationBenchmarkEngine: Sendable {
         station: HybridStation,
         division: RaceDivision
     ) -> (BenchmarkTier, Int) {
-        let median = baselineCompetitiveMedian(for: station) * division.stationDifficultyFactor
+        let ergScale: Double = switch division {
+        case .proMen: 0.94
+        case .openWomen, .doublesWomen: 1.08
+        case .proWomen: 1.02
+        case .relay: 0.90
+        default: 1.0
+        }
+        let divisionScale: Double = switch station {
+        case .skiErg, .row: ergScale
+        case .burpeeBroadJump: ergScale
+        case .sledPush, .sledPull, .farmersCarry, .sandbagLunges, .wallBalls:
+            division.stationDifficultyFactor
+        }
+        let median = baselineCompetitiveMedian(for: station) * divisionScale
         let ratio = duration / max(60, median)
         // Map ratio smoothly to Top-X% (lower = stronger, clamped 3...95).
         let rawPct = Int((35.0 * ratio * ratio).rounded())

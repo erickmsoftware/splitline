@@ -13,7 +13,8 @@ struct CoachHubView: View {
     @Environment(AppState.self) private var appState
 
     @State private var selectedSection: CoachSection = .plan
-    @State private var selectedWeekNumber: Int?
+    @State private var starterSelectedWeek: Int = 1
+    @State private var raceSelectedWeek: Int?
     @State private var useStarterTwelveWeekTrack: Bool = false
     @State private var hasInitializedTrack: Bool = false
     @State private var expandedLessonID: String? = "lesson-architecture"
@@ -47,10 +48,13 @@ struct CoachHubView: View {
                     useStarterTwelveWeekTrack = (appState.profile.experienceLevel == .startingFresh)
                     hasInitializedTrack = true
                 }
-                if selectedWeekNumber == nil {
-                    selectedWeekNumber = useStarterTwelveWeekTrack ? 1 : appState.retentionSnapshot.recommendedWeekNumber
+                if raceSelectedWeek == nil {
+                    raceSelectedWeek = appState.retentionSnapshot.recommendedWeekNumber
                 }
                 syncSectionFromAppState()
+            }
+            .onChange(of: appState.profile.experienceLevel) { _, newLevel in
+                useStarterTwelveWeekTrack = (newLevel == .startingFresh)
             }
             .onChange(of: appState.coachSelectedSectionIndex) { _, _ in
                 syncSectionFromAppState()
@@ -160,7 +164,7 @@ struct CoachHubView: View {
     private var eightWeekPlanSection: some View {
         let weeks = useStarterTwelveWeekTrack ? appState.starterTwelveWeekPlan : appState.eightWeekPlan
         let recommendedWeek = useStarterTwelveWeekTrack ? 1 : appState.retentionSnapshot.recommendedWeekNumber
-        let activeNum = selectedWeekNumber ?? recommendedWeek
+        let activeNum = useStarterTwelveWeekTrack ? starterSelectedWeek : (raceSelectedWeek ?? recommendedWeek)
         let activeWeek = weeks.first(where: { $0.weekNumber == activeNum }) ?? weeks.first!
         let completedInWeek = activeWeek.sessions.filter { appState.completedPlanWorkoutIDs.contains($0.id) }.count
 
@@ -169,12 +173,10 @@ struct CoachHubView: View {
                 HStack(spacing: 4) {
                     Button {
                         useStarterTwelveWeekTrack = true
-                        if let current = selectedWeekNumber, current > appState.starterTwelveWeekPlan.count {
-                            selectedWeekNumber = 1
-                        }
                     } label: {
                         Text("Starter 12-Wk")
                             .font(.caption.weight(.bold))
+                            .lineLimit(1)
                             .foregroundStyle(useStarterTwelveWeekTrack ? SplitlineTheme.obsidian : SplitlineTheme.slate)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
@@ -185,12 +187,10 @@ struct CoachHubView: View {
 
                     Button {
                         useStarterTwelveWeekTrack = false
-                        if let current = selectedWeekNumber, current > appState.eightWeekPlan.count {
-                            selectedWeekNumber = appState.retentionSnapshot.recommendedWeekNumber
-                        }
                     } label: {
                         Text("Race 8-Wk")
                             .font(.caption.weight(.bold))
+                            .lineLimit(1)
                             .foregroundStyle(!useStarterTwelveWeekTrack ? SplitlineTheme.obsidian : SplitlineTheme.slate)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
@@ -239,7 +239,11 @@ struct CoachHubView: View {
                         let doneCount = week.sessions.filter { appState.completedPlanWorkoutIDs.contains($0.id) }.count
                         let totalInWeek = max(1, week.sessions.count)
                         Button {
-                            selectedWeekNumber = week.weekNumber
+                            if useStarterTwelveWeekTrack {
+                                starterSelectedWeek = week.weekNumber
+                            } else {
+                                raceSelectedWeek = week.weekNumber
+                            }
                         } label: {
                             VStack(spacing: 3) {
                                 Text("WK \(String(format: "%02d", week.weekNumber))")
@@ -361,7 +365,7 @@ struct CoachHubView: View {
                             }
                             .buttonStyle(ChronoPressStyle())
 
-                            if item.launchFormat != nil || item.drillStation != nil {
+                            if useStarterTwelveWeekTrack || item.launchFormat != nil || item.drillStation != nil {
                                 Button {
                                     appState.launchCoachSession(item)
                                 } label: {
@@ -461,8 +465,26 @@ struct CoachHubView: View {
                                 }
                             }
 
+                            let hasVariation = appState.profile.equipmentProfile != .officialHyrox || !appState.profile.activeJointFlags.isEmpty
+                            let swap = hasVariation
+                                ? EquipmentSwapEngine.swap(
+                                    for: tutorial.station,
+                                    equipment: appState.profile.equipmentProfile,
+                                    division: appState.profile.division,
+                                    useMetric: appState.profile.useMetricUnits,
+                                    activeJoints: appState.profile.activeJointFlags
+                                )
+                                : nil
+
                             HStack(spacing: 12) {
-                                StationThumbnailBadge(guide: guide, orderNumber: tutorial.orderNumber)
+                                if let swap {
+                                    VariationMiniDiagramBadge(
+                                        pattern: swap.movementPattern,
+                                        isJointModified: swap.isJointModified
+                                    )
+                                } else {
+                                    StationThumbnailBadge(guide: guide, orderNumber: tutorial.orderNumber)
+                                }
 
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(tutorial.station.displayName)
@@ -473,15 +495,8 @@ struct CoachHubView: View {
                                         .foregroundStyle(SplitlineTheme.slate)
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
-                                    if appState.profile.equipmentProfile != .officialHyrox || !appState.profile.activeJointFlags.isEmpty {
-                                        let swap = EquipmentSwapEngine.swap(
-                                            for: tutorial.station,
-                                            equipment: appState.profile.equipmentProfile,
-                                            division: appState.profile.division,
-                                            useMetric: appState.profile.useMetricUnits,
-                                            activeJoints: appState.profile.activeJointFlags
-                                        )
-                                        Text("Swap: \(swap.substituteTitle)")
+                                    if let swap {
+                                        Text("\(swap.isJointModified ? "Joint-Safe: " : "Gym Swap: ")\(swap.substituteTitle)")
                                             .font(.caption2.weight(.semibold))
                                             .foregroundStyle(SplitlineTheme.mint)
                                             .lineLimit(1)

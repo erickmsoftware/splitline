@@ -61,7 +61,8 @@ public enum LiveWatchCoachEngine: Sendable {
         heartRate: Int,
         driftSecPerKm: Double?,
         roxAlertSeconds: TimeInterval = 25,
-        useMetric: Bool = true
+        useMetric: Bool = true,
+        redlineHRThreshold: Int = 175
     ) -> LiveWatchCoachDirective {
         let formCue = BeginnerAcademyEngine.liveCoachCue(for: segment.kind)
         let guardCue = noRepGuard(for: segment.kind)
@@ -73,14 +74,14 @@ public enum LiveWatchCoachEngine: Sendable {
         let isEarlyRunOrRox: Bool = switch segment.kind {
         case .run(let num): num <= 5
         case .roxzone: true
-        case .station: false
+        case .station, .recovery: false
         }
 
         if segment.kind.isRoxzone, segmentElapsed >= roxAlertSeconds {
             badge = "ROXZONE BURN"
             headline = "Jog now — spot your lane early"
             tone = .alert
-        } else if heartRate >= 175, isEarlyRunOrRox {
+        } else if heartRate >= redlineHRThreshold, isEarlyRunOrRox {
             badge = "REDLINE Z5"
             headline = useMetric
                 ? "Drop shoulders, exhale long, ease 5s/km"
@@ -93,7 +94,7 @@ public enum LiveWatchCoachEngine: Sendable {
         } else if segment.kind.isRun, let drift = driftSecPerKm, drift > 12 {
             let scaled = useMetric ? drift : drift * 1.60934
             badge = "DRIFT +\(Int(scaled.rounded()))s"
-            headline = "Short quick cadence for 200m, then settle"
+            headline = useMetric ? "Short quick cadence for 200m, then settle" : "Short quick cadence for 220yd, then settle"
             tone = .caution
         } else if cumulativeDelta > 20 {
             badge = "BEHIND PLAN"
@@ -116,6 +117,8 @@ public enum LiveWatchCoachEngine: Sendable {
                 headline = "Clear entrance fast, prep breathing early"
             case .station:
                 headline = "Smooth mechanical reps — protect transition"
+            case .recovery:
+                headline = "Walk tall, deep belly breaths, drop HR cleanly"
             }
         }
 
@@ -134,6 +137,8 @@ public enum LiveWatchCoachEngine: Sendable {
             return "Watch lap count on indoor tracks before turning into Roxzone."
         case .roxzone:
             return "Race clock never stops in Roxzone — keep a light jog."
+        case .recovery:
+            return "Recover smoothly with tall posture until the next interval."
         case .station(let station):
             switch station {
             case .skiErg:

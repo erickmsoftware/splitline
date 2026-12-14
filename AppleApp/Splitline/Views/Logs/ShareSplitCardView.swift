@@ -1,30 +1,36 @@
 import SwiftUI
 import SplitlineCore
 
+private struct SplitCardShareItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
 struct ShareSplitCardView: View {
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     let session: RaceSession
     let drift: CompromisedDriftSummary
 
-    @State private var renderedImage: UIImage?
-    @State private var showActivitySheet = false
+    @State private var shareItem: SplitCardShareItem?
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 18) {
-                cardPreview
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(SplitlineTheme.hairlineStrong, lineWidth: 1)
-                    )
+            ScrollView {
+                VStack(spacing: 18) {
+                    cardPreview
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .strokeBorder(SplitlineTheme.hairlineStrong, lineWidth: 1)
+                        )
 
-                HardwareVoltButton(title: "Export Split Card PNG", systemImage: "square.and.arrow.up") {
-                    renderCardImage()
-                    showActivitySheet = true
+                    HardwareVoltButton(title: "Export Split Card PNG", systemImage: "square.and.arrow.up") {
+                        renderCardImage()
+                    }
                 }
+                .padding(16)
             }
-            .padding(16)
             .background(SplitlineTheme.obsidian.ignoresSafeArea())
             .navigationTitle("Share Split Card")
             .navigationBarTitleDisplayMode(.inline)
@@ -34,10 +40,8 @@ struct ShareSplitCardView: View {
                         .foregroundStyle(SplitlineTheme.slate)
                 }
             }
-            .sheet(isPresented: $showActivitySheet) {
-                if let renderedImage {
-                    ActivityShareSheet(items: [renderedImage])
-                }
+            .sheet(item: $shareItem) { item in
+                ActivityShareSheet(items: [item.image])
             }
         }
     }
@@ -100,8 +104,10 @@ struct ShareSplitCardView: View {
 
             HairlineDivider()
 
+            let paceFactor = appState.profile.useMetricUnits ? 1.0 : 1.60934
+            let paceUnit = appState.profile.useMetricUnits ? "km" : "mi"
             HStack {
-                Text("COMPROMISED DRIFT +\(Int(drift.averageDriftSecPerKm.rounded()))s/km")
+                Text("COMPROMISED DRIFT +\(Int((drift.averageDriftSecPerKm * paceFactor).rounded()))s/\(paceUnit)")
                     .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
                     .foregroundStyle(SplitlineTheme.ember)
                 Spacer()
@@ -134,6 +140,8 @@ struct ShareSplitCardView: View {
                 .preferredColorScheme(.dark)
         )
         renderer.scale = 3.0
-        renderedImage = renderer.uiImage
+        if let image = renderer.uiImage {
+            shareItem = SplitCardShareItem(image: image)
+        }
     }
 }

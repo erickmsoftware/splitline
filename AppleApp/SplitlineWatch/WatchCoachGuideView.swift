@@ -31,9 +31,15 @@ struct WatchCoachGuideView: View {
 
                 Section("PRE-RACE READINESS") {
                     VStack(alignment: .leading, spacing: 4) {
-                        readinessLine("R1 Restraint", "Run 1 at 10s/km slower than 5K pace.")
+                        readinessLine(
+                            "R1 Restraint",
+                            useMetric ? "Run 1 at 10s/km slower than 5K pace." : "Run 1 at 16s/mi slower than 5K pace."
+                        )
                         readinessLine("Roxzone", "Keep a light jog — clock never stops.")
-                        readinessLine("Exhale Reset", "Drop shoulders before each 1km exit.")
+                        readinessLine(
+                            "Exhale Reset",
+                            useMetric ? "Drop shoulders before each 1 km exit." : "Drop shoulders before each 0.62 mi exit."
+                        )
                     }
                     .padding(.vertical, 2)
                 }

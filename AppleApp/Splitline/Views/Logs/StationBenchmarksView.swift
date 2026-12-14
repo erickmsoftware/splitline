@@ -79,7 +79,7 @@ struct StationBenchmarksView: View {
                         tint: SplitlineTheme.volt
                     )
                     metricCell(
-                        label: "BEST 1KM",
+                        label: appState.profile.useMetricUnits ? "BEST 1 KM" : "BEST 0.62 MI",
                         value: ov.best1kRunSeconds.map { SplitlineFormatters.formatPace($0, useMetric: appState.profile.useMetricUnits) } ?? "--:--",
                         tint: SplitlineTheme.cyan
                     )

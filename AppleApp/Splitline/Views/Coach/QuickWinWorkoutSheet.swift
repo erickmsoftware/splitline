@@ -93,8 +93,8 @@ struct QuickWinWorkoutSheet: View {
                     .foregroundStyle(SplitlineTheme.cyan)
 
                 HardwareVoltButton(title: "Start Guided 10-Min Workout", systemImage: "headphones") {
+                    appState.launchHabitSaverWorkout(item, fromSheet: true)
                     dismiss()
-                    appState.launchHabitSaverWorkout(item)
                 }
             }
         }
@@ -129,8 +129,8 @@ struct QuickWinWorkoutSheet: View {
                     systemImage: "play.fill",
                     tint: SplitlineTheme.cyan
                 ) {
+                    appState.launchRunWalkSession(preset, fromSheet: true)
                     dismiss()
-                    appState.launchRunWalkSession(preset)
                 }
             }
         }

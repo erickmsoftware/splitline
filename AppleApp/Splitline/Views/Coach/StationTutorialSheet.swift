@@ -6,6 +6,7 @@ struct StationTutorialSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let tutorial: StationTutorial
+    var isInsideLiveSession: Bool = false
 
     @State private var selectedStepIndex: Int = 0
     @State private var selectedEquipment: GymEquipmentProfile = .officialHyrox
@@ -18,12 +19,34 @@ struct StationTutorialSheet: View {
         )
     }
 
+    private var activeSwap: StationEquipmentSwap {
+        EquipmentSwapEngine.swap(
+            for: tutorial.station,
+            equipment: selectedEquipment,
+            division: appState.profile.division,
+            useMetric: appState.profile.useMetricUnits,
+            activeJoints: appState.profile.activeJointFlags
+        )
+    }
+
     private var isMastered: Bool {
         appState.completedLessonIDs.contains(tutorial.id)
     }
 
-    private var planTargetDuration: TimeInterval? {
-        appState.activePlan.segments.first(where: { $0.kind.stationValue == tutorial.station })?.targetDuration
+    private var planTargetDuration: TimeInterval {
+        if let existing = appState.activePlan.segments.first(where: { $0.kind.stationValue == tutorial.station })?.targetDuration {
+            return existing
+        }
+        let fullPlan = PacingEngine.generatePlan(
+            name: appState.profile.targetRaceName,
+            goalSeconds: appState.profile.goalFinishSeconds,
+            division: appState.profile.division,
+            format: .fullRace,
+            archetype: appState.profile.archetype,
+            useMetricUnits: appState.profile.useMetricUnits
+        )
+        return fullPlan.segments.first(where: { $0.kind.stationValue == tutorial.station })?.targetDuration
+            ?? (180 * tutorial.station.baselineShareWeight * appState.profile.division.stationDifficultyFactor)
     }
 
     var body: some View {
@@ -37,6 +60,9 @@ struct StationTutorialSheet: View {
                         selectedStepIndex: $selectedStepIndex
                     )
                     standardCard
+                    if selectedEquipment != .officialHyrox || activeSwap.isJointModified {
+                        VariationFormVisualCard(swap: activeSwap)
+                    }
                     equipmentSubstitutionsCard
                     executionStepsCard
                     FormPassVsNoRepCard(guide: visualGuide, useMetric: appState.profile.useMetricUnits)
@@ -95,14 +121,12 @@ struct StationTutorialSheet: View {
                             .foregroundStyle(SplitlineTheme.volt)
                     }
                     Spacer()
-                    if let target = planTargetDuration {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            MicroLabel("PLAN TARGET")
-                            Text(SplitlineFormatters.formatClock(target))
-                                .font(SplitlineTheme.chronoDigits(16, weight: .bold))
-                                .monospacedDigit()
-                                .foregroundStyle(SplitlineTheme.chalk)
-                        }
+                    VStack(alignment: .trailing, spacing: 2) {
+                        MicroLabel("PLAN TARGET")
+                        Text(SplitlineFormatters.formatClock(planTargetDuration))
+                            .font(SplitlineTheme.chronoDigits(16, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(SplitlineTheme.chalk)
                     }
                 }
             }
@@ -122,35 +146,47 @@ struct StationTutorialSheet: View {
     }
 
     private var equipmentSubstitutionsCard: some View {
-        let swap = EquipmentSwapEngine.swap(
-            for: tutorial.station,
-            equipment: selectedEquipment,
-            division: appState.profile.division,
-            useMetric: appState.profile.useMetricUnits,
-            activeJoints: appState.profile.activeJointFlags
-        )
+        let swap = activeSwap
         return ChronoPanel(elevated: swap.isJointModified || selectedEquipment != .officialHyrox) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    MicroLabel("TRAIN ANYWHERE · GYM SUBSTITUTIONS", color: SplitlineTheme.mint)
+                HStack(spacing: 8) {
+                    MicroLabel("TRAIN ANYWHERE · GYM VARIATIONS", color: SplitlineTheme.mint)
                     Spacer()
                     if swap.isJointModified {
-                        Text("JOINT-SAFE")
-                            .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                            .foregroundStyle(SplitlineTheme.obsidian)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(SplitlineTheme.amber)
-                            .clipShape(Capsule())
+                        StatusBadge(text: "JOINT-SAFE", tint: SplitlineTheme.mint, filled: true)
                     }
                 }
 
-                Picker("Gym Equipment", selection: $selectedEquipment) {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
                     ForEach(GymEquipmentProfile.allCases) { gym in
-                        Text(gym.shortBadge).tag(gym)
+                        let isSelected = selectedEquipment == gym
+                        Button {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                selectedEquipment = gym
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: gym.systemImage)
+                                    .font(.caption.weight(.bold))
+                                Text(gym.shortBadge)
+                                    .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                            .foregroundStyle(isSelected ? SplitlineTheme.obsidian : SplitlineTheme.slate)
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 8)
+                            .background(isSelected ? SplitlineTheme.volt : SplitlineTheme.surfaceInset)
+                            .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous)
+                                    .strokeBorder(isSelected ? SplitlineTheme.volt : SplitlineTheme.hairline, lineWidth: 0.75)
+                            )
+                        }
+                        .buttonStyle(ChronoPressStyle())
                     }
                 }
-                .pickerStyle(.segmented)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(swap.substituteTitle)
@@ -160,11 +196,14 @@ struct StationTutorialSheet: View {
                         Text(swap.substituteSpec)
                             .font(SplitlineTheme.chronoDigits(11, weight: .bold))
                             .foregroundStyle(SplitlineTheme.volt)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Text("·")
                             .foregroundStyle(SplitlineTheme.slate)
                         Text(swap.targetDurationLabel)
                             .font(SplitlineTheme.chronoDigits(11, weight: .semibold))
                             .foregroundStyle(SplitlineTheme.cyan)
+                            .lineLimit(1)
                     }
                     Text(swap.coachingCue)
                         .font(.caption)
@@ -176,6 +215,10 @@ struct StationTutorialSheet: View {
                             .foregroundStyle(SplitlineTheme.amber)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                }
+
+                if selectedEquipment == .officialHyrox && !swap.isJointModified {
+                    VariationFormVisualCard(swap: swap, showCompactHeader: true)
                 }
             }
         }
@@ -283,10 +326,21 @@ struct StationTutorialSheet: View {
                 appState.toggleLessonCompleted(tutorial.id)
             }
 
-            HardwareVoltButton(title: "Drill This Station", systemImage: "play.fill") {
-                let station = tutorial.station
-                dismiss()
-                appState.launchStationDrill(station: station, includeCompromisedRun: station != .wallBalls)
+            if isInsideLiveSession {
+                HardwareVoltButton(title: "Back to Timer", systemImage: "timer") {
+                    dismiss()
+                }
+            } else {
+                HardwareVoltButton(title: "Drill This Station", systemImage: "play.fill") {
+                    let station = tutorial.station
+                    appState.launchStationDrill(
+                        station: station,
+                        equipmentOverride: selectedEquipment,
+                        includeCompromisedRun: station != .wallBalls,
+                        fromSheet: true
+                    )
+                    dismiss()
+                }
             }
         }
         .padding(.top, 4)

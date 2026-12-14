@@ -90,11 +90,16 @@ public enum PerformanceTrendEngine: Sendable {
         activePlan: RacePlan,
         manualPRs: [Int: TimeInterval] = [:]
     ) -> PerformanceTrendSnapshot {
-        let chronological = sessions
-            .filter { $0.totalDuration >= 180 }
+        let realSessions = sessions.filter { !$0.isDemoData }
+        let pool = realSessions.isEmpty ? sessions : realSessions
+        let eligible = pool
+            .filter {
+                ($0.category == .officialRaceSim || $0.category == .trainingBrick || $0.category == .doublesRace)
+                && $0.totalDuration >= 180
+            }
             .sorted { $0.date < $1.date }
 
-        let historyPoints: [FinishPredictionPoint] = chronological.compactMap { session in
+        let historyPoints: [FinishPredictionPoint] = eligible.compactMap { session in
             guard let equivalent = fullRaceEquivalentSeconds(for: session) else { return nil }
             return FinishPredictionPoint(
                 id: session.id,
@@ -114,7 +119,7 @@ public enum PerformanceTrendEngine: Sendable {
                 currentPrediction = latest.predictedFullSeconds
             }
         } else {
-            currentPrediction = activePlan.goalSeconds
+            currentPrediction = profile.goalFinishSeconds
         }
 
         let deltaVsGoal = (currentPrediction - profile.goalFinishSeconds).rounded()
@@ -122,26 +127,29 @@ public enum PerformanceTrendEngine: Sendable {
             ? (currentPrediction - historyPoints.first!.predictedFullSeconds).rounded()
             : nil
 
-        let bestFullSession = chronological
-            .filter { $0.format == .fullRace && $0.totalDuration >= 1800 }
-            .min { $0.totalDuration < $1.totalDuration }
+        let completeFullRaces = eligible.filter {
+            $0.format == .fullRace
+            && $0.totalDuration >= 1800
+            && $0.segments.filter(\.kind.isStation).count >= 8
+        }
+        let bestFullSession = completeFullRaces.min { $0.totalDuration < $1.totalDuration }
 
         let medianTotal = divisionMedianTotalSeconds(for: profile.division)
         let medianRun = medianTotal * 0.50
         let medianStations = medianTotal * 0.415
         let medianRox = medianTotal * 0.085
 
-        let latestFullOrBest = bestFullSession ?? chronological.last(where: { $0.format == .fullRace })
+        let latestFullOrBest = bestFullSession ?? completeFullRaces.last
         let runActual: TimeInterval? = if let ref = latestFullOrBest, ref.totalRunDuration >= 900 {
             ref.totalRunDuration
         } else {
-            (chronological.last?.totalRunDuration ?? 0) > 300 ? (currentPrediction * 0.50) : nil
+            nil
         }
 
         let roxActual: TimeInterval? = if let ref = latestFullOrBest, ref.totalRoxzoneDuration >= 60 {
             ref.totalRoxzoneDuration
         } else {
-            (chronological.last?.totalRoxzoneDuration ?? 0) > 25 ? (currentPrediction * 0.085) : nil
+            nil
         }
 
         let benchmark = StationBenchmarkEngine.evaluate(
@@ -172,7 +180,7 @@ public enum PerformanceTrendEngine: Sendable {
         )
         let runStanding = CategoryPercentileStanding(
             id: "pct-run",
-            label: "8×1km Compromised Run",
+            label: profile.useMetricUnits ? "8×1km Compromised Run" : "8×0.62mi Compromised Run",
             code: "RUN",
             actualSeconds: runActual,
             divisionMedianSeconds: medianRun,

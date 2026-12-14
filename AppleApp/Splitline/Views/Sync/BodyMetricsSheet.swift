@@ -167,26 +167,14 @@ struct BodyMetricsSheet: View {
         return ChronoPanel {
             VStack(alignment: .leading, spacing: 10) {
                 MicroLabel("YOUR CALCULATED TARGETS", color: SplitlineTheme.volt)
-                HStack(spacing: 0) {
-                    summaryCell(label: "BMI", value: String(format: "%.1f", p.bmi), tint: SplitlineTheme.chalk)
-                    summaryCell(label: "SLED / WEIGHT", value: String(format: "%.2f×", p.sledPushToBodyweightRatio), tint: SplitlineTheme.ember)
-                    summaryCell(label: "PRE-RACE CARBS", value: "\(pb.dayBeforeCarbGrams) g", tint: SplitlineTheme.cyan)
-                    summaryCell(label: "CAFFEINE", value: pb.caffeineMgWindow.components(separatedBy: " · ").first ?? "", tint: SplitlineTheme.mint)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    MetricWell(label: "BMI", value: String(format: "%.1f", p.bmi), accent: SplitlineTheme.chalk)
+                    MetricWell(label: "SLED / WEIGHT", value: String(format: "%.2f×", p.sledPushToBodyweightRatio), accent: SplitlineTheme.ember)
+                    MetricWell(label: "24H CARBS", value: "\(pb.dayBeforeCarbGrams) g", accent: SplitlineTheme.cyan)
+                    MetricWell(label: "CAFFEINE", value: pb.caffeineMgWindow.components(separatedBy: " · ").first ?? "--", accent: SplitlineTheme.mint)
                 }
             }
         }
-    }
-
-    private func summaryCell(label: String, value: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            MicroLabel(label)
-            Text(value)
-                .font(SplitlineTheme.chronoDigits(14, weight: .bold))
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var dimensionsAndAgeCard: some View {
@@ -407,7 +395,7 @@ struct BodyMetricsSheet: View {
                     HStack {
                         Text("Z\(band.zone)")
                             .font(SplitlineTheme.chronoDigits(11.5, weight: .bold))
-                            .foregroundStyle(band.zone == 2 ? SplitlineTheme.mint : (band.zone == 4 ? SplitlineTheme.volt : SplitlineTheme.ember))
+                            .foregroundStyle(SplitlineTheme.zoneColor(for: band.zone))
                             .frame(width: 26, alignment: .leading)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(band.name)
@@ -437,9 +425,18 @@ struct BodyMetricsSheet: View {
             return (entry.date, appState.profile.useMetricUnits ? w : w * 2.20462)
         }.reversed()
         if points.count >= 2 {
+            let weights = points.map(\.1)
+            let minW = max(25, (weights.min() ?? 60) - 1.5)
+            let maxW = max(minW + 2, (weights.max() ?? 90) + 1.5)
             ChronoPanel {
                 VStack(alignment: .leading, spacing: 8) {
-                    MicroLabel("WEIGHT CHECK-IN TREND")
+                    HStack {
+                        MicroLabel("WEIGHT CHECK-IN TREND")
+                        Spacer()
+                        Text(appState.profile.useMetricUnits ? "KG" : "LB")
+                            .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                    }
                     Chart(Array(points.enumerated()), id: \.offset) { item in
                         LineMark(
                             x: .value("Date", item.element.0),
@@ -452,7 +449,8 @@ struct BodyMetricsSheet: View {
                         )
                         .foregroundStyle(SplitlineTheme.volt)
                     }
-                    .frame(height: 100)
+                    .chartYScale(domain: minW...maxW)
+                    .frame(height: 110)
                 }
             }
         }

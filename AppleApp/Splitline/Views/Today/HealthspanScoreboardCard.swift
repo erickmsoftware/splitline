@@ -8,21 +8,17 @@ struct HealthspanScoreboardCard: View {
         let health = appState.healthspanSnapshot
         ChronoPanel(elevated: true) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center) {
+                HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
                         MicroLabel("WEEKLY HEALTH & LONGEVITY TARGET", color: SplitlineTheme.mint)
                         Text("Longevity Sweet Spot · \(health.longevitySweetSpotPercent)%")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
                     Spacer()
-                    Text("\(health.monthlyActiveMinutes) MIN · 30D")
-                        .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
-                        .foregroundStyle(SplitlineTheme.obsidian)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(SplitlineTheme.mint)
-                        .clipShape(Capsule())
+                    StatusBadge(text: "\(health.monthlyActiveMinutes)M · 30D", tint: SplitlineTheme.mint, filled: true)
                 }
 
                 HStack(spacing: 16) {
@@ -49,6 +45,8 @@ struct HealthspanScoreboardCard: View {
                                 Text("\(health.restingHRCurrent) bpm")
                                     .font(SplitlineTheme.chronoDigits(13.5, weight: .bold))
                                     .foregroundStyle(SplitlineTheme.chalk)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
                                 if let delta = health.restingHRDelta, delta != 0 {
                                     Text(delta < 0 ? "(\(delta))" : "(+\(delta))")
                                         .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
@@ -70,12 +68,11 @@ struct HealthspanScoreboardCard: View {
                 }
 
                 if let firstWin = health.healthWins.first {
-                    HairlineDivider()
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: firstWin.icon)
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(colorForAccent(firstWin.accentKind))
-                            .frame(width: 22, height: 22)
+                            .frame(width: 24, height: 24)
                             .background(colorForAccent(firstWin.accentKind).opacity(0.14))
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
@@ -89,6 +86,10 @@ struct HealthspanScoreboardCard: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(SplitlineTheme.surfaceInset)
+                    .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous))
                 }
             }
         }

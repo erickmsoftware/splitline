@@ -19,7 +19,7 @@ struct OnboardingFlowView: View {
     }
 
     private var effectiveGoalSeconds: Double {
-        if useSmartEstimator && appState.profile.experienceLevel == .firstTimer {
+        if useSmartEstimator && appState.profile.experienceLevel.isBeginnerTier {
             return currentEstimate.estimatedFinishSeconds
         }
         return goalSeconds
@@ -31,7 +31,7 @@ struct OnboardingFlowView: View {
             goalSeconds: effectiveGoalSeconds,
             division: appState.profile.division,
             format: .fullRace,
-            archetype: useSmartEstimator && appState.profile.experienceLevel == .firstTimer
+            archetype: useSmartEstimator && appState.profile.experienceLevel.isBeginnerTier
                 ? currentEstimate.recommendedArchetype
                 : appState.profile.archetype,
             useMetricUnits: appState.profile.useMetricUnits
@@ -67,7 +67,7 @@ struct OnboardingFlowView: View {
         .background(SplitlineTheme.obsidian.ignoresSafeArea())
         .onAppear {
             goalSeconds = appState.profile.goalFinishSeconds
-            useSmartEstimator = appState.profile.experienceLevel == .firstTimer
+            useSmartEstimator = appState.profile.experienceLevel.isBeginnerTier
         }
     }
 
@@ -120,7 +120,7 @@ struct OnboardingFlowView: View {
                     let selected = appState.profile.experienceLevel == level
                     Button {
                         appState.setExperienceLevel(level)
-                        useSmartEstimator = (level == .firstTimer)
+                        useSmartEstimator = level.isBeginnerTier
                     } label: {
                         ChronoPanel(elevated: selected, padding: 14) {
                             VStack(alignment: .leading, spacing: 8) {
@@ -156,18 +156,18 @@ struct OnboardingFlowView: View {
                 }
             }
 
-            if appState.profile.experienceLevel == .firstTimer || appState.profile.experienceLevel == .startingFresh {
+            if appState.profile.experienceLevel.isBeginnerTier {
                 ChronoPanel(padding: 14) {
                     VStack(alignment: .leading, spacing: 8) {
                         MicroLabel("HOW HYROX WORKS", color: SplitlineTheme.cyan)
                         HStack(spacing: 8) {
-                            quickFactChip("8 × 1 KM RUNS", SplitlineTheme.cyan)
+                            quickFactChip(appState.profile.useMetricUnits ? "8 × 1 KM RUNS" : "8 × 0.62 MI RUNS", SplitlineTheme.cyan)
                             quickFactChip("8 STATIONS", SplitlineTheme.ember)
                             quickFactChip("ANY GYM", SplitlineTheme.mint)
                         }
                         Text(appState.profile.experienceLevel == .startingFresh
                              ? "Start at your own pace with our 12-week Couch to Hybrid on-ramp, run-walk audio cues, and standard gym swaps — no official sleds needed."
-                             : "You alternate running 1 km and completing a functional workout station (SkiErg, Sleds, Burpees, Row, Carries, Lunges, Wall Balls). Guided Mode walks you through every step.")
+                             : "You alternate running \(appState.profile.useMetricUnits ? "1 km" : "0.62 mi") and completing a functional workout station (SkiErg, Sleds, Burpees, Row, Carries, Lunges, Wall Balls). Guided Mode walks you through every step.")
                             .font(.caption)
                             .foregroundStyle(SplitlineTheme.slate)
                             .fixedSize(horizontal: false, vertical: true)
@@ -224,7 +224,7 @@ struct OnboardingFlowView: View {
                     HStack {
                         MicroLabel("DIVISION")
                         Spacer()
-                        if appState.profile.experienceLevel == .firstTimer {
+                        if appState.profile.experienceLevel.isBeginnerTier {
                             Text("OPEN RECOMMENDED FOR 1ST RACE")
                                 .font(SplitlineTheme.chronoDigits(9, weight: .bold))
                                 .foregroundStyle(SplitlineTheme.mint)
@@ -232,16 +232,20 @@ struct OnboardingFlowView: View {
                     }
 
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                        ForEach([RaceDivision.openMen, .openWomen, .proMen, .proWomen, .doublesMen, .doublesMixed]) { div in
+                        ForEach(RaceDivision.allCases) { div in
                             let selected = appState.profile.division == div
+                            let isDoubles = div == .doublesMen || div == .doublesWomen || div == .doublesMixed
+                            let isPro = div == .proMen || div == .proWomen
                             Button {
                                 appState.profile.division = div
                             } label: {
                                 VStack(spacing: 2) {
                                     Text(div.displayName)
                                         .font(.caption.weight(.bold))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
                                         .foregroundStyle(selected ? SplitlineTheme.obsidian : SplitlineTheme.chalk)
-                                    Text(div == .proMen || div == .proWomen ? "Heavy Pro Weights" : (div == .doublesMen || div == .doublesMixed ? "Split With Partner" : "Standard Weights"))
+                                    Text(isPro ? "Heavy Pro Weights" : (isDoubles ? "Split With Partner" : "Standard Weights"))
                                         .font(.system(size: 9.5, weight: .medium))
                                         .foregroundStyle(selected ? SplitlineTheme.obsidian.opacity(0.75) : SplitlineTheme.slate)
                                 }
@@ -317,24 +321,39 @@ struct OnboardingFlowView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    HStack {
-                        Text("Height: \(appState.profile.formattedHeight)")
-                            .font(SplitlineTheme.chronoDigits(12, weight: .bold))
-                            .foregroundStyle(SplitlineTheme.chalk)
-                        Spacer()
-                        Text("Weight: \(appState.profile.formattedWeight)")
-                            .font(SplitlineTheme.chronoDigits(12, weight: .bold))
-                            .foregroundStyle(SplitlineTheme.cyan)
-                        Spacer()
-                        Text("Age: \(appState.profile.ageYears)")
-                            .font(SplitlineTheme.chronoDigits(12, weight: .bold))
-                            .foregroundStyle(SplitlineTheme.volt)
+                    Text(appState.profile.trainingMode.subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(SplitlineTheme.slate)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Height")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(SplitlineTheme.slate)
+                            Spacer()
+                            Text(appState.profile.formattedHeight)
+                                .font(SplitlineTheme.chronoDigits(12, weight: .bold))
+                                .foregroundStyle(SplitlineTheme.chalk)
+                        }
+                        Slider(value: state.profile.heightCm, in: 145...210, step: 1)
+                            .tint(SplitlineTheme.chalk)
                     }
 
-                    Slider(value: state.profile.heightCm, in: 145...210, step: 1)
-                        .tint(SplitlineTheme.chalk)
-                    Slider(value: state.profile.weightKg, in: 45...130, step: 0.5)
-                        .tint(SplitlineTheme.cyan)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Weight")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(SplitlineTheme.slate)
+                            Spacer()
+                            Text(appState.profile.formattedWeight)
+                                .font(SplitlineTheme.chronoDigits(12, weight: .bold))
+                                .foregroundStyle(SplitlineTheme.cyan)
+                        }
+                        Slider(value: state.profile.weightKg, in: 45...130, step: 0.5)
+                            .tint(SplitlineTheme.cyan)
+                    }
+
                     Stepper("Age (\(appState.profile.ageYears) yrs)", value: state.profile.ageYears, in: 16...80)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(SplitlineTheme.slate)
@@ -687,14 +706,14 @@ struct OnboardingFlowView: View {
                 if step < 3 {
                     withAnimation(.snappy(duration: 0.2)) { step += 1 }
                 } else {
-                    if useSmartEstimator && appState.profile.experienceLevel == .firstTimer {
+                    if useSmartEstimator && appState.profile.experienceLevel.isBeginnerTier {
                         let est = currentEstimate
                         appState.profile.goalFinishSeconds = est.estimatedFinishSeconds
                         appState.profile.archetype = est.recommendedArchetype
                     } else {
                         appState.profile.goalFinishSeconds = goalSeconds
                     }
-                    appState.guidedModeEnabled = (appState.profile.experienceLevel == .firstTimer)
+                    appState.guidedModeEnabled = appState.profile.experienceLevel.isBeginnerTier
                     appState.dismissedStarterCard = false
                     appState.rebuildPlanAndLoad()
                     appState.completeOnboarding()

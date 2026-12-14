@@ -9,9 +9,10 @@ struct SyncAndSettingsView: View {
     @State private var exportedShareURL: URL?
     @State private var showGeminiKeyField = false
     @State private var showGarminSyncHelp = false
+    @FocusState private var isEditingRaceName: Bool
 
     private var appVersionLabel: String {
-        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0"
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.1"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
         return "Splitline v\(short) (\(build))"
     }
@@ -269,7 +270,7 @@ struct SyncAndSettingsView: View {
                 // Active Plan Sync Strip
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("\(plan.format.shortLabel) · \(plan.division.shortCode)")
+                        Text("\(plan.format.shortLabel(useMetric: appState.profile.useMetricUnits)) · \(plan.division.shortCode)")
                             .font(SplitlineTheme.chronoDigits(11.5, weight: .bold))
                             .foregroundStyle(SplitlineTheme.volt)
                         Spacer()
@@ -327,17 +328,20 @@ struct SyncAndSettingsView: View {
                             tint: appState.garminBridge.isConnectIQSDKLinked ? SplitlineTheme.volt : SplitlineTheme.cyan
                         ) {
                             if !appState.garminBridge.showDeviceSelection() {
-                                appState.showToast("Run scripts/fetch_garmin_ios_sdk.sh to link ConnectIQ.xcframework")
+                                appState.showToast("Garmin Connect IQ pairing not ready — use Export Packet or check Bluetooth")
                             }
                         }
 
                         if appState.garminBridge.pairedDeviceName != nil {
                             HardwareGhostButton(title: "Push CIQ", systemImage: "paperplane", tint: SplitlineTheme.mint) {
                                 appState.garminBridge.sendPlanWirelessly(
-                                    for: appState.activePlan,
+                                    for: appState.adaptedActivePlan,
                                     useMetric: appState.profile.useMetricUnits,
                                     roxAlertSeconds: appState.roxAlertSeconds,
-                                    coachEnabled: appState.watchCoachEnabled
+                                    coachEnabled: appState.watchCoachEnabled,
+                                    mode: "race",
+                                    label: appState.adaptedActivePlan.format.shortLabel(useMetric: appState.profile.useMetricUnits),
+                                    z5Bpm: appState.watchZ5ThresholdBPM
                                 )
                             }
                         }
@@ -549,7 +553,7 @@ struct SyncAndSettingsView: View {
                 HairlineDivider()
 
                 Toggle(
-                    "Mon / Wed / Sat Nudges",
+                    "Training Reminders (\(appState.weeklyWorkoutTarget)×/wk)",
                     isOn: Binding(
                         get: { appState.trainingReminderEnabled },
                         set: { enabled in
@@ -586,7 +590,7 @@ struct SyncAndSettingsView: View {
 
                 HairlineDivider()
 
-                HardwareGhostButton(title: "Open HYROX Quick Guide", systemImage: "questionmark.circle", tint: SplitlineTheme.cyan) {
+                HardwareGhostButton(title: "Open Quick Guide & Glossary", systemImage: "questionmark.circle", tint: SplitlineTheme.cyan) {
                     appState.showingGlossary = true
                 }
             }
@@ -610,7 +614,13 @@ struct SyncAndSettingsView: View {
                     TextField("Race Name", text: $state.profile.targetRaceName)
                         .multilineTextAlignment(.trailing)
                         .foregroundStyle(SplitlineTheme.chalk)
+                        .focused($isEditingRaceName)
                         .onSubmit { appState.rebuildPlanAndLoad() }
+                        .onChange(of: isEditingRaceName) { _, focused in
+                            if !focused {
+                                appState.rebuildPlanAndLoad()
+                            }
+                        }
                 }
 
                 HairlineDivider()

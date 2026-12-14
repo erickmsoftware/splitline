@@ -194,7 +194,7 @@ struct VoiceQuickLogSheet: View {
 
                 HardwareVoltButton(title: "Save Session & Update Load", systemImage: "checkmark.circle.fill") {
                     let session = preview.toRaceSession(profile: appState.profile)
-                    appState.saveQuickLoggedSession(session)
+                    appState.saveQuickLoggedSession(session, queuePostDismiss: true)
                     dismiss()
                 }
             }

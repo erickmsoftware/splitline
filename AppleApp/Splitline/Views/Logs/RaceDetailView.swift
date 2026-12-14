@@ -70,6 +70,9 @@ struct RaceDetailView: View {
             notesDraft = session.notes ?? ""
             rpeValue = session.rpe ?? 8
         }
+        .onChange(of: appState.profile.useMetricUnits) { _, newMetric in
+            insights = DebriefEngine.analyze(session: session, useMetricUnits: newMetric)
+        }
         .sheet(isPresented: $showingShareSheet) {
             ShareSplitCardView(session: session, drift: drift)
                 .preferredColorScheme(.dark)
@@ -158,7 +161,11 @@ struct RaceDetailView: View {
     }
 
     private var compromisedDriftChartCard: some View {
-        ChronoPanel {
+        let unitFactor = appState.profile.useMetricUnits ? 1.0 : 1.60934
+        let unitLabel = appState.profile.useMetricUnits ? "km" : "mi"
+        let displayDrift = Int((drift.averageDriftSecPerKm * unitFactor).rounded())
+
+        return ChronoPanel {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -168,33 +175,35 @@ struct RaceDetailView: View {
                             .foregroundStyle(SplitlineTheme.chalk)
                     }
                     Spacer()
-                    Text("+\(Int(drift.averageDriftSecPerKm.rounded()))s/km AVG DROP")
+                    Text("+\(displayDrift)s/\(unitLabel) AVG DROP")
                         .font(SplitlineTheme.chronoDigits(12, weight: .bold))
                         .foregroundStyle(drift.averageDriftSecPerKm > 10 ? SplitlineTheme.ember : SplitlineTheme.mint)
                 }
 
                 if runSegments.count >= 2 {
-                    let paces = runSegments.compactMap(\.paceSecPerKm).filter { $0.isFinite && $0 >= 0 }
-                    let rawMin = paces.min() ?? 240
-                    let rawMax = paces.max() ?? 330
+                    let paces = runSegments.compactMap(\.paceSecPerKm).filter { $0.isFinite && $0 >= 0 }.map { $0 * unitFactor }
+                    let rawMin = paces.min() ?? (240 * unitFactor)
+                    let rawMax = paces.max() ?? (330 * unitFactor)
                     let minPace = max(0, rawMin - 20)
                     let maxPace = max(minPace + 30, rawMax + 20)
+                    let baselineDisplay = drift.run1PaceSecPerKm * unitFactor
 
                     Chart {
-                        RuleMark(y: .value("Run 1 Baseline", min(maxPace, max(minPace, drift.run1PaceSecPerKm))))
+                        RuleMark(y: .value("Run 1 Baseline", min(maxPace, max(minPace, baselineDisplay))))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                             .foregroundStyle(SplitlineTheme.volt.opacity(0.65))
 
                         ForEach(runSegments) { run in
-                            let pace = run.paceSecPerKm ?? drift.run1PaceSecPerKm
+                            let rawPace = run.paceSecPerKm ?? drift.run1PaceSecPerKm
+                            let displayPace = rawPace * unitFactor
                             BarMark(
                                 x: .value("Run", run.kind.code),
                                 yStart: .value("Baseline", minPace),
-                                yEnd: .value("Pace", max(minPace, pace)),
+                                yEnd: .value("Pace", max(minPace, displayPace)),
                                 width: .fixed(20)
                             )
                             .foregroundStyle(
-                                pace - drift.run1PaceSecPerKm > 12
+                                rawPace - drift.run1PaceSecPerKm > 12
                                     ? SplitlineTheme.ember
                                     : SplitlineTheme.cyan
                             )
@@ -235,13 +244,14 @@ struct RaceDetailView: View {
                         let prevStation = session.segments
                             .filter { $0.order < match.order && $0.kind.isStation }
                             .max { $0.order < $1.order }
+                        let fadeDisplay = Int(((pace - drift.run1PaceSecPerKm) * unitFactor).rounded())
                         HStack {
                             Text("\(match.title): \(SplitlineFormatters.formatPace(pace, useMetric: appState.profile.useMetricUnits))")
                                 .font(SplitlineTheme.chronoDigits(12, weight: .bold))
                                 .foregroundStyle(SplitlineTheme.volt)
                             Spacer()
                             if let st = prevStation {
-                                Text("After \(st.title) (+\(Int((pace - drift.run1PaceSecPerKm).rounded()))s/km)")
+                                Text("After \(st.title) (+\(fadeDisplay)s/\(unitLabel))")
                                     .font(.caption)
                                     .foregroundStyle(SplitlineTheme.slate)
                             }
@@ -250,7 +260,8 @@ struct RaceDetailView: View {
                         .background(SplitlineTheme.obsidian)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     } else if let trigger = drift.worstTriggerStation {
-                        Text("Peak fade occurred after \(trigger.displayName) (+\(Int(drift.worstDriftSecPerKm.rounded()))s/km vs Run 1).")
+                        let worstDisplay = Int((drift.worstDriftSecPerKm * unitFactor).rounded())
+                        Text("Peak fade occurred after \(trigger.displayName) (+\(worstDisplay)s/\(unitLabel) vs Run 1).")
                             .font(.caption)
                             .foregroundStyle(SplitlineTheme.slate)
                     }
@@ -466,12 +477,19 @@ struct RaceDetailView: View {
                 }
 
                 HStack(spacing: 10) {
+                    let isSheet = appState.selectedDetailSession != nil || appState.newlyCompletedSession != nil
                     HardwareGhostButton(
                         title: "Pace vs. This Run (Watch)",
                         systemImage: "applewatch",
                         tint: SplitlineTheme.mint
                     ) {
-                        appState.pushGhostPRToWatches(session: session)
+                        if !appState.storeKit.effectiveProAccess && isSheet {
+                            appState.pushGhostPRToWatches(session: session, fromSheet: true)
+                            appState.selectedDetailSession = nil
+                            appState.newlyCompletedSession = nil
+                        } else {
+                            appState.pushGhostPRToWatches(session: session)
+                        }
                     }
 
                     HardwareGhostButton(
@@ -479,9 +497,9 @@ struct RaceDetailView: View {
                         systemImage: "play.fill",
                         tint: SplitlineTheme.cyan
                     ) {
+                        appState.launchGhostPRSession(session: session, fromSheet: isSheet)
                         appState.selectedDetailSession = nil
                         appState.newlyCompletedSession = nil
-                        appState.launchGhostPRSession(session: session)
                     }
                 }
             }

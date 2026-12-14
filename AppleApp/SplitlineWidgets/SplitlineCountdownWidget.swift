@@ -42,13 +42,24 @@ struct SplitlineCountdownWidgetEntryView: View {
     @Environment(\.widgetFamily) private var family
     var entry: SplitlineCountdownEntry
 
-    private let obsidian = Color(red: 0.039, green: 0.043, blue: 0.051)
-    private let volt = Color(red: 0.831, green: 1.0, blue: 0.0)
-    private let ember = Color(red: 1.0, green: 0.341, blue: 0.133)
+    private let obsidian = Color(red: 0.031, green: 0.035, blue: 0.047)
+    private let volt = Color(red: 0.839, green: 1.000, blue: 0.165)
+    private let ember = Color(red: 1.000, green: 0.420, blue: 0.290)
     private let cyan = Color(red: 0.220, green: 0.741, blue: 0.973)
-    private let mint = Color(red: 0.180, green: 0.898, blue: 0.616)
-    private let chalk = Color(red: 0.949, green: 0.957, blue: 0.973)
-    private let slate = Color(red: 0.541, green: 0.576, blue: 0.643)
+    private let mint = Color(red: 0.204, green: 0.827, blue: 0.600)
+    private let amber = Color(red: 0.961, green: 0.718, blue: 0.192)
+    private let chalk = Color(red: 0.945, green: 0.953, blue: 0.969)
+    private let slate = Color(red: 0.580, green: 0.620, blue: 0.690)
+
+    private var liveDays: Int {
+        entry.snapshot.liveDaysToRace(from: entry.date)
+    }
+
+    private var readinessColor: Color {
+        if entry.snapshot.readinessScore >= 75 { return mint }
+        if entry.snapshot.readinessScore >= 55 { return amber }
+        return ember
+    }
 
     var body: some View {
         Group {
@@ -78,7 +89,7 @@ struct SplitlineCountdownWidgetEntryView: View {
 
             Spacer()
 
-            Text("T-\(entry.snapshot.daysToRace)D")
+            Text("T-\(liveDays)D")
                 .font(.system(size: 32, weight: .bold, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(chalk)
@@ -114,7 +125,7 @@ struct SplitlineCountdownWidgetEntryView: View {
 
                 Spacer()
 
-                Text("T-\(entry.snapshot.daysToRace)D")
+                Text("T-\(liveDays)D")
                     .font(.system(size: 30, weight: .bold, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(chalk)
@@ -142,7 +153,7 @@ struct SplitlineCountdownWidgetEntryView: View {
                     Spacer()
                     Text("\(entry.snapshot.readinessScore)")
                         .font(.system(size: 15, weight: .bold, design: .monospaced))
-                        .foregroundStyle(mint)
+                        .foregroundStyle(readinessColor)
                 }
 
                 miniBar(label: "RUN", value: entry.snapshot.runLoad7d, color: cyan)

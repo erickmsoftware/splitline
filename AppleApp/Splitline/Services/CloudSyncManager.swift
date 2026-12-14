@@ -25,8 +25,12 @@ final class CloudSyncManager {
 
     private let store = NSUbiquitousKeyValueStore.default
     @ObservationIgnored private var observerToken: NotificationObserverToken?
+    @ObservationIgnored private var debouncePushTask: Task<Void, Never>?
+    @ObservationIgnored private var hasStarted = false
 
-    init() {
+    func start() {
+        guard !hasStarted else { return }
+        hasStarted = true
         let token = NotificationCenter.default.addObserver(
             forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
             object: store,
@@ -57,6 +61,15 @@ final class CloudSyncManager {
     }
 
     func pushState(_ state: PersistedState) {
+        debouncePushTask?.cancel()
+        debouncePushTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(900))
+            guard let self, !Task.isCancelled else { return }
+            self.writeStateToCloud(state)
+        }
+    }
+
+    private func writeStateToCloud(_ state: PersistedState) {
         var compactState = state
         let encoder = JSONEncoder()
         if var encoded = try? encoder.encode(compactState) {

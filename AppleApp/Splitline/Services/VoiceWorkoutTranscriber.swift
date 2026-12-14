@@ -13,18 +13,22 @@ final class VoiceWorkoutTranscriber {
     @ObservationIgnored private var audioEngine: AVAudioEngine?
     @ObservationIgnored private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     @ObservationIgnored private var recognitionTask: SFSpeechRecognitionTask?
-    @ObservationIgnored private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    @ObservationIgnored private var isStarting = false
+    @ObservationIgnored private var ownsAudioSession = false
+    @ObservationIgnored private let speechRecognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
 
     func toggleRecording() async {
         if isRecording {
-            stopRecording()
+            stopRecording(finalize: true)
         } else {
             await startRecording()
         }
     }
 
     func startRecording() async {
-        guard !isRecording else { return }
+        guard !isRecording, !isStarting else { return }
+        isStarting = true
+        defer { isStarting = false }
 
         let speechAuth = await requestSpeechAuthorization()
         guard speechAuth == .authorized else {
@@ -43,12 +47,13 @@ final class VoiceWorkoutTranscriber {
             return
         }
 
-        stopRecording()
+        stopRecording(finalize: false)
 
         do {
             let audioSession = AVAudioSession.sharedInstance()
             try audioSession.setCategory(.record, mode: .measurement, options: .duckOthers)
             try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
+            ownsAudioSession = true
 
             let engine = AVAudioEngine()
             let request = SFSpeechAudioBufferRecognitionRequest()
@@ -58,6 +63,7 @@ final class VoiceWorkoutTranscriber {
             let inputNode = engine.inputNode
             let recordingFormat = inputNode.outputFormat(forBus: 0)
             guard recordingFormat.channelCount > 0, recordingFormat.sampleRate > 0 else {
+                stopRecording(finalize: false)
                 statusLabel = "No active microphone input (Simulator)—type workout below"
                 return
             }
@@ -81,21 +87,25 @@ final class VoiceWorkoutTranscriber {
                         self.transcript = spokenText
                     }
                     if isFinal || hasError {
-                        self.stopRecording()
+                        self.stopRecording(finalize: false)
                     }
                 }
             }
         } catch {
-            stopRecording()
+            stopRecording(finalize: false)
             statusLabel = "Audio input unavailable—type workout below"
         }
     }
 
-    func stopRecording() {
+    func stopRecording(finalize: Bool = false) {
         audioEngine?.stop()
         audioEngine?.inputNode.removeTap(onBus: 0)
         recognitionRequest?.endAudio()
-        recognitionTask?.cancel()
+        if finalize {
+            recognitionTask?.finish()
+        } else {
+            recognitionTask?.cancel()
+        }
         audioEngine = nil
         recognitionRequest = nil
         recognitionTask = nil
@@ -103,7 +113,10 @@ final class VoiceWorkoutTranscriber {
             isRecording = false
             statusLabel = transcript.isEmpty ? "Tap the mic to describe your workout, or type below" : "Transcript ready"
         }
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if ownsAudioSession {
+            ownsAudioSession = false
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     private func requestSpeechAuthorization() async -> SFSpeechRecognizerAuthorizationStatus {

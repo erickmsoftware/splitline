@@ -15,65 +15,72 @@ struct SegmentOverrideSheet: View {
     }
 
     private var range: ClosedRange<Double> {
-        segment.kind.isRoxzone ? 8...120 : 60...720
+        if segment.kind.isRoxzone {
+            let upper = max(180.0, (segment.targetDuration * 2.0 / 5.0).rounded() * 5.0)
+            return 8...upper
+        }
+        let lower = min(45.0, max(15.0, (segment.targetDuration * 0.45 / 5.0).rounded() * 5.0))
+        let upper = max(720.0, (segment.targetDuration * 1.65 / 5.0).rounded() * 5.0)
+        return lower...upper
     }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 22) {
-                ChronoPanel(elevated: true) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            SegmentCodeBadge(kind: segment.kind)
-                            Text(segment.specLabel)
-                                .font(.caption)
-                                .foregroundStyle(SplitlineTheme.slate)
-                            Spacer()
+            ScrollView {
+                VStack(spacing: 20) {
+                    ChronoPanel(elevated: true) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                SegmentCodeBadge(kind: segment.kind)
+                                Text(segment.specLabel)
+                                    .font(.caption)
+                                    .foregroundStyle(SplitlineTheme.slate)
+                                Spacer()
+                            }
+                            Text(segment.title)
+                                .font(.title2.weight(.bold))
+                                .foregroundStyle(SplitlineTheme.chalk)
+
+                            Text(SplitlineFormatters.formatClock(seconds))
+                                .font(SplitlineTheme.heroDigits(44))
+                                .monospacedDigit()
+                                .foregroundStyle(SplitlineTheme.volt)
+                                .padding(.top, 4)
+
+                            Slider(value: $seconds, in: range, step: 5)
+                                .tint(SplitlineTheme.volt)
+                                .sensoryFeedback(.selection, trigger: Int(seconds))
+
+                            HStack(spacing: 12) {
+                                Button("-5s") { seconds = max(range.lowerBound, seconds - 5) }
+                                    .buttonStyle(.bordered)
+                                Button("+5s") { seconds = min(range.upperBound, seconds + 5) }
+                                    .buttonStyle(.bordered)
+                            }
+                            .tint(SplitlineTheme.chalk)
                         }
-                        Text(segment.title)
-                            .font(.title2.weight(.bold))
-                            .foregroundStyle(SplitlineTheme.chalk)
-
-                        Text(SplitlineFormatters.formatClock(seconds))
-                            .font(SplitlineTheme.heroDigits(48))
-                            .monospacedDigit()
-                            .foregroundStyle(SplitlineTheme.volt)
-                            .padding(.top, 4)
-
-                        Slider(value: $seconds, in: range, step: 5)
-                            .tint(SplitlineTheme.volt)
-                            .sensoryFeedback(.selection, trigger: Int(seconds))
-
-                        HStack(spacing: 12) {
-                            Button("-5s") { seconds = max(range.lowerBound, seconds - 5) }
-                                .buttonStyle(.bordered)
-                            Button("+5s") { seconds = min(range.upperBound, seconds + 5) }
-                                .buttonStyle(.bordered)
-                        }
-                        .tint(SplitlineTheme.chalk)
                     }
-                }
 
-                Text("Remaining unlocked segments automatically rebalance so your overall goal finish time stays locked.")
-                    .font(.footnote)
-                    .foregroundStyle(SplitlineTheme.slate)
+                    Text("Remaining unlocked segments automatically rebalance so your overall goal finish time stays locked.")
+                        .font(.footnote)
+                        .foregroundStyle(SplitlineTheme.slate)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                Spacer()
-
-                VStack(spacing: 10) {
-                    HardwareVoltButton(title: "Lock Segment Split") {
-                        onSave(seconds)
-                        dismiss()
-                    }
-                    if segment.isCustomOverride {
-                        HardwareGhostButton(title: "Clear Override", tint: SplitlineTheme.ember) {
-                            onSave(nil)
+                    VStack(spacing: 10) {
+                        HardwareVoltButton(title: "Lock Segment Split") {
+                            onSave(seconds)
                             dismiss()
                         }
+                        if segment.isCustomOverride {
+                            HardwareGhostButton(title: "Clear Override", tint: SplitlineTheme.ember) {
+                                onSave(nil)
+                                dismiss()
+                            }
+                        }
                     }
                 }
+                .padding(16)
             }
-            .padding(16)
             .background(SplitlineTheme.obsidian.ignoresSafeArea())
             .navigationTitle("Calibrate Split")
             .navigationBarTitleDisplayMode(.inline)
@@ -84,6 +91,6 @@ struct SegmentOverrideSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }

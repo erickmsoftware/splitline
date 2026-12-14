@@ -4,17 +4,19 @@ import SwiftUI
 import WidgetKit
 
 struct SplitlineLiveActivity: Widget {
-    private let obsidian = Color(red: 0.039, green: 0.043, blue: 0.051)
-    private let volt = Color(red: 0.831, green: 1.0, blue: 0.0)
-    private let ember = Color(red: 1.0, green: 0.341, blue: 0.133)
+    private let obsidian = Color(red: 0.031, green: 0.035, blue: 0.047)
+    private let volt = Color(red: 0.839, green: 1.000, blue: 0.165)
+    private let ember = Color(red: 1.000, green: 0.420, blue: 0.290)
     private let cyan = Color(red: 0.220, green: 0.741, blue: 0.973)
-    private let mint = Color(red: 0.180, green: 0.898, blue: 0.616)
-    private let amber = Color(red: 0.961, green: 0.718, blue: 0.0)
+    private let mint = Color(red: 0.204, green: 0.827, blue: 0.600)
+    private let amber = Color(red: 0.961, green: 0.718, blue: 0.192)
+    private let indigo = Color(red: 0.506, green: 0.549, blue: 0.973)
 
     private func categoryColor(_ category: String) -> Color {
         switch category {
         case "run": cyan
         case "roxzone": amber
+        case "recovery": indigo
         default: ember
         }
     }
@@ -126,7 +128,7 @@ struct SplitlineLiveActivity: Widget {
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(volt)
-                        .frame(width: 44)
+                        .frame(minWidth: 50, alignment: .trailing)
                 }
             } minimal: {
                 Text(context.state.stageCode)

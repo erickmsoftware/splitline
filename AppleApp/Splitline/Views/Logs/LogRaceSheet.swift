@@ -163,7 +163,20 @@ struct LogRaceSheet: View {
             archetype: appState.profile.archetype,
             useMetricUnits: appState.profile.useMetricUnits
         )
-        let targetRef = appState.activePlan
+        let scaleFactor: Double = switch format {
+        case .fullRace: 1.0
+        case .doubles: 0.91
+        case .halfSim: 0.50
+        case .compromisedIntervals: 0.43
+        }
+        let targetRef = PacingEngine.generatePlan(
+            name: appState.profile.targetRaceName,
+            goalSeconds: max(900, (appState.profile.goalFinishSeconds * scaleFactor).rounded()),
+            division: division,
+            format: format,
+            archetype: appState.profile.archetype,
+            useMetricUnits: appState.profile.useMetricUnits
+        )
         let segments: [RecordedSegment] = modeled.segments.enumerated().map { idx, seg in
             let refTarget = targetRef.segments.indices.contains(idx) ? targetRef.segments[idx].targetDuration : seg.targetDuration
             return RecordedSegment(
@@ -191,7 +204,7 @@ struct LogRaceSheet: View {
             notes: trimmedNotes.isEmpty ? nil : trimmedNotes,
             rpe: rpe
         )
-        appState.saveCompletedSession(session)
+        appState.saveCompletedSession(session, queuePostDismiss: true)
         appState.showToast("Saved \(session.title)")
         dismiss()
     }

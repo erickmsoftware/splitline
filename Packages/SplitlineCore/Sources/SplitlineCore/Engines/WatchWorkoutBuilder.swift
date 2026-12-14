@@ -38,16 +38,21 @@ public enum WatchWorkoutBuilder: Sendable {
 
         let total = safeSegments.reduce(0.0) { $0 + $1.targetDuration }
         return RacePlan(
-            name: "Ghost PR · \(session.format.shortLabel)",
+            name: "Ghost PR · \(session.format.shortLabel(useMetric: useMetricUnits))",
             division: session.division,
             format: session.format,
             archetype: .balancedHybrid,
             goalSeconds: total,
-            segments: safeSegments
+            segments: safeSegments,
+            category: session.category
         )
     }
 
     public static func buildStructuredWorkoutPlan(from item: CoachSessionItem, profile: AthleteProfile) -> RacePlan {
+        if item.id.hasPrefix("onramp-") {
+            return StarterOnRampEngine.buildPlan(for: item, profile: profile)
+        }
+
         if let fmt = item.launchFormat {
             let goal: TimeInterval = switch fmt {
             case .fullRace: profile.goalFinishSeconds
@@ -55,7 +60,7 @@ public enum WatchWorkoutBuilder: Sendable {
             case .halfSim: max(1500, profile.goalFinishSeconds * 0.50)
             case .compromisedIntervals: max(1200, profile.goalFinishSeconds * 0.43)
             }
-            return PacingEngine.generatePlan(
+            let generated = PacingEngine.generatePlan(
                 name: item.title,
                 goalSeconds: goal.rounded(),
                 division: profile.division,
@@ -63,14 +68,25 @@ public enum WatchWorkoutBuilder: Sendable {
                 archetype: profile.archetype,
                 useMetricUnits: profile.useMetricUnits
             )
+            return EquipmentSwapEngine.adaptPlan(
+                generated,
+                equipment: profile.equipmentProfile,
+                activeJoints: profile.activeJointFlags,
+                useMetric: profile.useMetricUnits
+            )
         }
 
         if let station = item.drillStation {
-            return buildStationBrickWorkout(
-                title: item.title,
-                station: station,
-                rounds: 4,
-                profile: profile
+            return EquipmentSwapEngine.adaptPlan(
+                buildStationBrickWorkout(
+                    title: item.title,
+                    station: station,
+                    rounds: 4,
+                    profile: profile
+                ),
+                equipment: profile.equipmentProfile,
+                activeJoints: profile.activeJointFlags,
+                useMetric: profile.useMetricUnits
             )
         }
 
@@ -125,17 +141,108 @@ public enum WatchWorkoutBuilder: Sendable {
         }
 
         let total = segments.reduce(0.0) { $0 + $1.targetDuration }
-        return RacePlan(
+        let base = RacePlan(
             name: item.title,
             division: profile.division,
             format: .compromisedIntervals,
             archetype: profile.archetype,
             goalSeconds: total,
-            segments: segments
+            segments: segments,
+            category: .trainingBrick
+        )
+        return EquipmentSwapEngine.adaptPlan(
+            base,
+            equipment: profile.equipmentProfile,
+            activeJoints: profile.activeJointFlags,
+            useMetric: profile.useMetricUnits
         )
     }
 
     public static func buildPrescribedWorkoutPlan(from workout: PrescribedWorkout, profile: AthleteProfile) -> RacePlan {
+        let hasExplicitStructure = workout.blocks.contains { $0.kind != nil }
+        if hasExplicitStructure {
+            var segments: [RaceSegmentPlan] = []
+            var order = 1
+            let runSpec = profile.useMetricUnits ? "1,000 m" : "0.62 mi"
+            let fallbackRun = max(180, (profile.threshold10kPaceSecPerKm + 10).rounded())
+
+            for (idx, block) in workout.blocks.enumerated() {
+                let blockDur = max(60, block.durationSeconds ?? 180)
+                guard let kind = block.kind else { continue }
+
+                if workout.launchFormat == .halfSim, let st = kind.stationValue {
+                    segments.append(
+                        RaceSegmentPlan(
+                            id: "rx-\(idx + 1)-run",
+                            order: order,
+                            kind: .run(idx + 1),
+                            title: "Run \(idx + 1)",
+                            specLabel: runSpec,
+                            distanceMeters: 1000,
+                            targetDuration: fallbackRun
+                        )
+                    )
+                    order += 1
+                    segments.append(
+                        RaceSegmentPlan(
+                            id: "rx-\(idx + 1)-tz",
+                            order: order,
+                            kind: .roxzone(idx + 1),
+                            title: "Transition",
+                            specLabel: "Roxzone",
+                            distanceMeters: 0,
+                            targetDuration: 18
+                        )
+                    )
+                    order += 1
+                    segments.append(
+                        RaceSegmentPlan(
+                            id: "rx-\(idx + 1)-st",
+                            order: order,
+                            kind: .station(st),
+                            title: block.title,
+                            specLabel: block.prescription,
+                            distanceMeters: 0,
+                            targetDuration: blockDur
+                        )
+                    )
+                    order += 1
+                } else {
+                    segments.append(
+                        RaceSegmentPlan(
+                            id: "rx-\(idx + 1)-\(kind.code)",
+                            order: order,
+                            kind: kind,
+                            title: block.title,
+                            specLabel: block.prescription,
+                            distanceMeters: kind.isRun ? 1000 : 0,
+                            targetDuration: blockDur
+                        )
+                    )
+                    order += 1
+                }
+            }
+
+            if !segments.isEmpty {
+                let total = segments.reduce(0.0) { $0 + $1.targetDuration }
+                let plan = RacePlan(
+                    name: workout.title,
+                    division: profile.division,
+                    format: workout.launchFormat,
+                    archetype: profile.archetype,
+                    goalSeconds: total,
+                    segments: segments,
+                    category: workout.category
+                )
+                return EquipmentSwapEngine.adaptPlan(
+                    plan,
+                    equipment: profile.equipmentProfile,
+                    activeJoints: profile.activeJointFlags,
+                    useMetric: profile.useMetricUnits
+                )
+            }
+        }
+
         var segments: [RaceSegmentPlan] = []
         var order = 1
         let fallbackRun = max(180, (profile.threshold10kPaceSecPerKm + 8).rounded())
@@ -160,7 +267,8 @@ public enum WatchWorkoutBuilder: Sendable {
                 order += 1
             }
 
-            let isRunBlock = lower.contains("run") || lower.contains("km") || matchedStation == nil
+            let isRunBlock = (lower.contains("run") || lower.contains("km") || lower.contains("mi") || matchedStation == nil)
+                && !lower.contains("mobility") && !lower.contains("recovery")
             if isRunBlock {
                 segments.append(
                     RaceSegmentPlan(
@@ -175,42 +283,39 @@ public enum WatchWorkoutBuilder: Sendable {
                 )
                 order += 1
             }
-
-            if idx < workout.blocks.count - 1 {
-                segments.append(
-                    RaceSegmentPlan(
-                        id: "rx-\(idx + 1)-tz",
-                        order: order,
-                        kind: .roxzone(idx + 1),
-                        title: "Roxzone",
-                        specLabel: "Transition",
-                        distanceMeters: 0,
-                        targetDuration: 20
-                    )
-                )
-                order += 1
-            }
         }
 
         if segments.isEmpty {
-            return PacingEngine.generatePlan(
-                name: workout.title,
-                goalSeconds: workout.launchFormat.defaultGoalSeconds,
-                division: profile.division,
-                format: workout.launchFormat,
-                archetype: profile.archetype,
-                useMetricUnits: profile.useMetricUnits
+            return EquipmentSwapEngine.adaptPlan(
+                PacingEngine.generatePlan(
+                    name: workout.title,
+                    goalSeconds: workout.launchFormat.defaultGoalSeconds,
+                    division: profile.division,
+                    format: workout.launchFormat,
+                    archetype: profile.archetype,
+                    useMetricUnits: profile.useMetricUnits
+                ),
+                equipment: profile.equipmentProfile,
+                activeJoints: profile.activeJointFlags,
+                useMetric: profile.useMetricUnits
             )
         }
 
         let total = segments.reduce(0.0) { $0 + $1.targetDuration }
-        return RacePlan(
+        let plan = RacePlan(
             name: workout.title,
             division: profile.division,
             format: workout.launchFormat,
             archetype: profile.archetype,
             goalSeconds: total,
-            segments: segments
+            segments: segments,
+            category: workout.category
+        )
+        return EquipmentSwapEngine.adaptPlan(
+            plan,
+            equipment: profile.equipmentProfile,
+            activeJoints: profile.activeJointFlags,
+            useMetric: profile.useMetricUnits
         )
     }
 

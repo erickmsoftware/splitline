@@ -60,34 +60,37 @@ struct TodayView: View {
     }
 
     private var brandTopBar: some View {
-        HStack {
-            HStack(spacing: 8) {
+        HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 Rectangle()
                     .fill(SplitlineTheme.volt)
                     .frame(width: 3, height: 15)
                 Text("SPLITLINE")
-                    .font(.system(size: 15, weight: .heavy))
-                    .tracking(2.4)
+                    .font(.system(size: 14.5, weight: .heavy))
+                    .tracking(2.0)
                     .foregroundStyle(SplitlineTheme.chalk)
+                    .lineLimit(1)
             }
-            Spacer()
+            Spacer(minLength: 4)
             Button {
                 appState.showingEquipmentSheet = true
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: appState.profile.equipmentProfile.systemImage)
-                        .font(.system(size: 10.5, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                     Text(appState.profile.equipmentProfile.shortBadge)
                         .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
                 .foregroundStyle(appState.profile.activeJointFlags.isEmpty ? SplitlineTheme.slate : SplitlineTheme.mint)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .background(Color.white.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(SplitlineTheme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder((appState.profile.activeJointFlags.isEmpty ? Color.white.opacity(0.14) : SplitlineTheme.mint.opacity(0.45)), lineWidth: 0.75)
+                    RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous)
+                        .strokeBorder((appState.profile.activeJointFlags.isEmpty ? SplitlineTheme.hairline : SplitlineTheme.mint.opacity(0.45)), lineWidth: 0.75)
                 )
             }
             .buttonStyle(.plain)
@@ -95,23 +98,19 @@ struct TodayView: View {
             Button {
                 appState.showingGlossary = true
             } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "questionmark.circle")
-                        .font(.system(size: 12, weight: .bold))
-                    Text("Guide")
-                        .font(.caption2.weight(.bold))
-                }
-                .foregroundStyle(SplitlineTheme.cyan)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(SplitlineTheme.cyan.opacity(0.14))
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(SplitlineTheme.cyan.opacity(0.32), lineWidth: 0.75)
-                )
+                Image(systemName: "questionmark.circle")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(SplitlineTheme.cyan)
+                    .frame(width: 28, height: 26)
+                    .background(SplitlineTheme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous)
+                            .strokeBorder(SplitlineTheme.hairline, lineWidth: 0.75)
+                    )
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("HYROX Guide & Glossary")
 
             Button {
                 if !appState.storeKit.effectiveProAccess {
@@ -120,15 +119,16 @@ struct TodayView: View {
                     appState.selectedTab = .settings
                 }
             } label: {
-                Text(appState.storeKit.effectiveProAccess ? "PRO ACTIVE" : "UPGRADE PRO")
-                    .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                Text(appState.storeKit.effectiveProAccess ? "PRO" : "GO PRO")
+                    .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                    .lineLimit(1)
                     .foregroundStyle(appState.storeKit.effectiveProAccess ? SplitlineTheme.obsidian : SplitlineTheme.volt)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 9)
                     .padding(.vertical, 5)
                     .background(appState.storeKit.effectiveProAccess ? SplitlineTheme.volt : SplitlineTheme.volt.opacity(0.14))
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous)
                             .strokeBorder(SplitlineTheme.volt.opacity(0.35), lineWidth: 0.75)
                     )
             }
@@ -138,61 +138,74 @@ struct TodayView: View {
 
     private var predictedFinishTrendCard: some View {
         let trend = appState.performanceTrend
+        let recentPoints = Array(trend.historyPoints.suffix(6))
+        let mins = recentPoints.map { $0.predictedFullSeconds / 60.0 }
+        let maxMin = (mins.max() ?? 90) + 1.0
+        let span = max(2.0, maxMin - ((mins.min() ?? 60) - 1.0))
+
         return Button {
             appState.showingBenchmarks = true
         } label: {
             ChronoPanel(elevated: true) {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
+                    HStack(spacing: 8) {
                         MicroLabel("PREDICTED FINISH & PERCENTILE", color: SplitlineTheme.cyan)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Spacer()
-                        Text("TOP \(trend.overallTopPercentile)% · \(appState.profile.division.shortCode)")
-                            .font(SplitlineTheme.chronoDigits(10, weight: .bold))
-                            .foregroundStyle(SplitlineTheme.obsidian)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(SplitlineTheme.cyan)
-                            .clipShape(Capsule())
+                        StatusBadge(text: "TOP \(trend.overallTopPercentile)% · \(appState.profile.division.shortCode)", tint: SplitlineTheme.cyan)
                     }
 
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(SplitlineFormatters.formatClock(trend.currentPredictedFullSeconds, alwaysIncludeHours: true))
-                            .font(SplitlineTheme.heroDigits(34))
+                            .font(SplitlineTheme.heroDigits(32))
                             .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                             .foregroundStyle(trend.deltaVsGoalSeconds <= 0 ? SplitlineTheme.mint : SplitlineTheme.volt)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(SplitlineFormatters.formatDelta(trend.deltaVsGoalSeconds)) vs goal")
                                 .font(SplitlineTheme.chronoDigits(11, weight: .bold))
                                 .foregroundStyle(trend.deltaVsGoalSeconds <= 0 ? SplitlineTheme.mint : SplitlineTheme.amber)
+                                .lineLimit(1)
                             if let baseDelta = trend.deltaVsBaselineSeconds, baseDelta != 0 {
                                 Text("\(SplitlineFormatters.formatDelta(baseDelta)) trend")
                                     .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
                                     .foregroundStyle(baseDelta < 0 ? SplitlineTheme.mint : SplitlineTheme.ember)
+                                    .lineLimit(1)
                             }
                         }
 
-                        Spacer()
+                        Spacer(minLength: 4)
 
-                        if trend.historyPoints.count >= 2 {
-                            Chart(trend.historyPoints.suffix(6)) { pt in
-                                LineMark(
-                                    x: .value("Date", pt.date),
-                                    y: .value("Predicted", pt.predictedFullSeconds / 60.0)
-                                )
-                                .foregroundStyle(SplitlineTheme.volt)
-                                .lineStyle(StrokeStyle(lineWidth: 2))
+                        if recentPoints.count >= 2 {
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Chart(recentPoints) { pt in
+                                    let speedGain = maxMin - (pt.predictedFullSeconds / 60.0)
+                                    LineMark(
+                                        x: .value("Date", pt.date),
+                                        y: .value("Faster", speedGain)
+                                    )
+                                    .foregroundStyle(SplitlineTheme.volt)
+                                    .lineStyle(StrokeStyle(lineWidth: 2))
 
-                                PointMark(
-                                    x: .value("Date", pt.date),
-                                    y: .value("Predicted", pt.predictedFullSeconds / 60.0)
-                                )
-                                .foregroundStyle(SplitlineTheme.cyan)
-                                .symbolSize(18)
+                                    PointMark(
+                                        x: .value("Date", pt.date),
+                                        y: .value("Faster", speedGain)
+                                    )
+                                    .foregroundStyle(SplitlineTheme.cyan)
+                                    .symbolSize(16)
+                                }
+                                .chartYScale(domain: 0...span)
+                                .chartXAxis(.hidden)
+                                .chartYAxis(.hidden)
+                                .frame(width: 78, height: 30)
+
+                                Text("FASTER ↑")
+                                    .font(.system(size: 8, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(SplitlineTheme.slateMuted)
                             }
-                            .chartXAxis(.hidden)
-                            .chartYAxis(.hidden)
-                            .frame(width: 84, height: 34)
                         }
                     }
 
@@ -277,7 +290,7 @@ struct TodayView: View {
                 starterRow(
                     step: "04",
                     title: "Try a guided beginner drill",
-                    subtitle: "1,000 m SkiErg + steady 1 km with live cues",
+                    subtitle: appState.profile.useMetricUnits ? "1,000 m SkiErg + steady 1 km with live cues" : "1,000 m SkiErg + steady 0.62 mi with live cues",
                     done: hasRealSession
                 ) {
                     appState.launchStationDrill(station: .skiErg, includeCompromisedRun: true)
@@ -416,8 +429,10 @@ struct TodayView: View {
                         HStack(spacing: 5) {
                             Image(systemName: health.hasUsedRestPassThisWeek ? "checkmark.shield.fill" : "shield.lefthalf.filled")
                                 .font(.system(size: 11, weight: .bold))
-                            Text(health.hasUsedRestPassThisWeek ? "Pass Active" : "Rest Pass (\(health.restPassesRemainingThisMonth))")
+                            Text(health.hasUsedRestPassThisWeek ? "Recovery Pass Active" : "Recovery Pass (\(health.restPassesRemainingThisMonth))")
                                 .font(.caption2.weight(.bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
                         .foregroundStyle(health.hasUsedRestPassThisWeek ? SplitlineTheme.mint : SplitlineTheme.cyan)
                         .padding(.horizontal, 10)
@@ -565,18 +580,25 @@ struct TodayView: View {
     }
 
     private func metricChip(label: String, value: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(SplitlineTheme.microHeader(8.5))
                 .foregroundStyle(SplitlineTheme.slate)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
             Text(value)
-                .font(SplitlineTheme.chronoDigits(11.5, weight: .bold))
+                .font(SplitlineTheme.chronoDigits(12, weight: .bold))
                 .foregroundStyle(tint)
+                .lineLimit(1)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(SplitlineTheme.obsidian)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(SplitlineTheme.surfaceInset)
+        .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous)
+                .strokeBorder(SplitlineTheme.hairline, lineWidth: 0.6)
+        )
     }
 
     private var morningBriefingCard: some View {
@@ -584,16 +606,11 @@ struct TodayView: View {
         let hrvStatus = snap.hrvZScore >= 0.5 ? "HRV Above Avg" : (snap.hrvZScore <= -0.8 ? "HRV Below Avg" : "HRV Normal")
         return ChronoPanel {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
+                HStack(spacing: 8) {
                     MicroLabel(appState.onDeviceAI.engineBadge, color: SplitlineTheme.cyan)
+                        .lineLimit(1)
                     Spacer()
-                    Text(appState.profile.trainingMode.shortBadge)
-                        .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                        .foregroundStyle(SplitlineTheme.obsidian)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(SplitlineTheme.volt)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                    StatusBadge(text: appState.profile.trainingMode.shortBadge, tint: SplitlineTheme.volt)
                 }
 
                 Text(appState.morningBriefingText.isEmpty ? snap.state.coachingDirective : appState.morningBriefingText)
@@ -604,16 +621,17 @@ struct TodayView: View {
                 // Easy / Moderate / Hard effort bar + quick biometrics
                 GeometryReader { geo in
                     let total = max(1, snap.zoneLowPct + snap.zoneMidPct + snap.zoneHighPct)
+                    let usable = max(12, geo.size.width - 4)
                     HStack(spacing: 2) {
                         RoundedRectangle(cornerRadius: 2)
                             .fill(SplitlineTheme.mint)
-                            .frame(width: max(4, geo.size.width * Double(snap.zoneLowPct) / Double(total)))
+                            .frame(width: max(4, usable * Double(snap.zoneLowPct) / Double(total)))
                         RoundedRectangle(cornerRadius: 2)
                             .fill(SplitlineTheme.amber)
-                            .frame(width: max(4, geo.size.width * Double(snap.zoneMidPct) / Double(total)))
+                            .frame(width: max(4, usable * Double(snap.zoneMidPct) / Double(total)))
                         RoundedRectangle(cornerRadius: 2)
                             .fill(SplitlineTheme.ember)
-                            .frame(width: max(4, geo.size.width * Double(snap.zoneHighPct) / Double(total)))
+                            .frame(width: max(4, usable * Double(snap.zoneHighPct) / Double(total)))
                     }
                 }
                 .frame(height: 5)
@@ -704,46 +722,39 @@ struct TodayView: View {
 
     private var prescribedWorkoutCard: some View {
         let workout = appState.activePrescribedWorkout
+        let hasTags = appState.acceptedAdaptiveSwapToday
+            || appState.profile.equipmentProfile != .officialHyrox
+            || !appState.profile.activeJointFlags.isEmpty
+
         return ChronoPanel(elevated: true) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     MicroLabel("TODAY'S WORKOUT", color: SplitlineTheme.volt)
-                    if appState.acceptedAdaptiveSwapToday {
-                        Text("RECOVERY")
-                            .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                            .foregroundStyle(SplitlineTheme.obsidian)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(SplitlineTheme.mint)
-                            .clipShape(Capsule())
-                    }
-                    if appState.profile.equipmentProfile != .officialHyrox {
-                        Text("ADAPTED · \(appState.profile.equipmentProfile.shortBadge)")
-                            .font(SplitlineTheme.chronoDigits(9, weight: .bold))
-                            .foregroundStyle(SplitlineTheme.obsidian)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(SplitlineTheme.cyan)
-                            .clipShape(Capsule())
-                    }
-                    if !appState.profile.activeJointFlags.isEmpty {
-                        Text("JOINT-SAFE")
-                            .font(SplitlineTheme.chronoDigits(9, weight: .bold))
-                            .foregroundStyle(SplitlineTheme.obsidian)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(SplitlineTheme.amber)
-                            .clipShape(Capsule())
-                    }
                     Spacer()
                     Text("\(workout.estimatedMinutes) MIN")
                         .font(SplitlineTheme.chronoDigits(11, weight: .bold))
                         .monospacedDigit()
                         .foregroundStyle(SplitlineTheme.chalk)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color.white.opacity(0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(SplitlineTheme.surfaceInset)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+
+                if hasTags {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            if appState.acceptedAdaptiveSwapToday {
+                                StatusBadge(text: "RECOVERY", tint: SplitlineTheme.mint, filled: true)
+                            }
+                            if appState.profile.equipmentProfile != .officialHyrox {
+                                StatusBadge(text: "GYM · \(appState.profile.equipmentProfile.shortBadge)", tint: SplitlineTheme.cyan)
+                            }
+                            if !appState.profile.activeJointFlags.isEmpty {
+                                StatusBadge(text: "JOINT-SAFE", tint: SplitlineTheme.amber)
+                            }
+                        }
+                    }
                 }
 
                 Text(workout.title)
@@ -781,7 +792,7 @@ struct TodayView: View {
 
                 HStack(spacing: 10) {
                     HardwareVoltButton(title: "Start Live", systemImage: "play.fill") {
-                        appState.launchLiveSession(format: workout.launchFormat)
+                        appState.launchPrescribedWorkout()
                     }
                     HardwareGhostButton(title: "Send to Watch", systemImage: "arrow.triangle.2.circlepath") {
                         appState.pushPrescribedWorkoutToWatches()
@@ -793,13 +804,14 @@ struct TodayView: View {
     }
 
     private var quickLaunchStrip: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let runLabel = appState.profile.useMetricUnits ? "1 km" : "0.62 mi"
+        return VStack(alignment: .leading, spacing: 8) {
             MicroLabel("QUICK START WORKOUTS")
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                quickTile(title: "Full Race", sub: "8×1km + 8 Stations", code: "FULL", tint: SplitlineTheme.volt) {
+                quickTile(title: "Full Race", sub: "8× \(runLabel) + 8 Stations", code: "FULL", tint: SplitlineTheme.volt) {
                     appState.launchLiveSession(format: .fullRace)
                 }
-                quickTile(title: "Half Sim", sub: "4×1km + 4 Stations", code: "HALF", tint: SplitlineTheme.cyan) {
+                quickTile(title: "Half Sim", sub: "4× \(runLabel) + 4 Stations", code: "HALF", tint: SplitlineTheme.cyan) {
                     appState.launchLiveSession(format: .halfSim)
                 }
                 quickTile(title: "Voice Quick Log", sub: "Speak Splits & Effort", code: "MIC", tint: SplitlineTheme.cyan) {
@@ -815,7 +827,7 @@ struct TodayView: View {
                 quickTile(title: "Import Garmin .FIT", sub: "Load Watch Workout", code: ".FIT", tint: SplitlineTheme.amber) {
                     showingFITImporter = true
                 }
-                quickTile(title: "Station + Run 4×1", sub: "Station → 1 km Repeat", code: "4×1", tint: SplitlineTheme.ember) {
+                quickTile(title: "Station + Run 4×1", sub: "Station → \(runLabel) Repeat", code: "4×1", tint: SplitlineTheme.ember) {
                     appState.launchLiveSession(format: .compromisedIntervals)
                 }
                 quickTile(title: "10-Min Quick Win", sub: "Audio Run-Walk & Swaps", code: "10M", tint: SplitlineTheme.volt) {
@@ -885,7 +897,7 @@ struct TodayView: View {
                                     .padding(.vertical, 3)
                                     .background(SplitlineTheme.ember.opacity(0.16))
                                     .clipShape(RoundedRectangle(cornerRadius: 4))
-                                Text(hasRun ? "\(station.shortName) + 1km" : "100 Wall Balls")
+                                Text(hasRun ? (appState.profile.useMetricUnits ? "\(station.shortName) + 1 km" : "\(station.shortName) + 0.62 mi") : "Wall Balls Drill")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(SplitlineTheme.chalk)
                                 Image(systemName: "play.fill")
@@ -945,7 +957,7 @@ struct TodayView: View {
                                 Text(latest.title)
                                     .font(.subheadline.weight(.bold))
                                     .foregroundStyle(SplitlineTheme.chalk)
-                                Text("Pace Drop: +\(Int(drift.averageDriftSecPerKm.rounded()))s/km · Transitions \(SplitlineFormatters.formatClock(drift.totalRoxzoneSeconds))")
+                                Text("Pace Drop: +\(appState.profile.useMetricUnits ? Int(drift.averageDriftSecPerKm.rounded()) : Int((drift.averageDriftSecPerKm * 1.60934).rounded()))s/\(appState.profile.useMetricUnits ? "km" : "mi") · Transitions \(SplitlineFormatters.formatClock(drift.totalRoxzoneSeconds))")
                                     .font(.caption)
                                     .foregroundStyle(SplitlineTheme.slate)
                             }

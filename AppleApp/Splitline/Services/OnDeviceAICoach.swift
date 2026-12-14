@@ -41,12 +41,12 @@ final class OnDeviceAICoach {
             } ?? "no recent logged race"
 
             let prompt = """
-            Athlete: \(profile.athleteName), \(profile.formattedHeight), \(profile.formattedWeight), Age \(profile.ageYears), Goal: \(profile.trainingMode.displayName), Division: \(profile.division.displayName)
+            Athlete: \(profile.athleteName), \(profile.formattedHeight), \(profile.formattedWeight), Age \(profile.ageYears), Level: \(profile.experienceLevel.displayName), Gym: \(profile.equipmentProfile.displayName), Goal: \(profile.trainingMode.displayName), Division: \(profile.division.displayName)
             Readiness: \(load.readinessScore)/100, Recovery vs Normal HRV: \(String(format: "%.1f", load.hrvZScore)), Resting HR: \(load.latestRHR ?? profile.restingHeartRate) bpm, Sleep: \(sleepString)
             Weekly Load Ratio: \(String(format: "%.2f", load.acwr)), Leg Freshness: \(load.eccentricRecoveryScore)%, Weekly Effort Mix Easy/Moderate/Hard: \(load.zoneLowPct)%/\(load.zoneMidPct)%/\(load.zoneHighPct)%
             Cardio Fitness VO2max: \(vo2String), Sled vs Bodyweight: \(String(format: "%.2f", profile.sledPushToBodyweightRatio))x, Latest Workout: \(latestSessionSummary)
-            Planned today: \(load.prescribedWorkout.title). Recovery swap suggested: \(load.adaptiveSwap?.adaptedWorkout.title ?? "None").
-            Write exactly 2 clear, encouraging sentences (max 42 words total) in everyday athletic English with zero lab jargon explaining today's readiness and pacing focus.
+            Joint Shield: \(profile.activeJointFlags.isEmpty ? "None" : profile.activeJointFlags.map(\.displayName).joined(separator: ", ")). Planned today: \(load.prescribedWorkout.title). Recovery swap suggested: \(load.adaptiveSwap?.adaptedWorkout.title ?? "None").
+            Write exactly 2 clear, encouraging sentences (max 42 words total) in everyday athletic English with zero lab jargon explaining today's readiness and focus.
             """
 
             do {
@@ -93,8 +93,10 @@ final class OnDeviceAICoach {
                             parsed.title = candidate
                         }
                     } else if line.uppercased().hasPrefix("RPE:") {
-                        let digits = line.dropFirst(4).trimmingCharacters(in: .whitespacesAndNewlines)
-                        if let val = Int(digits), (3...10).contains(val) {
+                        let raw = line.dropFirst(4).trimmingCharacters(in: .whitespacesAndNewlines)
+                        let leading = raw.split(separator: "/").first.map(String.init) ?? raw
+                        let numeric = leading.filter(\.isNumber)
+                        if let val = Int(numeric), (3...10).contains(val) {
                             parsed.rpe = val
                         }
                     }
@@ -152,13 +154,15 @@ final class OnDeviceAICoach {
         longevity: HybridLongevitySnapshot
     ) -> String {
         let z2Upper = profile.heartRateZones.first(where: { $0.zone == 2 })?.upperBPM ?? 148
+        let gearNote = profile.equipmentProfile == .officialHyrox ? "" : " (\(profile.equipmentProfile.displayName) swaps active)"
+        let jointNote = profile.activeJointFlags.isEmpty ? "" : " with Joint Shield protection"
         if let swap = load.adaptiveSwap {
-            return "\(swap.summary) Keep easy cardio below \(z2Upper) bpm so your recovery and legs bounce back fast."
+            return "\(swap.summary) Keep easy cardio below \(z2Upper) bpm so recovery rebounds cleanly."
         }
         if load.zoneMidPct >= 30 {
-            return "Readiness is \(load.readinessScore)% (load ratio \(String(format: "%.2f", load.acwr))), with \(load.zoneMidPct)% in the moderate middle zone. Keep today's easy pace under \(z2Upper) bpm."
+            return "Readiness is \(load.readinessScore)% (load ratio \(String(format: "%.2f", load.acwr))), with \(load.zoneMidPct)% in the moderate middle zone. Keep today's easy pace under \(z2Upper) bpm\(gearNote)."
         }
-        return "Readiness \(load.readinessScore)% · Leg freshness \(load.eccentricRecoveryScore)% · Load ratio \(String(format: "%.2f", load.acwr)). Green light for \(load.prescribedWorkout.title) with \(profile.division.shortCode) targets."
+        return "Readiness \(load.readinessScore)% · Leg freshness \(load.eccentricRecoveryScore)% · Load ratio \(String(format: "%.2f", load.acwr)). Green light for \(load.prescribedWorkout.title)\(gearNote)\(jointNote)."
     }
 
     private func deterministicRootCause(
@@ -166,7 +170,9 @@ final class OnDeviceAICoach {
         profile: AthleteProfile,
         load: ConcurrentLoadSnapshot
     ) -> String {
-        guard let latest = sessions.first else {
+        let recent = Array(sessions.filter { !$0.isDemoData }.prefix(3))
+        let targetSessions = recent.isEmpty ? Array(sessions.prefix(3)) : recent
+        guard let latest = targetSessions.first else {
             return "Log a Race Sim or Station + Run workout to unlock cardio vs. leg fade insights and time-saving tips."
         }
         let decoupling = FirstPrinciplesDiagnosticsEngine.analyzeCardiacDecoupling(session: latest)
@@ -176,6 +182,7 @@ final class OnDeviceAICoach {
             useMetricUnits: profile.useMetricUnits
         )
         let topItem = roi.items.first?.title ?? "Steady race-day pacing"
-        return "\(decoupling.bottleneckType.badge) across recent workouts with a \(String(format: "%.2f", load.acwr)) load ratio. Top 14-day focus: \(topItem) to save ~\(SplitlineFormatters.formatClock(roi.totalRecoverableSeconds))."
+        let scope = targetSessions.count > 1 ? "across last \(targetSessions.count) sessions" : "from latest session"
+        return "\(decoupling.bottleneckType.badge) \(scope) with a \(String(format: "%.2f", load.acwr)) load ratio. Top 14-day focus: \(topItem) to save ~\(SplitlineFormatters.formatClock(roi.totalRecoverableSeconds))."
     }
 }

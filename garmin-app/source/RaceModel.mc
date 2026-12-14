@@ -10,6 +10,7 @@ import Toybox.Lang;
 import Toybox.Position;
 import Toybox.Sensor;
 import Toybox.System;
+import Toybox.Time;
 import Toybox.Timer;
 import Toybox.UserProfile;
 import Toybox.WatchUi;
@@ -93,6 +94,7 @@ class RaceModel {
     public var totalDistanceMeters as Float = 0.0f;
     public var stageStartDistanceMeters as Float = 0.0f;
     public var hrZones as Array<Number> = [115, 134, 152, 168, 180, 192];
+    public var syncedZ5Bpm as Number = 0;
 
     private var _stageHrSum as Number = 0;
     private var _stageHrCount as Number = 0;
@@ -252,6 +254,13 @@ class RaceModel {
             else if (fs.equals("doubles")) { formatIndex = 2; }
             else if (fs.equals("compromisedIntervals")) { formatIndex = 3; }
         }
+        var z5Val = dict["z5"];
+        if (z5Val instanceof Number) {
+            var z5Num = z5Val as Number;
+            if (z5Num >= 110 && z5Num <= 220) {
+                syncedZ5Bpm = z5Num;
+            }
+        }
         var modeVal = dict["mode"];
         syncMode = (modeVal instanceof String) ? (modeVal as String) : "race";
         var labelVal = dict["label"];
@@ -267,9 +276,9 @@ class RaceModel {
                     var s = item["s"] instanceof String ? (item["s"] as String) : "";
                     var t = item["t"] instanceof Number ? (item["t"] as Number) : 180;
                     var cat = CAT_STATION;
-                    if (c.find("R") == 0) {
+                    if (c.find("R") == 0 && !c.equals("RW") && c.find("RC") != 0) {
                         cat = CAT_RUN;
-                    } else if (c.find("TZ") == 0) {
+                    } else if (c.find("TZ") == 0 || c.find("RC") == 0) {
                         cat = CAT_ROXZONE;
                     }
                     parsed.add(new StagePlanItem(c, n, s, cat, t));
@@ -557,7 +566,7 @@ class RaceModel {
             _roxAlertFired = true;
             vibrateAlert();
             showCoachBanner("ROXZONE OVER", "Jog in, spot your lane", 0xF5B700, 5000);
-        } else if (coachEnabled && !_stageHrRedlineFired && curSec >= 15 && getCurrentHrZone() >= 5 && (cur.category == CAT_ROXZONE || (cur.category == CAT_RUN && currentStageIdx < 15))) {
+        } else if (coachEnabled && !_stageHrRedlineFired && curSec >= 15 && (getCurrentHrZone() >= 5 || (syncedZ5Bpm > 0 && liveHeartRate >= syncedZ5Bpm)) && (cur.category == CAT_ROXZONE || (cur.category == CAT_RUN && currentStageIdx < 15))) {
             _stageHrRedlineFired = true;
             vibrateAlert();
             showCoachBanner("HR REDLINE Z5", useMetric ? "Exhale, ease 5s/km" : "Exhale, ease 8s/mi", 0xFF5722, 5000);
@@ -633,16 +642,25 @@ class RaceModel {
         return (totalBeforeStageMs + getCurrentStageMs()) / 1000;
     }
 
-    public function getTargetUpToCurrentSeconds() as Number {
+    public function getCompletedTargetSeconds() as Number {
         var sum = 0;
-        for (var i = 0; i <= currentStageIdx && i < stages.size(); i++) {
+        for (var i = 0; i < currentStageIdx && i < stages.size(); i++) {
             sum += stages[i].targetSec;
         }
         return sum;
     }
 
+    public function getTargetUpToCurrentSeconds() as Number {
+        return getCompletedTargetSeconds() + getCurrentStage().targetSec;
+    }
+
     public function getCumulativeDeltaSeconds() as Number {
-        return getTotalElapsedSeconds() - getTargetUpToCurrentSeconds();
+        var beforeSec = totalBeforeStageMs / 1000;
+        var completedDelta = beforeSec - getCompletedTargetSeconds();
+        var cur = getCurrentStage();
+        var curSec = getCurrentStageSeconds();
+        var overrun = curSec > cur.targetSec ? (curSec - cur.targetSec) : 0;
+        return completedDelta + overrun;
     }
 
     public function getProjectedFinishSeconds() as Number {
@@ -751,7 +769,13 @@ class RaceModel {
     }
 
     public function getShortStageTitle(stage as StagePlanItem) as String {
-        if (stage.category == CAT_ROXZONE) { return "ROXZONE"; }
+        if (stage.category == CAT_ROXZONE) {
+            if (stage.code.find("RC") == 0) { return "RECOVER"; }
+            return "ROXZONE";
+        }
+        if (hasSyncedPlan && !stage.title.equals("")) {
+            return stage.title.toUpper();
+        }
         if (stage.code.equals("BJ")) { return "BURPEE BJ"; }
         if (stage.code.equals("FC")) { return "FARMERS"; }
         if (stage.code.equals("SB")) { return "LUNGES"; }
@@ -1037,12 +1061,15 @@ class RaceModel {
         if (formatIndex == 1) { fmtWire = "halfSim"; }
         else if (formatIndex == 2) { fmtWire = "doubles"; }
         else if (formatIndex == 3) { fmtWire = "compromisedIntervals"; }
+        var nowEpoch = Time.now().value();
         var payload = {
+            "id" => "ciq-" + nowEpoch.toString(),
             "title" => "Garmin · " + getFormatLabel(),
             "div" => getDivisionLabel(),
             "fmt" => fmtWire,
             "src" => "garmin",
             "goal" => goalSeconds,
+            "endedAtEpoch" => nowEpoch,
             "segs" => wireSegs
         } as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>;
         Communications.transmit(payload, null, new SplitlineTransmitListener());

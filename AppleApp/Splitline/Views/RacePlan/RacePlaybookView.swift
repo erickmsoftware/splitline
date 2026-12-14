@@ -105,15 +105,25 @@ struct RacePlaybookView: View {
                         MicroLabel("24-HOUR GLYCOGEN & PLASMA PRE-LOAD", color: SplitlineTheme.cyan)
                         Spacer()
                         Button("Edit Weight") {
+                            appState.enqueuePresentation(.bodyMetrics)
                             dismiss()
-                            appState.showingBodyMetricsSheet = true
                         }
                         .font(SplitlineTheme.chronoDigits(10, weight: .bold))
                         .foregroundStyle(SplitlineTheme.volt)
                     }
                     HStack(spacing: 16) {
-                        summaryCell(label: "24H CARBS (~7.5g/kg)", value: "\(pb.dayBeforeCarbGrams) g", tint: SplitlineTheme.volt)
-                        summaryCell(label: "24H FLUID (~40mL/kg)", value: "\(pb.dayBeforeFluidMl) ml", tint: SplitlineTheme.cyan)
+                        summaryCell(
+                            label: appState.profile.useMetricUnits ? "24H CARBS (~7.5g/kg)" : "24H CARBS (~3.4g/lb)",
+                            value: "\(pb.dayBeforeCarbGrams) g",
+                            tint: SplitlineTheme.volt
+                        )
+                        summaryCell(
+                            label: appState.profile.useMetricUnits ? "24H FLUID (~40mL/kg)" : "24H FLUID (~0.6oz/lb)",
+                            value: appState.profile.useMetricUnits
+                                ? "\(pb.dayBeforeFluidMl) ml"
+                                : "\(Int((Double(pb.dayBeforeFluidMl) / 29.5735).rounded())) fl oz",
+                            tint: SplitlineTheme.cyan
+                        )
                     }
                 }
             }

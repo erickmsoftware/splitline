@@ -183,7 +183,8 @@ public enum DoublesStrategyEngine: Sendable {
         }
 
         let avgA = allocations.map(\.partnerASharePercent).reduce(0, +) / max(1, allocations.count)
-        let summary = "\(nameA) leads \(avgA)% of total station volume while \(nameB) takes \(100 - avgA)%. Run all 8× 1 km laps side-by-side at \(SplitlineFormatters.formatPace(plan.averageRunPaceSecPerKm, useMetric: useMetric))."
+        let lapLabel = useMetric ? "8× 1 km" : "8× 0.62 mi"
+        let summary = "\(nameA) leads \(avgA)% of total station volume while \(nameB) takes \(100 - avgA)%. Run all \(lapLabel) laps side-by-side at \(SplitlineFormatters.formatPace(plan.averageRunPaceSecPerKm, useMetric: useMetric))."
 
         return DoublesGamePlan(
             partnerAName: nameA,
@@ -198,6 +199,44 @@ public enum DoublesStrategyEngine: Sendable {
         )
     }
 
+    public static func buildLivePlan(from gamePlan: DoublesGamePlan, profile: AthleteProfile) -> RacePlan {
+        let base = PacingEngine.generatePlan(
+            name: "\(gamePlan.partnerAName) & \(gamePlan.partnerBName)",
+            goalSeconds: gamePlan.goalSeconds,
+            division: gamePlan.division,
+            format: .doubles,
+            archetype: gamePlan.partnerAStyle,
+            useMetricUnits: profile.useMetricUnits
+        )
+        let allocationByStation = Dictionary(uniqueKeysWithValues: gamePlan.allocations.map { ($0.station, $0) })
+        let enrichedSegments = base.segments.map { seg in
+            guard let station = seg.kind.stationValue, let alloc = allocationByStation[station] else {
+                return seg
+            }
+            return RaceSegmentPlan(
+                id: seg.id,
+                order: seg.order,
+                kind: seg.kind,
+                title: "\(station.shortName) · \(alloc.partnerASharePercent)/\(alloc.partnerBSharePercent)",
+                specLabel: "\(gamePlan.partnerAName): \(alloc.partnerAWorkLabel) · \(gamePlan.partnerBName): \(alloc.partnerBWorkLabel)",
+                distanceMeters: seg.distanceMeters,
+                targetDuration: seg.targetDuration,
+                baselinePaceSecPerKm: seg.baselinePaceSecPerKm,
+                compromisedPenaltySecPerKm: seg.compromisedPenaltySecPerKm,
+                isCustomOverride: seg.isCustomOverride
+            )
+        }
+        return RacePlan(
+            name: "\(gamePlan.partnerAName) + \(gamePlan.partnerBName) Doubles",
+            division: gamePlan.division,
+            format: .doubles,
+            archetype: gamePlan.partnerAStyle,
+            goalSeconds: base.goalSeconds,
+            segments: enrichedSegments,
+            category: .doublesRace
+        )
+    }
+
     private static func workLabels(
         station: HybridStation,
         shareA: Int,
@@ -209,34 +248,66 @@ public enum DoublesStrategyEngine: Sendable {
         let pctA = Double(shareA) / 100.0
         switch station {
         case .skiErg, .row:
-            let mA = Int(((1000.0 * pctA) / 50.0).rounded()) * 50
-            let mB = 1000 - mA
-            return ("\(mA) m", "\(mB) m", "Switch fast in ~3s at halfway marks (or 250 m bursts) with zero strap fumble.")
+            if useMetric {
+                let mA = Int(((1000.0 * pctA) / 50.0).rounded()) * 50
+                let mB = 1000 - mA
+                return ("\(mA) m", "\(mB) m", "Switch fast in ~3s at halfway marks (or 250 m bursts) with zero strap fumble.")
+            } else {
+                let ydA = Int(((1100.0 * pctA) / 50.0).rounded()) * 50
+                let ydB = 1100 - ydA
+                return ("\(ydA) yd", "\(ydB) yd", "Switch fast in ~3s at halfway marks (or 275 yd bursts) with zero strap fumble.")
+            }
         case .sledPush, .sledPull:
             let lanesA = max(1, min(3, Int((4.0 * pctA).rounded())))
             let lanesB = 4 - lanesA
+            let distLabel: (Int) -> String = { lanes in
+                if useMetric {
+                    let meters = Double(lanes) * 12.5
+                    return meters.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(meters)) m" : String(format: "%.1f m", meters)
+                } else {
+                    return "\(lanes * 41) ft"
+                }
+            }
             return (
-                "\(lanesA) lane\(lanesA == 1 ? "" : "s") (\(Int(Double(lanesA) * 12.5)) m)",
-                "\(lanesB) lane\(lanesB == 1 ? "" : "s") (\(Int(Double(lanesB) * 12.5)) m)",
+                "\(lanesA) lane\(lanesA == 1 ? "" : "s") (\(distLabel(lanesA)))",
+                "\(lanesB) lane\(lanesB == 1 ? "" : "s") (\(distLabel(lanesB)))",
                 "Non-working partner steps behind the sled cleanly at the turn line to swap instantly."
             )
         case .burpeeBroadJump:
-            let mA = max(10, min(70, Int(((80.0 * pctA) / 5.0).rounded()) * 5))
-            let mB = 80 - mA
-            return ("\(mA) m", "\(mB) m", "Tag cleanly every 10–15 m so breathing stays steady for the next run.")
+            if useMetric {
+                let mA = max(10, min(70, Int(((80.0 * pctA) / 5.0).rounded()) * 5))
+                let mB = 80 - mA
+                return ("\(mA) m", "\(mB) m", "Tag cleanly every 10–15 m so breathing stays steady for the next run.")
+            } else {
+                let ydA = max(10, min(75, Int(((88.0 * pctA) / 5.0).rounded()) * 5))
+                let ydB = 88 - ydA
+                return ("\(ydA) yd", "\(ydB) yd", "Tag cleanly every 15 yd so breathing stays steady for the next run.")
+            }
         case .farmersCarry:
-            let mA = max(25, min(175, Int(((200.0 * pctA) / 25.0).rounded()) * 25))
-            let mB = 200 - mA
-            return ("\(mA) m", "\(mB) m", "Keep handles warm—non-working partner walks closely to catch instant handoff before grip fails.")
+            if useMetric {
+                let mA = max(25, min(175, Int(((200.0 * pctA) / 25.0).rounded()) * 25))
+                let mB = 200 - mA
+                return ("\(mA) m", "\(mB) m", "Keep handles warm—non-working partner walks closely to catch instant handoff before grip fails.")
+            } else {
+                let ydA = max(25, min(195, Int(((220.0 * pctA) / 25.0).rounded()) * 25))
+                let ydB = 220 - ydA
+                return ("\(ydA) yd", "\(ydB) yd", "Keep handles warm—non-working partner walks closely to catch instant handoff before grip fails.")
+            }
         case .sandbagLunges:
-            let mA = max(15, min(85, Int(((100.0 * pctA) / 5.0).rounded()) * 5))
-            let mB = 100 - mA
-            return ("\(mA) m", "\(mB) m", "Pass the sandbag waist-to-shoulder smoothly without letting it touch the floor.")
+            if useMetric {
+                let mA = max(15, min(85, Int(((100.0 * pctA) / 5.0).rounded()) * 5))
+                let mB = 100 - mA
+                return ("\(mA) m", "\(mB) m", "Pass the sandbag waist-to-shoulder smoothly without letting it touch the floor.")
+            } else {
+                let ydA = max(15, min(95, Int(((110.0 * pctA) / 5.0).rounded()) * 5))
+                let ydB = 110 - ydA
+                return ("\(ydA) yd", "\(ydB) yd", "Pass the sandbag waist-to-shoulder smoothly without letting it touch the floor.")
+            }
         case .wallBalls:
             let totalReps = division == .doublesWomen ? 75 : 100
             let rA = max(10, min(totalReps - 10, Int(((Double(totalReps) * pctA) / 5.0).rounded()) * 5))
             let rB = totalReps - rA
-            return ("\(rA) reps", "\(rB) reps", "Trade fast sets of 10–15 reps so the ball stays off the floor and squad depth stays sharp (\(nameA) + \(nameB)).")
+            return ("\(rA) reps", "\(rB) reps", "Trade fast sets of 10–15 reps so the ball stays off the floor and squat depth stays sharp (\(nameA) + \(nameB)).")
         }
     }
 }

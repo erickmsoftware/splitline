@@ -1,12 +1,19 @@
 import Foundation
+import SplitlineCore
 import UserNotifications
 
 @MainActor
 final class TrainingReminderManager {
     private let center = UNUserNotificationCenter.current()
-    private let cadenceWeekdays = [2, 4, 7] // Monday, Wednesday, Saturday
+    private let allWeekdays = [2, 3, 4, 5, 6, 7, 1]
 
-    func configureReminders(enabled: Bool, hour: Int, raceName: String) async -> Bool {
+    func configureReminders(
+        enabled: Bool,
+        hour: Int,
+        raceName: String,
+        weeklyTarget: Int = 3,
+        trainingMode: TrainingMode = .racePrep
+    ) async -> Bool {
         cancelReminders()
         guard enabled else { return false }
 
@@ -18,11 +25,22 @@ final class TrainingReminderManager {
         }
         guard granted else { return false }
 
+        let scheduleWeekdays: [Int] = switch max(2, min(7, weeklyTarget)) {
+        case 2: [3, 7]
+        case 3: [2, 4, 7]
+        case 4: [2, 4, 6, 7]
+        case 5: [2, 3, 4, 6, 7]
+        case 6: [2, 3, 4, 5, 6, 7]
+        default: allWeekdays
+        }
+
         let clampedHour = max(5, min(21, hour))
-        for weekday in cadenceWeekdays {
+        for weekday in scheduleWeekdays {
             let content = UNMutableNotificationContent()
-            content.title = "Splitline · Hybrid Session"
-            content.body = "Keep your weekly streak moving for \(raceName). Open Coach for today's station & pacing block."
+            content.title = trainingMode == .hybridLongevity ? "Splitline · Daily Move & Fitness" : "Splitline · Hybrid Session"
+            content.body = trainingMode == .hybridLongevity
+                ? "Protect your weekly longevity target—tap to launch a 10-min Quick Win or today's steady flow."
+                : "Keep your weekly streak moving for \(raceName). Open Coach for today's station & pacing block."
             content.sound = .default
 
             var dateComponents = DateComponents()
@@ -42,7 +60,7 @@ final class TrainingReminderManager {
     }
 
     func cancelReminders() {
-        let ids = cadenceWeekdays.map { "splitline.cadence.\($0)" }
+        let ids = allWeekdays.map { "splitline.cadence.\($0)" }
         center.removePendingNotificationRequests(withIdentifiers: ids)
     }
 }

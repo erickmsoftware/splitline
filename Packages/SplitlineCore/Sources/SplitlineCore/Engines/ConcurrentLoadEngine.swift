@@ -23,8 +23,10 @@ public enum ConcurrentLoadEngine {
         let twentyEightDaysAgo = cal.date(byAdding: .day, value: -28, to: now) ?? now
         let seventyTwoHoursAgo = cal.date(byAdding: .hour, value: -72, to: now) ?? now
 
-        let recentSessions7d = sessions.filter { $0.date >= sevenDaysAgo }
-        let recentSessions28d = sessions.filter { $0.date >= twentyEightDaysAgo }
+        let realSessions = sessions.filter { !$0.isDemoData }
+        let activeSessions = realSessions.isEmpty ? [] : realSessions
+        let recentSessions7d = activeSessions.filter { $0.date >= sevenDaysAgo }
+        let recentSessions28d = activeSessions.filter { $0.date >= twentyEightDaysAgo }
 
         let sessionRunSeconds7d = recentSessions7d.reduce(0.0) { $0 + $1.totalRunDuration }
         let sessionStationSeconds7d = recentSessions7d.reduce(0.0) { $0 + $1.totalStationDuration }
@@ -42,8 +44,9 @@ public enum ConcurrentLoadEngine {
         let acuteTrimp7d = Int((sessionTrimp7d + healthTrimp7d).rounded())
 
         let sessionTrimp28d = recentSessions28d.reduce(0.0) { $0 + sessionTRIMP(session: $1, profile: profile) }
-        let effectiveHealthRun28d = max(recentHealthRunMinutes28d, recentHealthRunMinutes7d * 3.4)
-        let effectiveHealthStrength28d = max(recentHealthStrengthMinutes28d, recentHealthStrengthMinutes7d * 3.4)
+        let has28dHealth = recentHealthRunMinutes28d > 0 || recentHealthStrengthMinutes28d > 0
+        let effectiveHealthRun28d = has28dHealth ? recentHealthRunMinutes28d : (recentHealthRunMinutes7d * 3.4)
+        let effectiveHealthStrength28d = has28dHealth ? recentHealthStrengthMinutes28d : (recentHealthStrengthMinutes7d * 3.4)
         let totalTrimp28d = sessionTrimp28d + (effectiveHealthRun28d * 1.45) + (effectiveHealthStrength28d * 1.25)
         let chronicWeeklyAvg = max(120, Int((totalTrimp28d / 4.0).rounded()))
         let rawACWR = Double(acuteTrimp7d) / Double(max(120, chronicWeeklyAvg))
@@ -60,7 +63,7 @@ public enum ConcurrentLoadEngine {
 
         // 3. Eccentric Quad Recovery (48-72h memory for heavy sleds, lunges, BBJ, wall balls)
         let eccentricPenalty = computeEccentricPenalty(
-            sessions: sessions.filter { $0.date >= seventyTwoHoursAgo },
+            sessions: activeSessions.filter { $0.date >= seventyTwoHoursAgo },
             now: now,
             sledToBodyweight: profile.sledPushToBodyweightRatio
         )
@@ -97,8 +100,8 @@ public enum ConcurrentLoadEngine {
         let (lowPct, midPct, highPct) = computePolarizedDistribution(
             zoneMinutes7d: zoneMinutes7d,
             sessions7d: recentSessions7d,
-            runMinutes7d: totalRunMinutes,
-            strengthMinutes7d: totalStrengthMinutes,
+            healthRunMinutes7d: recentHealthRunMinutes7d,
+            healthStrengthMinutes7d: recentHealthStrengthMinutes7d,
             profile: profile
         )
 
@@ -111,7 +114,7 @@ public enum ConcurrentLoadEngine {
         } else if strengthLoad - runLoad >= 18 {
             state = .runningDeficit
         } else if runLoad - strengthLoad >= 20 {
-            state = .muscularFatigue
+            state = .strengthDeficit
         } else if clampedReadiness >= 78 {
             state = .primeReady
         } else {
@@ -119,15 +122,17 @@ public enum ConcurrentLoadEngine {
         }
 
         let prescribed = buildPrescribedWorkout(state: state, profile: profile, acwr: acwr)
-        let adaptiveSwap = buildAdaptiveSwapIfNeeded(
-            readiness: clampedReadiness,
-            hrvZScore: hrvZScore,
-            sleepHours: latestSleepHours,
-            acwr: acwr,
-            eccentricRecovery: eccentricRecovery,
-            prescribed: prescribed,
-            profile: profile
-        )
+        let adaptiveSwap = state == .taperFresh
+            ? nil
+            : buildAdaptiveSwapIfNeeded(
+                readiness: clampedReadiness,
+                hrvZScore: hrvZScore,
+                sleepHours: latestSleepHours,
+                acwr: acwr,
+                eccentricRecovery: eccentricRecovery,
+                prescribed: prescribed,
+                profile: profile
+            )
         let bioTip = buildBiomechanicalTip(profile: profile, eccentricRecovery: eccentricRecovery)
 
         return ConcurrentLoadSnapshot(
@@ -190,8 +195,8 @@ public enum ConcurrentLoadEngine {
     private static func computePolarizedDistribution(
         zoneMinutes7d: (low: Double, mid: Double, high: Double)?,
         sessions7d: [RaceSession],
-        runMinutes7d: Double,
-        strengthMinutes7d: Double,
+        healthRunMinutes7d: Double,
+        healthStrengthMinutes7d: Double,
         profile: AthleteProfile
     ) -> (Int, Int, Int) {
         if let z = zoneMinutes7d, (z.low + z.mid + z.high) >= 15 {
@@ -206,14 +211,15 @@ public enum ConcurrentLoadEngine {
         let z2Top = Double(zones.first(where: { $0.zone == 2 })?.upperBPM ?? 148)
         let z3Top = Double(zones.first(where: { $0.zone == 3 })?.upperBPM ?? 162)
 
-        var lowMins = max(20.0, runMinutes7d * 0.52)
-        var midMins = max(5.0, runMinutes7d * 0.14)
-        var highMins = max(8.0, strengthMinutes7d * 0.45)
+        // Start only from non-overlapping HealthKit cardio/strength minutes (never double-counting sessions7d)
+        var lowMins = healthRunMinutes7d * 0.72 + healthStrengthMinutes7d * 0.20
+        var midMins = healthRunMinutes7d * 0.16 + healthStrengthMinutes7d * 0.25
+        var highMins = healthRunMinutes7d * 0.12 + healthStrengthMinutes7d * 0.55
 
         for session in sessions7d {
             for seg in session.segments {
                 let mins = seg.actualDuration / 60.0
-                if let hr = seg.averageHeartRate {
+                if let hr = seg.averageHeartRate, hr > 0 {
                     if Double(hr) <= z2Top {
                         lowMins += mins
                     } else if Double(hr) <= z3Top {
@@ -221,18 +227,23 @@ public enum ConcurrentLoadEngine {
                     } else {
                         highMins += mins
                     }
+                } else if seg.kind.isRecovery {
+                    lowMins += mins
                 } else if seg.kind.isStation {
                     highMins += mins
                 } else {
-                    midMins += mins * 0.5
-                    lowMins += mins * 0.5
+                    midMins += mins * 0.45
+                    lowMins += mins * 0.55
                 }
             }
         }
 
-        let sum = max(1.0, lowMins + midMins + highMins)
-        let low = Int(((lowMins / sum) * 100.0).rounded())
-        let mid = Int(((midMins / sum) * 100.0).rounded())
+        let totalLogged = lowMins + midMins + highMins
+        if totalLogged < 1.0 {
+            return (80, 5, 15)
+        }
+        let low = Int(((lowMins / totalLogged) * 100.0).rounded())
+        let mid = Int(((midMins / totalLogged) * 100.0).rounded())
         let high = max(0, 100 - low - mid)
         return (low, mid, high)
     }
@@ -242,76 +253,156 @@ public enum ConcurrentLoadEngine {
         profile: AthleteProfile,
         acwr: Double
     ) -> PrescribedWorkout {
-        let z2Pace = SplitlineFormatters.formatPace(profile.threshold10kPaceSecPerKm + 45, useMetric: profile.useMetricUnits)
-        let targetPace = SplitlineFormatters.formatPace(profile.threshold10kPaceSecPerKm + 12, useMetric: profile.useMetricUnits)
+        let metric = profile.useMetricUnits
+        let scale = max(0.75, min(1.20, profile.adaptiveDifficultyScale))
+        let z2Pace = SplitlineFormatters.formatPace(profile.threshold10kPaceSecPerKm + 45, useMetric: metric)
+        let targetPace = SplitlineFormatters.formatPace(profile.threshold10kPaceSecPerKm + 12, useMetric: metric)
         let ltCap = profile.heartRateZones.first(where: { $0.zone == 4 })?.upperBPM ?? profile.lactateThresholdHR
+        let runLabel = metric ? "1 km" : "0.62 mi"
+        let shortRunLabel = metric ? "600 m" : "0.38 mi"
+        let d400 = metric ? "400 m" : "0.25 mi"
+        let d500 = metric ? "500 m" : "550 yd"
+
+        let swapFor: (HybridStation) -> StationEquipmentSwap = { st in
+            EquipmentSwapEngine.swap(
+                for: st,
+                equipment: profile.equipmentProfile,
+                division: profile.division,
+                useMetric: metric,
+                activeJoints: profile.activeJointFlags
+            )
+        }
+        let scaledSec: (TimeInterval) -> TimeInterval = { base in
+            max(60, (base * scale).rounded())
+        }
+        let scaledMins: (Int) -> Int = { base in
+            max(12, Int((Double(base) * scale).rounded()))
+        }
+
+        if profile.experienceLevel == .startingFresh && state != .muscularFatigue && state != .taperFresh {
+            let ski = swapFor(.skiErg)
+            let carry = swapFor(.farmersCarry)
+            let wall = swapFor(.wallBalls)
+            return PrescribedWorkout(
+                title: "Starter Mixed Walk & Station Flow",
+                subtitle: "Gentle joint-friendly effort adapted for your setup",
+                estimatedMinutes: scaledMins(24),
+                launchFormat: .compromisedIntervals,
+                blocks: [
+                    WorkoutBlock(code: "WU", title: "Brisk Warm-Up Walk", prescription: "5 min conversational pace + ankle & hip circles", targetZone: "Z1-2", kind: .run(1), durationSeconds: 300),
+                    WorkoutBlock(code: "ST1", title: ski.substituteTitle, prescription: "\(ski.substituteSpec) · smooth breathing", targetZone: "Z2-3", kind: .station(.skiErg), durationSeconds: scaledSec(180)),
+                    WorkoutBlock(code: "WLK", title: "Active Recovery Walk", prescription: "3 min relaxed walk before next station", targetZone: "Z1-2", kind: .recovery(1), durationSeconds: 180),
+                    WorkoutBlock(code: "ST2", title: "\(carry.substituteTitle) + \(wall.substituteTitle)", prescription: "2 relaxed rounds · pain-free range", targetZone: "Z3", kind: .station(.farmersCarry), durationSeconds: scaledSec(240)),
+                    WorkoutBlock(code: "CD", title: "Cool-Down Walk", prescription: "4 min easy flush walk", targetZone: "Z1", kind: .run(2), durationSeconds: 240)
+                ],
+                category: .starterOnRamp
+            )
+        }
 
         if profile.trainingMode == .hybridLongevity && state != .muscularFatigue {
             let z2Low = profile.heartRateZones.first(where: { $0.zone == 2 })?.lowerBPM ?? 125
             let z2High = profile.heartRateZones.first(where: { $0.zone == 2 })?.upperBPM ?? 148
+            let ski = swapFor(.skiErg)
+            let carry = swapFor(.farmersCarry)
             return PrescribedWorkout(
                 title: acwr > 1.25 ? "Easy Aerobic Run + Erg Flow" : "Cardio & Functional Strength Builder",
                 subtitle: "Build lasting endurance (mostly easy pace) + crisp strength",
-                estimatedMinutes: 42,
+                estimatedMinutes: scaledMins(40),
                 launchFormat: .compromisedIntervals,
                 blocks: [
-                    WorkoutBlock(code: "Z2", title: "25 min Easy Pace Run", prescription: "Keep HR in your easy zone (\(z2Low)–\(z2High) bpm) @ \(z2Pace)", targetZone: "Z2"),
-                    WorkoutBlock(code: "VO2", title: "4× (500 m Erg + 60 m Carry)", prescription: "Strong posture & controlled breathing (< \(ltCap) bpm)", targetZone: "Z4"),
-                    WorkoutBlock(code: "CD", title: "Mobility & Core Cool-Down", prescription: "8 min hip & back mobility flow", targetZone: "Z1")
-                ]
+                    WorkoutBlock(code: "Z2", title: "22 min Easy Pace Cardio", prescription: "Keep HR in easy zone (\(z2Low)–\(z2High) bpm) @ \(z2Pace)", targetZone: "Z2", kind: .run(1), durationSeconds: scaledSec(1320)),
+                    WorkoutBlock(code: "VO2", title: "\(ski.substituteTitle) → \(carry.substituteTitle)", prescription: "4× (\(d500) / 90s move + carry) · HR < \(ltCap) bpm", targetZone: "Z3-4", kind: .station(.skiErg), durationSeconds: scaledSec(600)),
+                    WorkoutBlock(code: "CD", title: "Mobility & Core Cool-Down", prescription: "6 min hip & back mobility flow", targetZone: "Z1", kind: .recovery(1), durationSeconds: 360)
+                ],
+                category: .adaptedGym
             )
         }
 
         switch state {
         case .taperFresh:
+            let ski = swapFor(.skiErg)
             return PrescribedWorkout(
                 title: "Race-Week Sharpness & Transitions",
                 subtitle: "Short race-pace openers · light on the legs",
                 estimatedMinutes: 28,
                 launchFormat: .compromisedIntervals,
                 blocks: [
-                    WorkoutBlock(code: "WU", title: "Easy Warm-Up", prescription: "10 min easy run + hip mobility @ \(z2Pace)", targetZone: "Z2"),
-                    WorkoutBlock(code: "B1", title: "3× (SkiErg 400m + 600m Run)", prescription: "Smooth 20s transitions @ \(targetPace) · keep HR < \(ltCap)", targetZone: "Z4"),
-                    WorkoutBlock(code: "CD", title: "Easy Cool-Down", prescription: "6 min relaxed walk or spin", targetZone: "Z1")
-                ]
+                    WorkoutBlock(code: "WU", title: "Easy Warm-Up", prescription: "8 min easy run + hip mobility @ \(z2Pace)", targetZone: "Z2", kind: .run(1), durationSeconds: 480),
+                    WorkoutBlock(code: "B1", title: "3× (\(ski.substituteTitle) + \(shortRunLabel))", prescription: "Smooth 20s transitions @ \(targetPace) · keep HR < \(ltCap)", targetZone: "Z4", kind: .station(.skiErg), durationSeconds: 420),
+                    WorkoutBlock(code: "R2", title: "\(d400) Fast Stride Finish", prescription: "Relaxed tall running mechanics", targetZone: "Z3", kind: .run(2), durationSeconds: 360),
+                    WorkoutBlock(code: "CD", title: "Easy Cool-Down", prescription: "6 min relaxed walk or spin", targetZone: "Z1", kind: .recovery(1), durationSeconds: 360)
+                ],
+                category: .trainingBrick
             )
         case .runningDeficit:
+            let push = swapFor(.sledPush)
+            let bbj = swapFor(.burpeeBroadJump)
+            let carry = swapFor(.farmersCarry)
+            let lunge = swapFor(.sandbagLunges)
             return PrescribedWorkout(
-                title: "Station + Run 4×1 km",
-                subtitle: "Practice running smoothly on tired legs after sleds & lunges",
-                estimatedMinutes: 36,
+                title: metric ? "Station + Run 4×1 km" : "Station + Run 4×0.62 mi",
+                subtitle: "Practice running smoothly on tired legs after strength sets",
+                estimatedMinutes: scaledMins(36),
                 launchFormat: .compromisedIntervals,
                 blocks: [
-                    WorkoutBlock(code: "B1", title: "Sled Push + 1 km Run", prescription: "50 m @ \(profile.division.stationSpec(for: .sledPush, useMetric: profile.useMetricUnits)) → 1 km @ \(targetPace)", targetZone: "Z4"),
-                    WorkoutBlock(code: "B2", title: "Burpee BJ + 1 km Run", prescription: "40 m BBJ → 1 km steady rhythm (cap < \(ltCap) bpm)", targetZone: "Z4"),
-                    WorkoutBlock(code: "B3", title: "Farmers + 1 km Run", prescription: "200 m carry → 1 km finishing strong", targetZone: "Z4"),
-                    WorkoutBlock(code: "B4", title: "Lunges + 1 km Run", prescription: "60 m sandbag → 1 km fast finish", targetZone: "Z4-5")
-                ]
+                    WorkoutBlock(code: "B1", title: "\(push.substituteTitle) + \(runLabel)", prescription: "\(push.substituteSpec) → \(runLabel) @ \(targetPace)", targetZone: "Z4", kind: .station(.sledPush), durationSeconds: scaledSec(180)),
+                    WorkoutBlock(code: "B2", title: "\(bbj.substituteTitle) + \(runLabel)", prescription: "\(bbj.substituteSpec) → \(runLabel) steady rhythm (cap < \(ltCap))", targetZone: "Z4", kind: .station(.burpeeBroadJump), durationSeconds: scaledSec(210)),
+                    WorkoutBlock(code: "B3", title: "\(carry.substituteTitle) + \(runLabel)", prescription: "\(carry.substituteSpec) → \(runLabel) strong", targetZone: "Z4", kind: .station(.farmersCarry), durationSeconds: scaledSec(150)),
+                    WorkoutBlock(code: "B4", title: "\(lunge.substituteTitle) + \(runLabel)", prescription: "\(lunge.substituteSpec) → \(runLabel) fast finish", targetZone: "Z4-5", kind: .station(.sandbagLunges), durationSeconds: scaledSec(210))
+                ],
+                category: .trainingBrick
+            )
+        case .strengthDeficit:
+            let push = swapFor(.sledPush)
+            let pull = swapFor(.sledPull)
+            let lunge = swapFor(.sandbagLunges)
+            let wall = swapFor(.wallBalls)
+            return PrescribedWorkout(
+                title: "Strength Endurance & Control",
+                subtitle: "Build compromised leg & upper-body stamina before more run volume",
+                estimatedMinutes: scaledMins(34),
+                launchFormat: .compromisedIntervals,
+                blocks: [
+                    WorkoutBlock(code: "WU", title: "Dynamic Mobility & Easy Jog", prescription: "6 min warm-up + hip/ankle prep", targetZone: "Z2", kind: .run(1), durationSeconds: 360),
+                    WorkoutBlock(code: "S1", title: push.substituteTitle, prescription: push.substituteSpec, targetZone: "Z3-4", kind: .station(.sledPush), durationSeconds: scaledSec(210)),
+                    WorkoutBlock(code: "S2", title: pull.substituteTitle, prescription: pull.substituteSpec, targetZone: "Z3-4", kind: .station(.sledPull), durationSeconds: scaledSec(210)),
+                    WorkoutBlock(code: "S3", title: "\(lunge.substituteTitle) → \(wall.substituteTitle)", prescription: "Move smooth under breathing fatigue (HR < \(ltCap))", targetZone: "Z4", kind: .station(.wallBalls), durationSeconds: scaledSec(270))
+                ],
+                category: .trainingBrick
             )
         case .muscularFatigue:
+            let ski = swapFor(.skiErg)
             return PrescribedWorkout(
-                title: "Easy Cardio & Low-Impact Erg",
+                title: "Easy Cardio & Low-Impact Flow",
                 subtitle: "Give sore legs a break while keeping your cardio moving",
-                estimatedMinutes: 36,
-                launchFormat: .halfSim,
+                estimatedMinutes: 32,
+                launchFormat: .compromisedIntervals,
                 blocks: [
-                    WorkoutBlock(code: "B1", title: "Easy Base Run", prescription: "20 min conversational pace @ \(z2Pace)", targetZone: "Z2"),
-                    WorkoutBlock(code: "B2", title: "Low-Impact Erg Technique", prescription: "2× 1,000 m SkiErg / Row at moderate effort (joint-friendly)", targetZone: "Z3"),
-                    WorkoutBlock(code: "B3", title: "Mobility + Light Core", prescription: "8 min calf, quad & ankle mobility", targetZone: "Z1")
-                ]
+                    WorkoutBlock(code: "B1", title: "Easy Base Run / Brisk Walk", prescription: "18 min conversational pace @ \(z2Pace)", targetZone: "Z2", kind: .run(1), durationSeconds: 1080),
+                    WorkoutBlock(code: "B2", title: ski.substituteTitle, prescription: "Low-impact steady effort · clean posture", targetZone: "Z3", kind: .station(.skiErg), durationSeconds: 420),
+                    WorkoutBlock(code: "B3", title: "Mobility + Light Core", prescription: "7 min calf, quad & ankle mobility", targetZone: "Z1", kind: .recovery(1), durationSeconds: 420)
+                ],
+                category: .adaptedGym,
+                isRecoveryWorkout: true
             )
         case .primeReady, .balancedBuild:
+            let ski = swapFor(.skiErg)
+            let push = swapFor(.sledPush)
+            let row = swapFor(.row)
+            let wall = swapFor(.wallBalls)
+            let category: SessionCategory = (profile.equipmentProfile == .officialHyrox && profile.activeJointFlags.isEmpty) ? .officialRaceSim : .adaptedGym
             return PrescribedWorkout(
-                title: "Half Race Simulation",
-                subtitle: "4×1 km + 4 stations · Keep transitions under 18s",
-                estimatedMinutes: 40,
+                title: "Half Simulation Flow",
+                subtitle: "4×\(runLabel) + 4 stations · Keep transitions under 18s",
+                estimatedMinutes: scaledMins(40),
                 launchFormat: .halfSim,
                 blocks: [
-                    WorkoutBlock(code: "R1", title: "1 km Run → SkiErg", prescription: "1 km @ \(targetPace) → 1,000 m SkiErg (HR < \(ltCap))", targetZone: "Z3-4"),
-                    WorkoutBlock(code: "R2", title: "1 km Run → Sled Push", prescription: "Short, quick steps on sled, smooth jog out", targetZone: "Z4"),
-                    WorkoutBlock(code: "R3", title: "1 km Run → Row", prescription: "Control breathing on the first 200 m", targetZone: "Z4"),
-                    WorkoutBlock(code: "R4", title: "1 km Run → Wall Balls", prescription: "Break into planned sets before legs fade", targetZone: "Z4-5")
-                ]
+                    WorkoutBlock(code: "R1", title: "\(runLabel) → \(ski.substituteTitle)", prescription: "\(runLabel) @ \(targetPace) → \(ski.substituteSpec)", targetZone: "Z3-4", kind: .station(.skiErg), durationSeconds: scaledSec(240)),
+                    WorkoutBlock(code: "R2", title: "\(runLabel) → \(push.substituteTitle)", prescription: push.coachingCue, targetZone: "Z4", kind: .station(.sledPush), durationSeconds: scaledSec(180)),
+                    WorkoutBlock(code: "R3", title: "\(runLabel) → \(row.substituteTitle)", prescription: "Control breathing on the first 60s", targetZone: "Z4", kind: .station(.row), durationSeconds: scaledSec(240)),
+                    WorkoutBlock(code: "R4", title: "\(runLabel) → \(wall.substituteTitle)", prescription: "Break into planned sets before legs fade", targetZone: "Z4-5", kind: .station(.wallBalls), durationSeconds: scaledSec(240))
+                ],
+                category: category
             )
         }
     }
@@ -342,16 +433,25 @@ public enum ConcurrentLoadEngine {
 
         let z2Upper = profile.heartRateZones.first(where: { $0.zone == 2 })?.upperBPM ?? 148
         let easyPace = SplitlineFormatters.formatPace(profile.threshold10kPaceSecPerKm + 50, useMetric: profile.useMetricUnits)
+        let easyErg = EquipmentSwapEngine.swap(
+            for: .skiErg,
+            equipment: profile.equipmentProfile,
+            division: profile.division,
+            useMetric: profile.useMetricUnits,
+            activeJoints: profile.activeJointFlags
+        )
         let adapted = PrescribedWorkout(
             title: "Easy Recovery Run + Erg Technique",
             subtitle: "Light on your legs — helps you bounce back without losing momentum",
-            estimatedMinutes: 30,
+            estimatedMinutes: 28,
             launchFormat: .compromisedIntervals,
             blocks: [
-                WorkoutBlock(code: "Z2", title: "18 min Easy Recovery Run", prescription: "Keep HR below \(z2Upper) bpm (~ \(easyPace))", targetZone: "Z2"),
-                WorkoutBlock(code: "ERG", title: "2× 500 m Smooth Ski + Row", prescription: "Relaxed breathing and clean technique", targetZone: "Z2-3"),
-                WorkoutBlock(code: "MOB", title: "8 min Mobility & Breathing", prescription: "Relaxed breathing + hip and hamstring stretch", targetZone: "Z1")
-            ]
+                WorkoutBlock(code: "Z2", title: "16 min Easy Recovery Run", prescription: "Keep HR below \(z2Upper) bpm (~ \(easyPace))", targetZone: "Z2", kind: .run(1), durationSeconds: 960),
+                WorkoutBlock(code: "ERG", title: easyErg.substituteTitle, prescription: "Relaxed breathing and clean technique", targetZone: "Z2-3", kind: .station(.skiErg), durationSeconds: 360),
+                WorkoutBlock(code: "MOB", title: "6 min Mobility & Breathing", prescription: "Relaxed breathing + hip and hamstring stretch", targetZone: "Z1", kind: .recovery(1), durationSeconds: 360)
+            ],
+            category: .adaptedGym,
+            isRecoveryWorkout: true
         )
 
         let summary = reasons.isEmpty

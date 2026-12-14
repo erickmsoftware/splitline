@@ -1,6 +1,11 @@
 import SwiftUI
 import SplitlineCore
 
+private struct DoublesShareImageItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
 struct DoublesStrategistSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -9,8 +14,7 @@ struct DoublesStrategistSheet: View {
     @State private var styleA: AthleteArchetype = .balancedHybrid
     @State private var styleB: AthleteArchetype = .balancedHybrid
     @State private var customShares: [HybridStation: Int] = [:]
-    @State private var renderedImage: UIImage?
-    @State private var showingShareSheet = false
+    @State private var shareImageItem: DoublesShareImageItem?
 
     private var gamePlan: DoublesGamePlan {
         DoublesStrategyEngine.buildGamePlan(
@@ -36,9 +40,15 @@ struct DoublesStrategistSheet: View {
                     presetSelector
                     summaryBanner
                     stationAllocationsList
-                    HardwareVoltButton(title: "Share Doubles Game Plan PNG", systemImage: "square.and.arrow.up") {
-                        renderShareCard()
-                        showingShareSheet = true
+                    VStack(spacing: 10) {
+                        HardwareVoltButton(title: "Start Doubles Live Timer", systemImage: "play.fill") {
+                            appState.persist()
+                            appState.launchDoublesGamePlan(gamePlan, fromSheet: true)
+                            dismiss()
+                        }
+                        HardwareGhostButton(title: "Share Doubles Game Plan PNG", systemImage: "square.and.arrow.up", tint: SplitlineTheme.cyan) {
+                            renderShareCard()
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -57,10 +67,18 @@ struct DoublesStrategistSheet: View {
                     .foregroundStyle(SplitlineTheme.volt)
                 }
             }
-            .sheet(isPresented: $showingShareSheet) {
-                if let renderedImage {
-                    ActivityShareSheet(items: [renderedImage])
+            .onChange(of: styleA) { _, _ in
+                if preset != .custom {
+                    customShares = DoublesStrategyEngine.recommendedShares(preset: preset, styleA: styleA, styleB: styleB)
                 }
+            }
+            .onChange(of: styleB) { _, _ in
+                if preset != .custom {
+                    customShares = DoublesStrategyEngine.recommendedShares(preset: preset, styleA: styleA, styleB: styleB)
+                }
+            }
+            .sheet(item: $shareImageItem) { item in
+                ActivityShareSheet(items: [item.image])
             }
         }
         .preferredColorScheme(.dark)
@@ -168,7 +186,14 @@ struct DoublesStrategistSheet: View {
     private var stationAllocationsList: some View {
         let gp = gamePlan
         return VStack(alignment: .leading, spacing: 10) {
-            MicroLabel("STATION-BY-STATION WORK SPLIT")
+            HStack {
+                MicroLabel("STATION-BY-STATION WORK SPLIT")
+                Spacer()
+                Text("\(gp.partnerAName) / \(gp.partnerBName)")
+                    .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                    .foregroundStyle(SplitlineTheme.cyan)
+                    .lineLimit(1)
+            }
             ForEach(gp.allocations) { alloc in
                 ChronoPanel {
                     VStack(alignment: .leading, spacing: 10) {
@@ -183,58 +208,73 @@ struct DoublesStrategistSheet: View {
                         }
 
                         GeometryReader { geo in
+                            let usable = max(12, geo.size.width - 2)
                             HStack(spacing: 2) {
                                 RoundedRectangle(cornerRadius: 3)
                                     .fill(SplitlineTheme.volt)
-                                    .frame(width: max(6, geo.size.width * Double(alloc.partnerASharePercent) / 100.0))
+                                    .frame(width: max(6, usable * Double(alloc.partnerASharePercent) / 100.0))
                                 RoundedRectangle(cornerRadius: 3)
                                     .fill(SplitlineTheme.cyan)
                             }
                         }
                         .frame(height: 6)
 
-                        HStack {
+                        HStack(alignment: .center) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(gp.partnerAName.uppercased())
                                     .font(SplitlineTheme.microHeader(8.5))
                                     .foregroundStyle(SplitlineTheme.volt)
                                 Text(alloc.partnerAWorkLabel)
-                                    .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                                    .font(SplitlineTheme.chronoDigits(12.5, weight: .bold))
                                     .foregroundStyle(SplitlineTheme.chalk)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                             }
-                            Spacer()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
                             HStack(spacing: 6) {
-                                Button("-10") {
+                                Button {
                                     preset = .custom
                                     customShares[alloc.station] = max(10, alloc.partnerASharePercent - 10)
+                                } label: {
+                                    Text("-10")
+                                        .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                        .foregroundStyle(SplitlineTheme.chalk)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 6)
+                                        .background(SplitlineTheme.surfaceInset)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .contentShape(Rectangle())
                                 }
-                                .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
-                                .foregroundStyle(SplitlineTheme.chalk)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .background(SplitlineTheme.obsidian)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .buttonStyle(.plain)
 
-                                Button("+10") {
+                                Button {
                                     preset = .custom
                                     customShares[alloc.station] = min(90, alloc.partnerASharePercent + 10)
+                                } label: {
+                                    Text("+10")
+                                        .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                        .foregroundStyle(SplitlineTheme.chalk)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 6)
+                                        .background(SplitlineTheme.surfaceInset)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .contentShape(Rectangle())
                                 }
-                                .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
-                                .foregroundStyle(SplitlineTheme.chalk)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .background(SplitlineTheme.obsidian)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .buttonStyle(.plain)
                             }
-                            Spacer()
+
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text(gp.partnerBName.uppercased())
                                     .font(SplitlineTheme.microHeader(8.5))
                                     .foregroundStyle(SplitlineTheme.cyan)
                                 Text(alloc.partnerBWorkLabel)
-                                    .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                                    .font(SplitlineTheme.chronoDigits(12.5, weight: .bold))
                                     .foregroundStyle(SplitlineTheme.chalk)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                             }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                         }
 
                         Text(alloc.handoffCue)
@@ -293,6 +333,8 @@ struct DoublesStrategistSheet: View {
 
         let renderer = ImageRenderer(content: card.preferredColorScheme(.dark))
         renderer.scale = 3.0
-        renderedImage = renderer.uiImage
+        if let image = renderer.uiImage {
+            shareImageItem = DoublesShareImageItem(image: image)
+        }
     }
 }

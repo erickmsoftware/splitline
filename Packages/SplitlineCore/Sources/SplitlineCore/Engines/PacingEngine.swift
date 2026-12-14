@@ -135,18 +135,33 @@ public enum PacingEngine {
                         isCustomOverride: overridden != nil
                     )
                 )
+            case .recovery(let num):
+                let overridden = customOverrides[id]
+                rawSegments.append(
+                    RaceSegmentPlan(
+                        id: id,
+                        order: order,
+                        kind: kind,
+                        title: "Recovery \(num)",
+                        specLabel: "Easy Walk",
+                        distanceMeters: 150,
+                        targetDuration: overridden ?? 60,
+                        isCustomOverride: overridden != nil
+                    )
+                )
             }
         }
 
         // 6. Rebalance non-overridden segments if overrides shifted the sum, then round preserving exact goalSeconds
         let normalized = normalizeToExactGoal(segments: rawSegments, goalSeconds: clampedGoal)
+        let recomputedGoal = normalized.reduce(0.0) { $0 + $1.targetDuration }
 
         return RacePlan(
             name: name,
             division: division,
             format: format,
             archetype: archetype,
-            goalSeconds: clampedGoal,
+            goalSeconds: recomputedGoal,
             segments: normalized
         )
     }
@@ -155,11 +170,12 @@ public enum PacingEngine {
         let runs = session.segments.filter { $0.kind.isRun }.sorted { $0.order < $1.order }
         let run1Pace = runs.first?.paceSecPerKm ?? 270
         let subsequentRuns = Array(runs.dropFirst())
+        let subsequentPaces = subsequentRuns.compactMap(\.paceSecPerKm)
         let avgCompromisedPace: Double
-        if subsequentRuns.isEmpty {
+        if subsequentPaces.isEmpty {
             avgCompromisedPace = run1Pace
         } else {
-            avgCompromisedPace = subsequentRuns.compactMap(\.paceSecPerKm).reduce(0, +) / Double(subsequentRuns.count)
+            avgCompromisedPace = subsequentPaces.reduce(0, +) / Double(subsequentPaces.count)
         }
         let avgDrift = avgCompromisedPace - run1Pace
 
@@ -171,7 +187,6 @@ public enum PacingEngine {
             let drift = pace - run1Pace
             if drift > worstDrift {
                 worstDrift = drift
-                // Find the nearest station before this run
                 let precedingStation = session.segments
                     .filter { $0.order < run.order && $0.kind.isStation }
                     .max { $0.order < $1.order }
@@ -185,6 +200,7 @@ public enum PacingEngine {
         let runOver = session.segments.filter { $0.kind.isRun }.reduce(0.0) { $0 + $1.delta }
         let stationOver = session.segments.filter { $0.kind.isStation }.reduce(0.0) { $0 + $1.delta }
         let roxOver = session.segments.filter { $0.kind.isRoxzone }.reduce(0.0) { $0 + $1.delta }
+        let slowestStation = session.segments.filter { $0.kind.isStation }.max { $0.delta < $1.delta }?.kind.stationValue
 
         let biggestLeak: String
         let savable: TimeInterval
@@ -192,7 +208,7 @@ public enum PacingEngine {
             biggestLeak = "Roxzone Transitions"
             savable = max(30, roxOver * 0.75)
         } else if stationOver >= runOver && stationOver > 15 {
-            biggestLeak = worstStation.map { "\($0.shortName) Execution" } ?? "Station Transitions"
+            biggestLeak = (slowestStation ?? worstStation).map { "\($0.shortName) Execution" } ?? "Station Execution"
             savable = max(35, stationOver * 0.65)
         } else if runOver > 15 {
             biggestLeak = worstStation.map { "Post-\($0.shortName) Run Drift" } ?? "Late Run Pacing"

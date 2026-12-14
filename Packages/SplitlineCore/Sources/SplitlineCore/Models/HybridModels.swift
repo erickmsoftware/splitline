@@ -60,16 +60,16 @@ public enum RaceDivision: String, Codable, CaseIterable, Identifiable, Sendable 
             case .openWomen, .doublesWomen: 102
             case .proMen: 202
             }
-            return useMetric ? "50 m · \(kg) kg" : "50 m · \(Int(Double(kg) * 2.20462)) lb"
+            return useMetric ? "50 m · \(kg) kg" : "50 m · \(Int((Double(kg) * 2.20462).rounded())) lb"
         case .sledPull:
             let kg: Int = switch self {
             case .openMen, .doublesMen, .doublesMixed, .proWomen, .relay: 103
             case .openWomen, .doublesWomen: 78
             case .proMen: 153
             }
-            return useMetric ? "50 m · \(kg) kg" : "50 m · \(Int(Double(kg) * 2.20462)) lb"
+            return useMetric ? "50 m · \(kg) kg" : "50 m · \(Int((Double(kg) * 2.20462).rounded())) lb"
         case .burpeeBroadJump:
-            return "80 m"
+            return useMetric ? "80 m" : "88 yd"
         case .row:
             return "1,000 m"
         case .farmersCarry:
@@ -78,14 +78,14 @@ public enum RaceDivision: String, Codable, CaseIterable, Identifiable, Sendable 
             case .openWomen, .doublesWomen: 16
             case .proMen: 32
             }
-            return useMetric ? "200 m · 2×\(kg) kg" : "200 m · 2×\(Int(Double(kg) * 2.20462)) lb"
+            return useMetric ? "200 m · 2×\(kg) kg" : "220 yd · 2×\(Int((Double(kg) * 2.20462).rounded())) lb"
         case .sandbagLunges:
             let kg: Int = switch self {
             case .openMen, .doublesMen, .doublesMixed, .proWomen, .relay: 20
             case .openWomen, .doublesWomen: 10
             case .proMen: 30
             }
-            return useMetric ? "100 m · \(kg) kg" : "100 m · \(Int(Double(kg) * 2.20462)) lb"
+            return useMetric ? "100 m · \(kg) kg" : "110 yd · \(Int((Double(kg) * 2.20462).rounded())) lb"
         case .wallBalls:
             let reps: Int
             let kg: Int
@@ -203,10 +203,14 @@ public enum RaceFormat: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 
     public var shortLabel: String {
+        shortLabel(useMetric: true)
+    }
+
+    public func shortLabel(useMetric: Bool) -> String {
         switch self {
         case .fullRace: "FULL"
         case .halfSim: "HALF"
-        case .compromisedIntervals: "4×1KM"
+        case .compromisedIntervals: useMetric ? "4×1KM" : "4×0.6MI"
         case .doubles: "DOUBLES"
         }
     }
@@ -260,12 +264,14 @@ public enum SegmentKind: Codable, Hashable, Sendable {
     case run(Int)
     case roxzone(Int)
     case station(HybridStation)
+    case recovery(Int)
 
     public var code: String {
         switch self {
         case .run(let n): "R\(n)"
         case .roxzone(let n): "TZ\(n)"
         case .station(let s): s.compactCode
+        case .recovery(let n): "RC\(n)"
         }
     }
 
@@ -284,6 +290,11 @@ public enum SegmentKind: Codable, Hashable, Sendable {
         return false
     }
 
+    public var isRecovery: Bool {
+        if case .recovery = self { return true }
+        return false
+    }
+
     public var runNumber: Int? {
         if case .run(let n) = self { return n }
         return nil
@@ -292,6 +303,24 @@ public enum SegmentKind: Codable, Hashable, Sendable {
     public var stationValue: HybridStation? {
         if case .station(let s) = self { return s }
         return nil
+    }
+}
+
+public enum SessionCategory: String, Codable, Hashable, Sendable {
+    case officialRaceSim
+    case trainingBrick
+    case starterOnRamp
+    case runWalk
+    case habitSaver
+    case adaptedGym
+    case doublesRace
+
+    public static func defaultCategory(for format: RaceFormat) -> SessionCategory {
+        switch format {
+        case .fullRace, .halfSim: .officialRaceSim
+        case .compromisedIntervals: .trainingBrick
+        case .doubles: .doublesRace
+        }
     }
 }
 
@@ -341,6 +370,7 @@ public struct RacePlan: Identifiable, Codable, Hashable, Sendable {
     public var goalSeconds: TimeInterval
     public var segments: [RaceSegmentPlan]
     public var updatedAt: Date
+    public var category: SessionCategory
 
     public init(
         id: UUID = UUID(),
@@ -350,7 +380,8 @@ public struct RacePlan: Identifiable, Codable, Hashable, Sendable {
         archetype: AthleteArchetype,
         goalSeconds: TimeInterval,
         segments: [RaceSegmentPlan],
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        category: SessionCategory? = nil
     ) {
         self.id = id
         self.name = name
@@ -360,6 +391,22 @@ public struct RacePlan: Identifiable, Codable, Hashable, Sendable {
         self.goalSeconds = goalSeconds
         self.segments = segments
         self.updatedAt = updatedAt
+        self.category = category ?? SessionCategory.defaultCategory(for: format)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        division = try container.decode(RaceDivision.self, forKey: .division)
+        let decodedFormat = try container.decode(RaceFormat.self, forKey: .format)
+        format = decodedFormat
+        archetype = try container.decode(AthleteArchetype.self, forKey: .archetype)
+        goalSeconds = try container.decode(TimeInterval.self, forKey: .goalSeconds)
+        segments = try container.decode([RaceSegmentPlan].self, forKey: .segments)
+        updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+        category = try container.decodeIfPresent(SessionCategory.self, forKey: .category)
+            ?? SessionCategory.defaultCategory(for: decodedFormat)
     }
 
     public var totalRunTarget: TimeInterval {
@@ -460,6 +507,7 @@ public struct RaceSession: Identifiable, Codable, Hashable, Sendable {
     public var notes: String?
     public var rpe: Int?
     public var isDemoData: Bool
+    public var category: SessionCategory
 
     public init(
         id: UUID = UUID(),
@@ -472,7 +520,8 @@ public struct RaceSession: Identifiable, Codable, Hashable, Sendable {
         segments: [RecordedSegment],
         notes: String? = nil,
         rpe: Int? = nil,
-        isDemoData: Bool = false
+        isDemoData: Bool = false,
+        category: SessionCategory? = nil
     ) {
         self.id = id
         self.title = title
@@ -485,6 +534,7 @@ public struct RaceSession: Identifiable, Codable, Hashable, Sendable {
         self.notes = notes
         self.rpe = rpe
         self.isDemoData = isDemoData
+        self.category = category ?? SessionCategory.defaultCategory(for: format)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -493,13 +543,20 @@ public struct RaceSession: Identifiable, Codable, Hashable, Sendable {
         title = try container.decode(String.self, forKey: .title)
         date = try container.decode(Date.self, forKey: .date)
         division = try container.decode(RaceDivision.self, forKey: .division)
-        format = try container.decode(RaceFormat.self, forKey: .format)
+        let decodedFormat = try container.decode(RaceFormat.self, forKey: .format)
+        format = decodedFormat
         source = try container.decode(SessionSource.self, forKey: .source)
         targetDuration = try container.decode(TimeInterval.self, forKey: .targetDuration)
         segments = try container.decode([RecordedSegment].self, forKey: .segments)
         notes = try container.decodeIfPresent(String.self, forKey: .notes)
         rpe = try container.decodeIfPresent(Int.self, forKey: .rpe)
         isDemoData = try container.decodeIfPresent(Bool.self, forKey: .isDemoData) ?? false
+        category = try container.decodeIfPresent(SessionCategory.self, forKey: .category)
+            ?? SessionCategory.defaultCategory(for: decodedFormat)
+    }
+
+    public var isOfficialBenchmarkEligible: Bool {
+        !isDemoData && (category == .officialRaceSim || category == .trainingBrick)
     }
 
     public var totalDuration: TimeInterval {
@@ -591,6 +648,10 @@ public enum AthleteExperienceLevel: String, Codable, CaseIterable, Identifiable,
         case .returning: "Dial in pacing splits, trim transition time, and beat your PR"
         case .competitive: "Direct access to deep split stats, fade curves, and dual-watch sync"
         }
+    }
+
+    public var isBeginnerTier: Bool {
+        self == .startingFresh || self == .firstTimer
     }
 }
 
@@ -729,6 +790,7 @@ public struct PostWorkoutCheckIn: Identifiable, Codable, Hashable, Sendable {
 public struct WidgetSnapshot: Codable, Hashable, Sendable {
     public var raceName: String
     public var daysToRace: Int
+    public var targetRaceDate: Date?
     public var divisionCode: String
     public var goalSeconds: TimeInterval
     public var runLoad7d: Int
@@ -739,6 +801,7 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
     public init(
         raceName: String,
         daysToRace: Int,
+        targetRaceDate: Date? = nil,
         divisionCode: String,
         goalSeconds: TimeInterval,
         runLoad7d: Int,
@@ -748,12 +811,36 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
     ) {
         self.raceName = raceName
         self.daysToRace = daysToRace
+        self.targetRaceDate = targetRaceDate
         self.divisionCode = divisionCode
         self.goalSeconds = goalSeconds
         self.runLoad7d = runLoad7d
         self.strengthLoad7d = strengthLoad7d
         self.readinessScore = readinessScore
         self.updatedAt = updatedAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        raceName = try container.decode(String.self, forKey: .raceName)
+        daysToRace = try container.decode(Int.self, forKey: .daysToRace)
+        targetRaceDate = try container.decodeIfPresent(Date.self, forKey: .targetRaceDate)
+        divisionCode = try container.decode(String.self, forKey: .divisionCode)
+        goalSeconds = try container.decode(TimeInterval.self, forKey: .goalSeconds)
+        runLoad7d = try container.decode(Int.self, forKey: .runLoad7d)
+        strengthLoad7d = try container.decode(Int.self, forKey: .strengthLoad7d)
+        readinessScore = try container.decode(Int.self, forKey: .readinessScore)
+        updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+    }
+
+    public func liveDaysToRace(from referenceDate: Date = Date()) -> Int {
+        if let targetRaceDate {
+            let cal = Calendar.current
+            let start = cal.startOfDay(for: referenceDate)
+            let end = cal.startOfDay(for: targetRaceDate)
+            return max(0, cal.dateComponents([.day], from: start, to: end).day ?? daysToRace)
+        }
+        return max(0, daysToRace)
     }
 
     public static let placeholder = WidgetSnapshot(
@@ -1021,11 +1108,11 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
     public var heartRateZones: [HeartRateZoneBand] {
         let rhr = max(35, min(restingHeartRate, 100))
         let maxHR = max(rhr + 40, maxHeartRate)
-        let lt2 = min(maxHR - 4, max(rhr + 30, lactateThresholdHR))
-        let z1Upper = Int((Double(lt2) * 0.77).rounded())
-        let z2Upper = Int((Double(lt2) * 0.87).rounded())
-        let z3Upper = Int((Double(lt2) * 0.95).rounded())
-        let z4Upper = min(maxHR - 2, Int((Double(lt2) * 1.03).rounded()))
+        let lt2 = min(maxHR - 6, max(rhr + 30, lactateThresholdHR))
+        let z1Upper = max(rhr + 6, Int((Double(lt2) * 0.77).rounded()))
+        let z2Upper = max(z1Upper + 6, Int((Double(lt2) * 0.87).rounded()))
+        let z3Upper = max(z2Upper + 6, Int((Double(lt2) * 0.95).rounded()))
+        let z4Upper = min(maxHR - 4, max(z3Upper + 4, Int((Double(lt2) * 1.03).rounded())))
 
         return [
             HeartRateZoneBand(id: 1, zone: 1, name: "Z1 Very Easy", lowerBPM: rhr, upperBPM: z1Upper, purpose: "Warm-up & active recovery"),
@@ -1055,6 +1142,7 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
 public enum LoadBalanceState: String, Codable, Sendable {
     case primeReady
     case runningDeficit
+    case strengthDeficit
     case muscularFatigue
     case balancedBuild
     case taperFresh
@@ -1063,6 +1151,7 @@ public enum LoadBalanceState: String, Codable, Sendable {
         switch self {
         case .primeReady: "READY TO PUSH"
         case .runningDeficit: "BUILD RUNNING VOLUME"
+        case .strengthDeficit: "BUILD STRENGTH"
         case .muscularFatigue: "HEAVY LEG FATIGUE"
         case .balancedBuild: "STEADY PROGRESS"
         case .taperFresh: "RACE WEEK TAPER"
@@ -1075,6 +1164,8 @@ public enum LoadBalanceState: String, Codable, Sendable {
             "Cardio and strength workloads are balanced. You're cleared for a race-pace workout today."
         case .runningDeficit:
             "Your strength work is ahead of your running lately. Focus on steady running right after station work today."
+        case .strengthDeficit:
+            "Your cardio volume is ahead of functional strength. Prioritize controlled station technique & leg durability today."
         case .muscularFatigue:
             "Your legs are carrying heavy sled and lunge fatigue. Keep today's run at an easy pace so your muscles recover."
         case .balancedBuild:
@@ -1091,13 +1182,36 @@ public struct WorkoutBlock: Identifiable, Codable, Hashable, Sendable {
     public let title: String
     public let prescription: String
     public let targetZone: String
+    public var kind: SegmentKind?
+    public var durationSeconds: TimeInterval?
 
-    public init(id: UUID = UUID(), code: String, title: String, prescription: String, targetZone: String) {
+    public init(
+        id: UUID = UUID(),
+        code: String,
+        title: String,
+        prescription: String,
+        targetZone: String,
+        kind: SegmentKind? = nil,
+        durationSeconds: TimeInterval? = nil
+    ) {
         self.id = id
         self.code = code
         self.title = title
         self.prescription = prescription
         self.targetZone = targetZone
+        self.kind = kind
+        self.durationSeconds = durationSeconds
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        code = try container.decode(String.self, forKey: .code)
+        title = try container.decode(String.self, forKey: .title)
+        prescription = try container.decode(String.self, forKey: .prescription)
+        targetZone = try container.decode(String.self, forKey: .targetZone)
+        kind = try container.decodeIfPresent(SegmentKind.self, forKey: .kind)
+        durationSeconds = try container.decodeIfPresent(TimeInterval.self, forKey: .durationSeconds)
     }
 }
 
@@ -1108,6 +1222,8 @@ public struct PrescribedWorkout: Identifiable, Codable, Hashable, Sendable {
     public let estimatedMinutes: Int
     public let launchFormat: RaceFormat
     public let blocks: [WorkoutBlock]
+    public var category: SessionCategory
+    public var isRecoveryWorkout: Bool
 
     public init(
         id: UUID = UUID(),
@@ -1115,7 +1231,9 @@ public struct PrescribedWorkout: Identifiable, Codable, Hashable, Sendable {
         subtitle: String,
         estimatedMinutes: Int,
         launchFormat: RaceFormat,
-        blocks: [WorkoutBlock]
+        blocks: [WorkoutBlock],
+        category: SessionCategory? = nil,
+        isRecoveryWorkout: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -1123,6 +1241,23 @@ public struct PrescribedWorkout: Identifiable, Codable, Hashable, Sendable {
         self.estimatedMinutes = estimatedMinutes
         self.launchFormat = launchFormat
         self.blocks = blocks
+        self.category = category ?? (isRecoveryWorkout ? .adaptedGym : .trainingBrick)
+        self.isRecoveryWorkout = isRecoveryWorkout
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        subtitle = try container.decode(String.self, forKey: .subtitle)
+        estimatedMinutes = try container.decode(Int.self, forKey: .estimatedMinutes)
+        let fmt = try container.decode(RaceFormat.self, forKey: .launchFormat)
+        launchFormat = fmt
+        blocks = try container.decode([WorkoutBlock].self, forKey: .blocks)
+        let rec = try container.decodeIfPresent(Bool.self, forKey: .isRecoveryWorkout) ?? false
+        isRecoveryWorkout = rec
+        category = try container.decodeIfPresent(SessionCategory.self, forKey: .category)
+            ?? (rec ? .adaptedGym : SessionCategory.defaultCategory(for: fmt))
     }
 }
 

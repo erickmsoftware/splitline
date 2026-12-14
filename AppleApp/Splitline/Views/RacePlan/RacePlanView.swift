@@ -6,6 +6,15 @@ struct RacePlanView: View {
     @State private var editingSegment: RaceSegmentPlan?
     @State private var goalSliderSeconds: Double = 4380
     @State private var showingWristband = false
+    @State private var showMyGymPlan = false
+
+    private var displayedPlan: RacePlan {
+        showMyGymPlan ? appState.adaptedActivePlan : appState.activePlan
+    }
+
+    private var activePlanOverrideCount: Int {
+        appState.activePlan.segments.filter(\.isCustomOverride).count
+    }
 
     private var goalRange: ClosedRange<Double> {
         switch appState.selectedFormat {
@@ -48,7 +57,7 @@ struct RacePlanView: View {
                     .foregroundStyle(SplitlineTheme.cyan)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    if !appState.customOverrides.isEmpty {
+                    if activePlanOverrideCount > 0 {
                         Button("Reset") {
                             appState.clearAllOverrides()
                         }
@@ -82,7 +91,7 @@ struct RacePlanView: View {
                 .preferredColorScheme(.dark)
             }
             .sheet(isPresented: $showingWristband) {
-                PacingWristbandSheet(plan: appState.activePlan, useMetric: appState.profile.useMetricUnits)
+                PacingWristbandSheet(plan: displayedPlan, useMetric: appState.profile.useMetricUnits)
                     .preferredColorScheme(.dark)
             }
         }
@@ -92,17 +101,19 @@ struct RacePlanView: View {
         let plan = appState.activePlan
         return ChronoPanel(elevated: true) {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top) {
+                HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 4) {
-                        MicroLabel("TARGET FINISH · \(plan.format.shortLabel)", color: SplitlineTheme.volt)
+                        MicroLabel("TARGET FINISH · \(plan.format.shortLabel(useMetric: appState.profile.useMetricUnits))", color: SplitlineTheme.volt)
                         Text(SplitlineFormatters.formatClock(goalSliderSeconds, alwaysIncludeHours: goalSliderSeconds >= 3600))
-                            .font(SplitlineTheme.heroDigits(46))
+                            .font(SplitlineTheme.heroDigits(44))
                             .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.74)
                             .foregroundStyle(SplitlineTheme.chalk)
                             .contentTransition(.numericText())
                     }
-                    Spacer()
-                    HStack(spacing: 8) {
+                    Spacer(minLength: 4)
+                    HStack(spacing: 6) {
                         stepButton(label: "-30s") {
                             let next = max(goalRange.lowerBound, goalSliderSeconds - 30)
                             goalSliderSeconds = next
@@ -162,12 +173,14 @@ struct RacePlanView: View {
     private func summaryCell(label: String, value: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             MicroLabel(label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Text(value)
-                .font(SplitlineTheme.chronoDigits(13.5, weight: .bold))
+                .font(SplitlineTheme.chronoDigits(13, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(tint)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.72)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -233,7 +246,7 @@ struct RacePlanView: View {
     private var cumulativeMap: [String: TimeInterval] {
         var acc: TimeInterval = 0
         var map: [String: TimeInterval] = [:]
-        for seg in appState.activePlan.segments {
+        for seg in displayedPlan.segments {
             acc += seg.targetDuration
             map[seg.id] = acc
         }
@@ -241,7 +254,10 @@ struct RacePlanView: View {
     }
 
     private var timingSheet: some View {
+        let planToShow = displayedPlan
         let cumulativeByID = cumulativeMap
+        let hasActiveSwaps = appState.profile.equipmentProfile != .officialHyrox || !appState.profile.activeJointFlags.isEmpty
+
         return VStack(alignment: .leading, spacing: 8) {
             if appState.guidedModeEnabled {
                 HStack(spacing: 8) {
@@ -262,20 +278,29 @@ struct RacePlanView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
 
-            HStack {
-                MicroLabel("STAGE-BY-STAGE PLAN · TAP TO EDIT")
+            HStack(spacing: 8) {
+                MicroLabel("STAGE-BY-STAGE PLAN")
+                    .lineLimit(1)
                 Spacer()
-                Text("\(appState.activePlan.segments.count) STAGES")
-                    .font(SplitlineTheme.chronoDigits(10.5, weight: .semibold))
-                    .foregroundStyle(SplitlineTheme.slate)
+                HStack(spacing: 3) {
+                    modeChip(title: "Race Spec", active: !showMyGymPlan) {
+                        showMyGymPlan = false
+                    }
+                    modeChip(title: hasActiveSwaps ? "My Gym •" : "My Gym", active: showMyGymPlan) {
+                        showMyGymPlan = true
+                    }
+                }
+                .padding(2)
+                .background(SplitlineTheme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             }
 
             ChronoPanel(padding: 0) {
                 VStack(spacing: 0) {
-                    ForEach(Array(appState.activePlan.segments.enumerated()), id: \.element.id) { idx, seg in
+                    ForEach(Array(planToShow.segments.enumerated()), id: \.element.id) { idx, seg in
                         HStack(spacing: 8) {
                             Button {
-                                if !appState.storeKit.effectiveProAccess && !seg.isCustomOverride && appState.customOverrides.count >= 1 {
+                                if !appState.storeKit.effectiveProAccess && !seg.isCustomOverride && activePlanOverrideCount >= 1 {
                                     appState.showToast("Splitline Pro unlocks unlimited segment locks")
                                     appState.showingPaywall = true
                                 } else {
@@ -290,19 +315,15 @@ struct RacePlanView: View {
                                             Text(seg.title)
                                                 .font(.subheadline.weight(.semibold))
                                                 .foregroundStyle(SplitlineTheme.chalk)
+                                                .lineLimit(1)
                                             if seg.isCustomOverride {
-                                                Text("LOCKED")
-                                                    .font(SplitlineTheme.chronoDigits(9, weight: .bold))
-                                                    .foregroundStyle(SplitlineTheme.volt)
-                                                    .padding(.horizontal, 4)
-                                                    .padding(.vertical, 1)
-                                                    .background(SplitlineTheme.volt.opacity(0.14))
-                                                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                                                StatusBadge(text: "LOCKED", tint: SplitlineTheme.volt)
                                             }
                                         }
                                         Text(seg.specLabel)
                                             .font(.caption2)
                                             .foregroundStyle(SplitlineTheme.slate)
+                                            .lineLimit(1)
                                     }
 
                                     Spacer()
@@ -347,7 +368,7 @@ struct RacePlanView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 11)
 
-                        if idx < appState.activePlan.segments.count - 1 {
+                        if idx < planToShow.segments.count - 1 {
                             HairlineDivider()
                                 .padding(.leading, 62)
                         }
@@ -355,6 +376,19 @@ struct RacePlanView: View {
                 }
             }
         }
+    }
+
+    private func modeChip(title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                .foregroundStyle(active ? SplitlineTheme.obsidian : SplitlineTheme.slate)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(active ? SplitlineTheme.volt : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private var stickyActionBar: some View {

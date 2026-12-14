@@ -1,5 +1,8 @@
 import Foundation
 import SplitlineCore
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 struct PersistedState: Codable, Sendable {
     var profile: AthleteProfile
@@ -25,6 +28,9 @@ struct PersistedState: Codable, Sendable {
     var restPassDates: [Date]
     var doublesPartnerAName: String
     var doublesPartnerBName: String
+    var updatedAt: Date
+    var deletedSessionIDs: Set<UUID>
+    var hasClearedDemoData: Bool
 
     init(
         profile: AthleteProfile,
@@ -49,7 +55,10 @@ struct PersistedState: Codable, Sendable {
         postWorkoutCheckIns: [PostWorkoutCheckIn] = [],
         restPassDates: [Date] = [],
         doublesPartnerAName: String = "You",
-        doublesPartnerBName: String = "Partner"
+        doublesPartnerBName: String = "Partner",
+        updatedAt: Date = Date(),
+        deletedSessionIDs: Set<UUID> = [],
+        hasClearedDemoData: Bool = false
     ) {
         self.profile = profile
         self.sessions = sessions
@@ -74,6 +83,9 @@ struct PersistedState: Codable, Sendable {
         self.restPassDates = restPassDates
         self.doublesPartnerAName = doublesPartnerAName
         self.doublesPartnerBName = doublesPartnerBName
+        self.updatedAt = updatedAt
+        self.deletedSessionIDs = deletedSessionIDs
+        self.hasClearedDemoData = hasClearedDemoData
     }
 
     init(from decoder: any Decoder) throws {
@@ -101,6 +113,9 @@ struct PersistedState: Codable, Sendable {
         restPassDates = try container.decodeIfPresent([Date].self, forKey: .restPassDates) ?? []
         doublesPartnerAName = try container.decodeIfPresent(String.self, forKey: .doublesPartnerAName) ?? "You"
         doublesPartnerBName = try container.decodeIfPresent(String.self, forKey: .doublesPartnerBName) ?? "Partner"
+        updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date.distantPast
+        deletedSessionIDs = try container.decodeIfPresent(Set<UUID>.self, forKey: .deletedSessionIDs) ?? []
+        hasClearedDemoData = try container.decodeIfPresent(Bool.self, forKey: .hasClearedDemoData) ?? false
     }
 }
 
@@ -112,6 +127,9 @@ enum WidgetSnapshotStore {
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         UserDefaults(suiteName: appGroupID)?.set(data, forKey: snapshotKey)
         UserDefaults.standard.set(data, forKey: snapshotKey)
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
     }
 }
 

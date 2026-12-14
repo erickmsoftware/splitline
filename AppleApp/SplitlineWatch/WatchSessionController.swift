@@ -40,6 +40,7 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
     var voiceCoachEnabled: Bool = false
     var useMetricUnits: Bool = true
     var roxAlertSeconds: TimeInterval = 25
+    var redlineThresholdBPM: Int = 175
     var activeCoachAlert: WatchCoachAlert?
     var activeCoachAlertExpiry: Date?
 
@@ -79,6 +80,9 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             }
             if let coach = decoded.coach {
                 self.coachAlertsEnabled = coach
+            }
+            if let z5 = decoded.z5, (145...215).contains(z5) {
+                self.redlineThresholdBPM = z5
             }
             self.selectedFormat = format
             let resolvedMode = decoded.mode ?? "race"
@@ -157,7 +161,7 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
     }
 
     func cycleDivision() {
-        let supported: [RaceDivision] = [.openMen, .openWomen, .proMen, .proWomen, .doublesMixed]
+        let supported = RaceDivision.allCases
         let idx = supported.firstIndex(of: syncedPlan.division) ?? 0
         let nextDiv = supported[(idx + 1) % supported.count]
         syncedPlan = PacingEngine.generatePlan(
@@ -174,14 +178,42 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
     func toggleUnits() {
         useMetricUnits.toggle()
         UserDefaults.standard.set(useMetricUnits, forKey: Self.useMetricKey)
-        syncedPlan = PacingEngine.generatePlan(
-            name: syncedPlan.name,
-            goalSeconds: syncedPlan.goalSeconds,
-            division: syncedPlan.division,
-            format: selectedFormat,
-            archetype: syncedPlan.archetype,
-            useMetricUnits: useMetricUnits
-        )
+        if syncedMode == "race" && (syncedPlan.category == .officialRaceSim || syncedPlan.category == .doublesRace) {
+            syncedPlan = PacingEngine.generatePlan(
+                name: syncedPlan.name,
+                goalSeconds: syncedPlan.goalSeconds,
+                division: syncedPlan.division,
+                format: selectedFormat,
+                archetype: syncedPlan.archetype,
+                useMetricUnits: useMetricUnits
+            )
+        } else {
+            let updatedSegments = syncedPlan.segments.map { seg in
+                guard seg.kind.isRun, seg.distanceMeters == 1000 else { return seg }
+                return RaceSegmentPlan(
+                    id: seg.id,
+                    order: seg.order,
+                    kind: seg.kind,
+                    title: useMetricUnits ? "1 km Run" : "0.62 mi Run",
+                    specLabel: useMetricUnits ? "1,000 m" : "0.62 mi",
+                    distanceMeters: seg.distanceMeters,
+                    targetDuration: seg.targetDuration,
+                    baselinePaceSecPerKm: seg.baselinePaceSecPerKm,
+                    compromisedPenaltySecPerKm: seg.compromisedPenaltySecPerKm,
+                    isCustomOverride: seg.isCustomOverride
+                )
+            }
+            syncedPlan = RacePlan(
+                id: syncedPlan.id,
+                name: syncedPlan.name,
+                division: syncedPlan.division,
+                format: syncedPlan.format,
+                archetype: syncedPlan.archetype,
+                goalSeconds: syncedPlan.goalSeconds,
+                segments: updatedSegments,
+                category: syncedPlan.category
+            )
+        }
         WKInterfaceDevice.current().play(.click)
     }
 
@@ -245,7 +277,8 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             heartRate: liveHeartRate,
             driftSecPerKm: currentDriftSecPerKm,
             roxAlertSeconds: roxAlertSeconds,
-            useMetric: useMetricUnits
+            useMetric: useMetricUnits,
+            redlineHRThreshold: redlineThresholdBPM
         )
     }
 
@@ -282,10 +315,10 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         let earlyRunOrRox: Bool = switch seg.kind {
         case .run(let num): num <= 5
         case .roxzone: true
-        case .station: false
+        case .station, .recovery: false
         }
 
-        if !firedRedlineAlert, earlyRunOrRox, segElapsed >= 15, liveHeartRate >= 175 {
+        if !firedRedlineAlert, earlyRunOrRox, segElapsed >= 15, liveHeartRate >= redlineThresholdBPM {
             firedRedlineAlert = true
             if coachAlertsEnabled {
                 triggerCoachAlert(
@@ -320,8 +353,8 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         if !firedHalfwayAlert, !seg.kind.isRoxzone, seg.targetDuration >= 60, segElapsed >= (seg.targetDuration * 0.5) {
             firedHalfwayAlert = true
             if coachAlertsEnabled {
-                let targetUpToNow = syncedPlan.segments.prefix(currentIndex + 1).reduce(0.0) { $0 + $1.targetDuration }
-                let delta = (accumulatedBeforeSegment + segElapsed) - targetUpToNow
+                let completedDelta = completedSegments.reduce(0.0) { $0 + $1.delta }
+                let delta = completedDelta + max(0.0, segElapsed - seg.targetDuration)
                 let msg = delta > 15 ? "Halfway: lift cadence cleanly" : (delta < -15 ? "Halfway: ahead, hold smooth form" : "Halfway: right on target pace")
                 triggerCoachAlert(
                     WatchCoachAlert(
@@ -547,6 +580,7 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         case .roxzone: WKInterfaceDevice.current().play(.notification)
         case .station: WKInterfaceDevice.current().play(.directionUp)
         case .run: WKInterfaceDevice.current().play(.start)
+        case .recovery: WKInterfaceDevice.current().play(.directionDown)
         }
     }
 
@@ -556,7 +590,7 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             WatchCompletedSegmentWire(c: $0.kind.code, a: Int($0.actualDuration.rounded()), hr: $0.averageHeartRate)
         }
         let payload = WatchCompletedSessionPayload(
-            title: "Apple Watch · \(syncedPlan.format.shortLabel)",
+            title: "Apple Watch · \(syncedPlan.format.shortLabel(useMetric: useMetricUnits))",
             div: syncedPlan.division.shortCode,
             fmt: syncedPlan.format.rawValue,
             src: "appleWatch",
@@ -575,33 +609,47 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         liveHeartRate = 154
         #else
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        let config = HKWorkoutConfiguration()
-        config.activityType = .mixedCardio
-        config.locationType = .indoor
-
-        do {
-            let session = try HKWorkoutSession(healthStore: healthStore, configuration: config)
-            let builder = session.associatedWorkoutBuilder()
-            builder.dataSource = HKLiveWorkoutDataSource(healthStore: healthStore, workoutConfiguration: config)
-            session.delegate = self
-            builder.delegate = self
-            self.workoutSession = session
-            self.workoutBuilder = builder
-            let start = Date()
-            session.startActivity(with: start)
-            builder.beginCollection(withStart: start) { _, _ in }
-        } catch {
-            // Non-fatal fallback
+        let shareTypes: Set<HKSampleType> = [HKObjectType.workoutType()]
+        var readTypes: Set<HKObjectType> = [HKObjectType.workoutType()]
+        if let hrType = HKObjectType.quantityType(forIdentifier: .heartRate) {
+            readTypes.insert(hrType)
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = try? await self.healthStore.requestAuthorization(toShare: shareTypes, read: readTypes)
+            guard self.isRunning, self.workoutSession == nil else { return }
+            let config = HKWorkoutConfiguration()
+            config.activityType = .mixedCardio
+            config.locationType = .indoor
+            do {
+                let session = try HKWorkoutSession(healthStore: self.healthStore, configuration: config)
+                let builder = session.associatedWorkoutBuilder()
+                builder.dataSource = HKLiveWorkoutDataSource(healthStore: self.healthStore, workoutConfiguration: config)
+                session.delegate = self
+                builder.delegate = self
+                self.workoutSession = session
+                self.workoutBuilder = builder
+                let start = Date()
+                session.startActivity(with: start)
+                try? await builder.beginCollection(at: start)
+            } catch {
+                // Non-fatal fallback
+            }
         }
         #endif
     }
 
     private func endHealthKitWorkout() {
         #if !targetEnvironment(simulator)
+        let session = workoutSession
+        let builder = workoutBuilder
+        workoutSession = nil
+        workoutBuilder = nil
         let end = Date()
-        workoutSession?.end()
-        workoutBuilder?.endCollection(withEnd: end) { [weak self] _, _ in
-            self?.workoutBuilder?.finishWorkout { _, _ in }
+        session?.end()
+        Task {
+            try? await builder?.endCollection(at: end)
+            _ = try? await builder?.finishWorkout()
         }
         #endif
     }
@@ -626,6 +674,7 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         let syncedMetric = decoded.metric
         let syncedRox = decoded.rox
         let syncedCoach = decoded.coach
+        let syncedZ5 = decoded.z5
         let nextMode = decoded.mode ?? "race"
         let nextLabel = decoded.label
 
@@ -641,6 +690,9 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             if let syncedCoach {
                 self.coachAlertsEnabled = syncedCoach
                 UserDefaults.standard.set(syncedCoach, forKey: Self.coachAlertsKey)
+            }
+            if let syncedZ5, (145...215).contains(syncedZ5) {
+                self.redlineThresholdBPM = syncedZ5
             }
             let effectiveMetric = self.useMetricUnits
             self.selectedFormat = format

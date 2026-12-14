@@ -9,6 +9,7 @@ import SplitlineCore
 @Observable
 final class GarminCompanionBridge: NSObject {
     static let garminPublicAppUUID = "9cb8a676-4c18-4dfb-a1d3-d2189ca5bd7b"
+    static let garminPublicStoreUUID = "ad16c8a3-b23f-4990-a224-f67ddedb6668"
     static let garminBetaAppUUID = "e4b91d7a-3f20-4c88-a712-9d0c6e51b304"
     static let garminAppUUID = garminBetaAppUUID
     static let garminStoreUUID = "eec53a63-fb6a-4376-a603-c995f4700787"
@@ -48,6 +49,7 @@ final class GarminCompanionBridge: NSObject {
     @ObservationIgnored private var resolvedInstalledAppUUID: String?
     @ObservationIgnored private var activePushCandidates: [IQApp] = []
     @ObservationIgnored private var activePushPayload: [String: Any] = [:]
+    @ObservationIgnored private var activePushToken: Int = 0
     #endif
 
     override init() {
@@ -156,7 +158,11 @@ final class GarminCompanionBridge: NSObject {
     private func makeTargetApps(for device: IQDevice) -> [IQApp] {
         var apps: [IQApp] = []
         if let publicUUID = UUID(uuidString: Self.garminPublicAppUUID),
-           let publicApp = IQApp(uuid: publicUUID, store: publicUUID, device: device) {
+           let publicApp = IQApp(
+               uuid: publicUUID,
+               store: UUID(uuidString: Self.garminPublicStoreUUID) ?? publicUUID,
+               device: device
+           ) {
             apps.append(publicApp)
         }
         if let betaUUID = UUID(uuidString: Self.garminBetaAppUUID),
@@ -196,7 +202,8 @@ final class GarminCompanionBridge: NSObject {
         roxAlertSeconds: Int = 25,
         coachEnabled: Bool = true,
         mode: String? = nil,
-        label: String? = nil
+        label: String? = nil,
+        z5Bpm: Int? = nil
     ) {
         do {
             let json = try WatchSyncCodec.encodePlanJSON(
@@ -205,7 +212,8 @@ final class GarminCompanionBridge: NSObject {
                 roxAlertSeconds: roxAlertSeconds,
                 coachEnabled: coachEnabled,
                 mode: mode,
-                label: label
+                label: label,
+                z5Bpm: z5Bpm
             )
             lastSyncPayloadJSON = json
             lastSyncPacketSizeBytes = json.utf8.count
@@ -223,7 +231,8 @@ final class GarminCompanionBridge: NSObject {
         roxAlertSeconds: Int = 25,
         coachEnabled: Bool = true,
         mode: String? = nil,
-        label: String? = nil
+        label: String? = nil,
+        z5Bpm: Int? = nil
     ) {
         prepareSyncPayload(
             for: plan,
@@ -231,7 +240,8 @@ final class GarminCompanionBridge: NSObject {
             roxAlertSeconds: roxAlertSeconds,
             coachEnabled: coachEnabled,
             mode: mode,
-            label: label
+            label: label,
+            z5Bpm: z5Bpm
         )
         #if canImport(ConnectIQ)
         guard let device = pairedDevice else {
@@ -249,10 +259,13 @@ final class GarminCompanionBridge: NSObject {
             roxAlertSeconds: roxAlertSeconds,
             coachEnabled: coachEnabled,
             mode: mode,
-            label: label
+            label: label,
+            z5Bpm: z5Bpm
         )
         let deviceLabel = device.friendlyName ?? "Garmin"
         let segmentCount = plan.segments.count
+        activePushToken += 1
+        let currentToken = activePushToken
         activePushCandidates = candidates
         activePushPayload = payload
         isPushing = true
@@ -260,7 +273,8 @@ final class GarminCompanionBridge: NSObject {
         sendToCandidateApps(
             index: 0,
             segmentCount: segmentCount,
-            deviceLabel: deviceLabel
+            deviceLabel: deviceLabel,
+            token: currentToken
         )
         #endif
     }
@@ -269,10 +283,11 @@ final class GarminCompanionBridge: NSObject {
     private func sendToCandidateApps(
         index: Int,
         segmentCount: Int,
-        deviceLabel: String
+        deviceLabel: String,
+        token: Int
     ) {
-        guard activePushCandidates.indices.contains(index) else {
-            isPushing = false
+        guard token == activePushToken, activePushCandidates.indices.contains(index) else {
+            if token == activePushToken { isPushing = false }
             return
         }
         let targetApp = activePushCandidates[index]
@@ -283,7 +298,7 @@ final class GarminCompanionBridge: NSObject {
             let isSuccess = (result == .success)
             let reason = isSuccess ? "" : (NSStringFromSendMessageResult(result) ?? "code \(result.rawValue)")
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, token == self.activePushToken else { return }
                 if isSuccess {
                     self.isPushing = false
                     self.lastPushSucceededAt = Date()
@@ -295,7 +310,8 @@ final class GarminCompanionBridge: NSObject {
                     self.sendToCandidateApps(
                         index: nextIndex,
                         segmentCount: segmentCount,
-                        deviceLabel: deviceLabel
+                        deviceLabel: deviceLabel,
+                        token: token
                     )
                 } else {
                     self.isPushing = false
@@ -314,7 +330,8 @@ final class GarminCompanionBridge: NSObject {
         roxAlertSeconds: Int = 25,
         coachEnabled: Bool = true,
         mode: String? = nil,
-        label: String? = nil
+        label: String? = nil,
+        z5Bpm: Int? = nil
     ) -> [String: Any] {
         let payload = WatchPlanPayload(
             plan: plan,
@@ -322,7 +339,8 @@ final class GarminCompanionBridge: NSObject {
             roxAlertSeconds: roxAlertSeconds,
             coachEnabled: coachEnabled,
             mode: mode,
-            label: label
+            label: label,
+            z5Bpm: z5Bpm
         )
         let segDicts: [[String: Any]] = payload.segs.map { seg in
             [
@@ -346,6 +364,7 @@ final class GarminCompanionBridge: NSObject {
         ]
         if let mode { dict["mode"] = mode }
         if let label { dict["label"] = label }
+        if let z5 = payload.z5 { dict["z5"] = z5 }
         return dict
     }
 
@@ -369,9 +388,16 @@ final class GarminCompanionBridge: NSObject {
 
     func exportFITFile(for session: RaceSession) -> URL? {
         let data = GarminFITWriter.makeFITData(from: session)
-        let sanitized = session.title
-            .replacingOccurrences(of: " ", with: "_")
-            .lowercased()
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        let cleaned = session.title.lowercased().unicodeScalars.map { scalar -> Character in
+            allowed.contains(scalar) ? Character(scalar) : "_"
+        }
+        var sanitized = String(cleaned)
+        while sanitized.contains("__") {
+            sanitized = sanitized.replacingOccurrences(of: "__", with: "_")
+        }
+        sanitized = sanitized.trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+        if sanitized.isEmpty { sanitized = "splitline_session" }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(sanitized).fit")
         do {
             try data.write(to: url, options: [.atomic])

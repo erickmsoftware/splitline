@@ -33,6 +33,13 @@ Trademark-compliant App Store & Garmin Connect IQ Store metadata built around **
 First-principles hybrid racing OS: compromised run drift analytics, 8-station visual form guides, Apple Health readiness, Ghost PR watch pacing & voice workout logging.
 ```
 
+### What's New — Version `2.1 (1)`
+```
+• Chrono Obsidian Visual Overhaul: layered obsidian elevation, refined high-contrast typography, and streamlined cards engineered cleanly for every iPhone screen size including iPhone SE
+• 16-Movement Interactive Variation Visuals: animated 3-step biomechanics plates, Good Form vs. Fix Mistake callouts, tempo/breathing strips, and visual thumbnails across every gym swap and Joint-Safe alternative
+• Full-Stack Sync & Pacing Hardening: accurate live cumulative delta on iPhone, Apple Watch & Garmin, dynamic Zone 5 redline heart-rate alerts, uninterrupted Live Audio un-ducking, format-matched race logging, and rolling Apple Health weekly readiness sync
+```
+
 ### What's New — Version `2.0 (1)`
 ```
 • Train Anywhere Equipment Swapper & Joint Shield: adapt all 8 functional stations for Official Turf Gyms, Standard Commercial Gyms, Home Dumbbells, or Bodyweight/Park setups — plus instant knee, lower-back, shoulder & calf/Achilles joint-safe swaps

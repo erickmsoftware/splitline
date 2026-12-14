@@ -1,13 +1,17 @@
 import SwiftUI
 import SplitlineCore
 
+private struct WristbandShareItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
 struct PacingWristbandSheet: View {
     @Environment(\.dismiss) private var dismiss
     let plan: RacePlan
     let useMetric: Bool
 
-    @State private var renderedImage: UIImage?
-    @State private var showShareSheet = false
+    @State private var shareItem: WristbandShareItem?
 
     private var cumulativeRows: [(segment: RaceSegmentPlan, cumulative: TimeInterval)] {
         var runningTotal: TimeInterval = 0
@@ -30,7 +34,6 @@ struct PacingWristbandSheet: View {
 
                     HardwareVoltButton(title: "Save / Share Pacing Band PNG", systemImage: "square.and.arrow.up") {
                         renderBandImage()
-                        showShareSheet = true
                     }
                 }
                 .padding(16)
@@ -44,10 +47,8 @@ struct PacingWristbandSheet: View {
                         .foregroundStyle(SplitlineTheme.slate)
                 }
             }
-            .sheet(isPresented: $showShareSheet) {
-                if let renderedImage {
-                    ActivityShareSheet(items: [renderedImage])
-                }
+            .sheet(item: $shareItem) { item in
+                ActivityShareSheet(items: [item.image])
             }
         }
     }
@@ -148,6 +149,8 @@ struct PacingWristbandSheet: View {
                 .preferredColorScheme(.dark)
         )
         renderer.scale = 3.0
-        renderedImage = renderer.uiImage
+        if let image = renderer.uiImage {
+            shareItem = WristbandShareItem(image: image)
+        }
     }
 }

@@ -37,7 +37,9 @@ struct HyroxGlossarySheet: View {
         ChronoPanel(elevated: true) {
             VStack(alignment: .leading, spacing: 12) {
                 MicroLabel("COLOR KEY ACROSS SPLITLINE", color: SplitlineTheme.volt)
-                Text("One repeating rhythm: 8 × 1 km Runs paired with 8 Stations.")
+                Text(appState.profile.useMetricUnits
+                    ? "One repeating rhythm: 8 × 1 km Runs paired with 8 Stations."
+                    : "One repeating rhythm: 8 × 0.62 mi Runs paired with 8 Stations.")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(SplitlineTheme.chalk)
                     .fixedSize(horizontal: false, vertical: true)
@@ -45,7 +47,7 @@ struct HyroxGlossarySheet: View {
                 VStack(spacing: 8) {
                     colorRow(
                         badge: "CYAN",
-                        title: "8 × 1 km Runs",
+                        title: appState.profile.useMetricUnits ? "8 × 1 km Runs" : "8 × 0.62 mi Runs",
                         detail: "Over half of race time. Splitline slows later run targets for leg fatigue.",
                         tint: SplitlineTheme.cyan
                     )
@@ -127,13 +129,13 @@ struct HyroxGlossarySheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 MicroLabel("EXPLORE NEXT", color: SplitlineTheme.cyan)
                 HStack(spacing: 10) {
-                    HardwareGhostButton(title: "Open HYROX 101", systemImage: "book.closed") {
+                    HardwareGhostButton(title: "Open Basics", systemImage: "book.closed") {
                         dismiss()
                         appState.openCoach(sectionIndex: 2)
                     }
                     HardwareVoltButton(title: "Setup Wizard", systemImage: "slider.horizontal.3") {
+                        appState.enqueuePresentation(.onboarding)
                         dismiss()
-                        appState.reopenOnboarding()
                     }
                 }
             }

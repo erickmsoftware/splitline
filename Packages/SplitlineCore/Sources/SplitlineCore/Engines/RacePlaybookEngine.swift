@@ -138,7 +138,8 @@ public enum RacePlaybookEngine: Sendable {
         let weightKg = max(42.0, min(140.0, profile.weightKg))
         let sweat = profile.sweatRate
 
-        let gates = buildFuelingGates(goalSeconds: goal, weightKg: weightKg, sweat: sweat)
+        let metric = profile.useMetricUnits
+        let gates = buildFuelingGates(goalSeconds: goal, weightKg: weightKg, sweat: sweat, useMetric: metric)
         let totalCarbs = gates.reduce(0) { $0 + $1.carbGrams }
         let totalSodium = gates.reduce(0) { $0 + $1.sodiumMg }
 
@@ -160,16 +161,21 @@ public enum RacePlaybookEngine: Sendable {
                 plan: referencePlan,
                 division: profile.division,
                 archetype: profile.archetype,
-                useMetricUnits: profile.useMetricUnits
+                useMetricUnits: metric
             )
         }
 
-        let checklist = buildGearChecklist(ecosystem: profile.watchEcosystem, useMetric: profile.useMetricUnits)
+        let checklist = buildGearChecklist(
+            ecosystem: profile.watchEcosystem,
+            useMetric: metric,
+            postCarbs: postCarbs,
+            postProtein: postProtein
+        )
 
         return RacePlaybook(
             planName: plan.name,
             division: profile.division,
-            goalSeconds: plan.goalSeconds,
+            goalSeconds: goal,
             totalCarbsGrams: totalCarbs,
             totalSodiumMg: totalSodium,
             caffeineMgWindow: caffeineWindow,
@@ -186,18 +192,25 @@ public enum RacePlaybookEngine: Sendable {
     private static func buildFuelingGates(
         goalSeconds: TimeInterval,
         weightKg: Double,
-        sweat: SweatRateProfile
+        sweat: SweatRateProfile,
+        useMetric: Bool = true
     ) -> [FuelingGate] {
         let preMealCarbs = max(45, Int((weightKg * 1.25).rounded()))
         let sodiumPre = max(350, Int((Double(sweat.sodiumMgPerLiter) * 0.65).rounded()))
         let fluidPre = Int((450.0 * (sweat.sweatLitersPerHour / 1.2)).rounded())
+        let fluidPreLabel = useMetric ? "\(fluidPre) ml" : "\(Int((Double(fluidPre) / 29.5735).rounded())) fl oz"
+        let weightLabel = useMetric ? "\(Int(weightKg.rounded())) kg" : "\(Int((weightKg * 2.20462).rounded())) lb"
+        let smallSipLabel = useMetric ? "250 ml" : "8.5 fl oz"
+        let sweatRateLabel = useMetric
+            ? "\(String(format: "%.1f", sweat.sweatLitersPerHour)) L/hr"
+            : "\(Int((sweat.sweatLitersPerHour * 33.814).rounded())) oz/hr"
 
         var gates: [FuelingGate] = [
             FuelingGate(
                 id: "fuel-pre-90",
                 timingLabel: "T-3H TO 90M",
                 title: "Pre-Race Glycogen Meal (\(preMealCarbs)g)",
-                protocolDetail: "Low-fiber simple carbs (~1.25 g/kg for \(Int(weightKg.rounded())) kg) + \(fluidPre) ml electrolyte mix for clean plasma volume.",
+                protocolDetail: "Low-fiber simple carbs (~1.25 g/kg for \(weightLabel)) + \(fluidPreLabel) electrolyte mix for clean plasma volume.",
                 carbGrams: preMealCarbs,
                 sodiumMg: sodiumPre
             ),
@@ -205,7 +218,7 @@ public enum RacePlaybookEngine: Sendable {
                 id: "fuel-pre-45",
                 timingLabel: "T-45 MIN",
                 title: "Sodium & Caffeine Buffer",
-                protocolDetail: "250 ml water + sodium citrate (\(sweat.shortBadge) sweat rate ~\(String(format: "%.1f", sweat.sweatLitersPerHour)) L/hr) ahead of warmup strides.",
+                protocolDetail: "\(smallSipLabel) water + sodium citrate (\(sweat.shortBadge) sweat rate ~\(sweatRateLabel)) ahead of warmup strides.",
                 carbGrams: 15,
                 sodiumMg: max(250, Int((Double(sweat.sodiumMgPerLiter) * 0.45).rounded()))
             ),
@@ -357,7 +370,9 @@ public enum RacePlaybookEngine: Sendable {
 
     private static func buildGearChecklist(
         ecosystem: WatchEcosystemPreference,
-        useMetric: Bool
+        useMetric: Bool,
+        postCarbs: Int = 75,
+        postProtein: Int = 26
     ) -> [GearChecklistItem] {
         var items: [GearChecklistItem] = [
             GearChecklistItem(
@@ -406,7 +421,7 @@ public enum RacePlaybookEngine: Sendable {
                 id: "gear-recovery",
                 category: "FUEL",
                 title: "Post-Finish Recovery Shake + Dry Layers",
-                detail: "40 g carbs + 25 g whey + 500 ml electrolytes ready right past finish chute."
+                detail: "\(postCarbs)g carbs + \(postProtein)g whey + \(useMetric ? "500 ml" : "17 fl oz") electrolytes ready right past finish chute."
             )
         ]
         if ecosystem == .garmin {

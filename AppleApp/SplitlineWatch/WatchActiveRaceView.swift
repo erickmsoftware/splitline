@@ -8,17 +8,19 @@ struct WatchActiveRaceView: View {
     @State private var showDiscardConfirm: Bool = false
     @State private var showStationGuide: Bool = false
 
-    private let volt = Color(red: 0.831, green: 1.0, blue: 0.0)
-    private let ember = Color(red: 1.0, green: 0.341, blue: 0.133)
+    private let volt = Color(red: 0.839, green: 1.000, blue: 0.165)
+    private let ember = Color(red: 1.000, green: 0.420, blue: 0.290)
     private let cyan = Color(red: 0.220, green: 0.741, blue: 0.973)
-    private let mint = Color(red: 0.180, green: 0.898, blue: 0.616)
-    private let amber = Color(red: 0.961, green: 0.718, blue: 0.0)
+    private let mint = Color(red: 0.204, green: 0.827, blue: 0.600)
+    private let amber = Color(red: 0.961, green: 0.718, blue: 0.192)
+    private let indigo = Color(red: 0.506, green: 0.549, blue: 0.973)
 
     private func color(for kind: SegmentKind) -> Color {
         switch kind {
         case .run: cyan
         case .roxzone: amber
         case .station: ember
+        case .recovery: indigo
         }
     }
 
@@ -26,10 +28,8 @@ struct WatchActiveRaceView: View {
         TimelineView(.periodic(from: .now, by: 0.25)) { timeline in
             let segElapsed = controller.segmentElapsed(at: timeline.date)
             let totalElapsed = controller.accumulatedBeforeSegment + segElapsed
-            let targetUpToNow = controller.syncedPlan.segments
-                .prefix(controller.currentIndex + 1)
-                .reduce(0.0) { $0 + $1.targetDuration }
-            let delta = totalElapsed - targetUpToNow
+            let completedDelta = controller.completedSegments.reduce(0.0) { $0 + $1.delta }
+            let delta = completedDelta + max(0.0, segElapsed - controller.currentSegment.targetDuration)
 
             TabView(selection: $selectedPage) {
                 primarySplitHUD(segElapsed: segElapsed, totalElapsed: totalElapsed, delta: delta)
@@ -45,8 +45,8 @@ struct WatchActiveRaceView: View {
                     .tag(3)
             }
             .tabViewStyle(.page)
-            .containerBackground(color(for: controller.currentSegment.kind).gradient.opacity(0.18), for: .tabView)
-            .onChange(of: Int(segElapsed)) { _, _ in
+            .containerBackground(Color.black, for: .tabView)
+            .onChange(of: Int(timeline.date.timeIntervalSinceReferenceDate)) { _, _ in
                 controller.evaluateLiveCoaching(at: timeline.date)
             }
         }
@@ -133,12 +133,12 @@ struct WatchActiveRaceView: View {
                 HStack {
                     Text("TOT \(SplitlineFormatters.formatClock(totalElapsed))")
                         .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.white.opacity(0.75))
                     Spacer()
                     if controller.liveHeartRate > 0 {
                         Text("\(controller.liveHeartRate) BPM")
                             .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(isLuminanceReduced ? .secondary : ember)
+                            .foregroundStyle(isLuminanceReduced ? .white.opacity(0.75) : ember)
                     }
                 }
             }
@@ -175,7 +175,7 @@ struct WatchActiveRaceView: View {
             return next.kind.isRoxzone ? "ROXZONE →" : "NEXT: \(next.kind.code)"
         case .roxzone:
             return "START \(next.title.uppercased())"
-        case .station:
+        case .station, .recovery:
             return "NEXT: \(next.kind.code)"
         }
     }

@@ -32,6 +32,8 @@ public struct WatchPlanPayload: Codable, Hashable, Sendable {
     public let coach: Bool?
     public let mode: String?
     public let label: String?
+    public let z5: Int?
+    public let cat: String?
     public let segs: [WatchPlanSegmentWire]
 
     public init(
@@ -46,6 +48,8 @@ public struct WatchPlanPayload: Codable, Hashable, Sendable {
         coach: Bool? = nil,
         mode: String? = nil,
         label: String? = nil,
+        z5: Int? = nil,
+        cat: String? = nil,
         segs: [WatchPlanSegmentWire]
     ) {
         self.v = v
@@ -59,6 +63,8 @@ public struct WatchPlanPayload: Codable, Hashable, Sendable {
         self.coach = coach
         self.mode = mode
         self.label = label
+        self.z5 = z5
+        self.cat = cat
         self.segs = segs
     }
 
@@ -68,7 +74,8 @@ public struct WatchPlanPayload: Codable, Hashable, Sendable {
         roxAlertSeconds: Int = 25,
         coachEnabled: Bool = true,
         mode: String? = nil,
-        label: String? = nil
+        label: String? = nil,
+        z5Bpm: Int? = nil
     ) {
         self.v = 1
         self.id = plan.id.uuidString
@@ -81,6 +88,8 @@ public struct WatchPlanPayload: Codable, Hashable, Sendable {
         self.coach = coachEnabled
         self.mode = mode
         self.label = label
+        self.z5 = z5Bpm
+        self.cat = plan.category.rawValue
         self.segs = plan.segments.map { seg in
             WatchPlanSegmentWire(
                 c: seg.kind.code,
@@ -111,6 +120,7 @@ public struct WatchCompletedSessionPayload: Codable, Hashable, Sendable {
     public let fmt: String
     public let src: String
     public let goal: Int
+    public let cat: String?
     public let segs: [WatchCompletedSegmentWire]
     public let endedAtEpoch: TimeInterval
 
@@ -121,6 +131,7 @@ public struct WatchCompletedSessionPayload: Codable, Hashable, Sendable {
         fmt: String,
         src: String,
         goal: Int,
+        cat: String? = nil,
         segs: [WatchCompletedSegmentWire],
         endedAtEpoch: TimeInterval = Date().timeIntervalSince1970
     ) {
@@ -130,8 +141,23 @@ public struct WatchCompletedSessionPayload: Codable, Hashable, Sendable {
         self.fmt = fmt
         self.src = src
         self.goal = goal
+        self.cat = cat
         self.segs = segs
         self.endedAtEpoch = endedAtEpoch
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        title = try container.decode(String.self, forKey: .title)
+        div = try container.decode(String.self, forKey: .div)
+        fmt = try container.decode(String.self, forKey: .fmt)
+        src = try container.decode(String.self, forKey: .src)
+        goal = try container.decode(Int.self, forKey: .goal)
+        cat = try container.decodeIfPresent(String.self, forKey: .cat)
+        segs = try container.decode([WatchCompletedSegmentWire].self, forKey: .segs)
+        endedAtEpoch = try container.decodeIfPresent(TimeInterval.self, forKey: .endedAtEpoch)
+            ?? Date().timeIntervalSince1970
     }
 }
 
@@ -142,7 +168,8 @@ public enum WatchSyncCodec {
         roxAlertSeconds: Int = 25,
         coachEnabled: Bool = true,
         mode: String? = nil,
-        label: String? = nil
+        label: String? = nil,
+        z5Bpm: Int? = nil
     ) throws -> Data {
         let payload = WatchPlanPayload(
             plan: plan,
@@ -150,7 +177,8 @@ public enum WatchSyncCodec {
             roxAlertSeconds: roxAlertSeconds,
             coachEnabled: coachEnabled,
             mode: mode,
-            label: label
+            label: label,
+            z5Bpm: z5Bpm
         )
         return try JSONEncoder().encode(payload)
     }
@@ -161,7 +189,8 @@ public enum WatchSyncCodec {
         roxAlertSeconds: Int = 25,
         coachEnabled: Bool = true,
         mode: String? = nil,
-        label: String? = nil
+        label: String? = nil,
+        z5Bpm: Int? = nil
     ) throws -> String {
         let data = try encodePlan(
             plan,
@@ -169,7 +198,8 @@ public enum WatchSyncCodec {
             roxAlertSeconds: roxAlertSeconds,
             coachEnabled: coachEnabled,
             mode: mode,
-            label: label
+            label: label,
+            z5Bpm: z5Bpm
         )
         return String(decoding: data, as: UTF8.self)
     }
@@ -178,6 +208,7 @@ public enum WatchSyncCodec {
         let division = RaceDivision.allCases.first { $0.shortCode == payload.div } ?? .openMen
         let format = RaceFormat(rawValue: payload.fmt) ?? .fullRace
         let effectiveMetric = payload.metric ?? fallbackMetric
+        let resolvedCategory = payload.cat.flatMap(SessionCategory.init(rawValue:))
 
         if payload.segs.isEmpty {
             return PacingEngine.generatePlan(
@@ -210,7 +241,8 @@ public enum WatchSyncCodec {
             format: format,
             archetype: .balancedHybrid,
             goalSeconds: TimeInterval(max(60, payload.goal)),
-            segments: segments
+            segments: segments,
+            category: resolvedCategory
         )
     }
 
@@ -230,20 +262,42 @@ public enum WatchSyncCodec {
         let division = RaceDivision.allCases.first { $0.shortCode == payload.div } ?? .openMen
         let format = RaceFormat(rawValue: payload.fmt) ?? .fullRace
         let source: SessionSource = payload.src == "garmin" ? .garminConnectIQ : .appleWatch
+        let resolvedCategory = payload.cat.flatMap(SessionCategory.init(rawValue:))
+
+        let matchedReferenceSegments: [RaceSegmentPlan]? = {
+            if let ref = referencePlan, ref.format == format, ref.segments.count == payload.segs.count {
+                return ref.segments
+            }
+            return PacingEngine.generatePlan(
+                name: payload.title,
+                goalSeconds: TimeInterval(max(300, payload.goal)),
+                division: division,
+                format: format,
+                archetype: .balancedHybrid
+            ).segments
+        }()
 
         let recorded: [RecordedSegment] = payload.segs.enumerated().map { idx, wire in
-            let refSeg = referencePlan?.segments.first { $0.kind.code == wire.c }
+            let candidateByIndex = (matchedReferenceSegments?.indices.contains(idx) == true)
+                ? matchedReferenceSegments?[idx]
+                : nil
+            let refSeg: RaceSegmentPlan? = if let byIdx = candidateByIndex, byIdx.kind.code == wire.c {
+                byIdx
+            } else {
+                matchedReferenceSegments?.first { $0.kind.code == wire.c }
+            }
             let kind = refSeg?.kind ?? decodeSegmentKind(code: wire.c)
+            let normalizedHR: Int? = (wire.hr ?? 0) > 0 ? wire.hr : nil
             return RecordedSegment(
                 id: "watch-\(idx + 1)",
                 order: idx + 1,
                 kind: kind,
-                title: refSeg?.title ?? wire.c,
+                title: refSeg?.title ?? defaultTitle(for: kind, fallbackCode: wire.c),
                 specLabel: refSeg?.specLabel ?? "",
                 distanceMeters: refSeg?.distanceMeters ?? (kind.isRun ? 1000 : 0),
                 targetDuration: refSeg?.targetDuration ?? TimeInterval(wire.a),
                 actualDuration: TimeInterval(wire.a),
-                averageHeartRate: wire.hr
+                averageHeartRate: normalizedHR
             )
         }
 
@@ -255,11 +309,24 @@ public enum WatchSyncCodec {
             format: format,
             source: source,
             targetDuration: TimeInterval(payload.goal),
-            segments: recorded
+            segments: recorded,
+            category: resolvedCategory
         )
     }
 
+    private static func defaultTitle(for kind: SegmentKind, fallbackCode: String) -> String {
+        switch kind {
+        case .run(let n): "Run \(n)"
+        case .roxzone(let n): "Roxzone \(n)"
+        case .station(let st): st.displayName
+        case .recovery(let n): "Recovery \(n)"
+        }
+    }
+
     private static func decodeSegmentKind(code: String) -> SegmentKind {
+        if code.hasPrefix("RC"), let n = Int(code.dropFirst(2)) {
+            return .recovery(n)
+        }
         if code.hasPrefix("R"), let n = Int(code.dropFirst()) {
             return .run(n)
         }

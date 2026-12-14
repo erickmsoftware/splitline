@@ -77,6 +77,17 @@ public struct HealthspanSnapshot: Hashable, Codable, Sendable {
 }
 
 public enum HealthspanEngine: Sendable {
+    private struct WeekKey: Hashable {
+        let year: Int
+        let week: Int
+
+        init(_ date: Date, calendar: Calendar) {
+            let comps = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
+            self.year = comps.yearForWeekOfYear ?? 0
+            self.week = comps.weekOfYear ?? 0
+        }
+    }
+
     public static func evaluate(
         profile: AthleteProfile,
         sessions: [RaceSession],
@@ -85,25 +96,32 @@ public enum HealthspanEngine: Sendable {
         restPassDates: [Date],
         recentHealthRunMinutes7d: Double = 0,
         recentHealthStrengthMinutes7d: Double = 0,
+        recentHealthRunMinutesWeekToDate: Double? = nil,
+        recentHealthStrengthMinutesWeekToDate: Double? = nil,
+        recentHealthRunMinutes28d: Double? = nil,
+        recentHealthStrengthMinutes28d: Double? = nil,
         now: Date = Date()
     ) -> HealthspanSnapshot {
-        let cal = Calendar.current
-        let weekStart = startOfWeek(for: now, calendar: cal)
+        var cal = Calendar(identifier: .iso8601)
+        cal.firstWeekday = 2
+        let currentWeek = WeekKey(now, calendar: cal)
         let thirtyDaysAgo = cal.date(byAdding: .day, value: -30, to: now) ?? now
-        let monthStart = cal.date(from: cal.dateComponents([.year, .month], from: now)) ?? thirtyDaysAgo
 
-        let realSessions = sessions.filter { !$0.isDemoData }
-        let thisWeekSessions = realSessions.filter { $0.date >= weekStart }
+        let realSessions = sessions.filter { !$0.isDemoData && $0.date <= now }
+        let thisWeekSessions = realSessions.filter { WeekKey($0.date, calendar: cal) == currentWeek }
         let monthSessions = realSessions.filter { $0.date >= thirtyDaysAgo }
 
+        let weekHealthCardio = recentHealthRunMinutesWeekToDate ?? recentHealthRunMinutes7d
+        let weekHealthStrength = recentHealthStrengthMinutesWeekToDate ?? recentHealthStrengthMinutes7d
+
         let loggedWeekCardioMins = thisWeekSessions.reduce(0.0) { $0 + ($1.totalDuration / 60.0) }
-        let totalCardioMins = Int((loggedWeekCardioMins + recentHealthRunMinutes7d).rounded())
+        let totalCardioMins = Int((loggedWeekCardioMins + weekHealthCardio).rounded())
         let aerobicGoal = 150
 
         let loggedStrengthCount = thisWeekSessions.filter { sess in
             sess.segments.contains { $0.kind.isStation }
         }.count
-        let healthStrengthBonus = Int((recentHealthStrengthMinutes7d / 25.0).rounded(.down))
+        let healthStrengthBonus = Int((weekHealthStrength / 25.0).rounded(.down))
         let totalStrength = min(7, loggedStrengthCount + healthStrengthBonus)
         let strengthGoal = 2
 
@@ -111,14 +129,16 @@ public enum HealthspanEngine: Sendable {
         let strengthFrac = min(1.0, Double(totalStrength) / Double(strengthGoal))
         let sweetSpotPct = Int((((aerobicFrac * 0.65) + (strengthFrac * 0.35)) * 100.0).rounded())
 
-        let rhrCurrent = load.latestRHR ?? profile.restingHeartRate
         let sortedRHR = bodyHistory.compactMap { entry -> (Date, Int)? in
-            guard let hr = entry.restingHeartRate else { return nil }
+            guard let hr = entry.restingHeartRate, entry.date <= now else { return nil }
             return (entry.date, hr)
         }.sorted { $0.0 < $1.0 }
-        let rhrDelta: Int? = sortedRHR.count >= 2
-            ? (sortedRHR.last!.1 - sortedRHR.first!.1)
-            : nil
+        let liveRHR = (load.latestRHR != nil && load.latestRHR != profile.restingHeartRate) ? load.latestRHR : nil
+        let rhrCurrent = liveRHR ?? sortedRHR.last?.1 ?? load.latestRHR ?? profile.restingHeartRate
+        let rhrDelta: Int? = sortedRHR.first.flatMap { earliest in
+            let delta = rhrCurrent - earliest.1
+            return (sortedRHR.count >= 2 || delta != 0) ? delta : nil
+        }
 
         let vo2 = load.latestVO2Max ?? profile.vo2Max
         let vo2Label: String
@@ -136,10 +156,12 @@ public enum HealthspanEngine: Sendable {
             vo2Label = "Sync Apple Health"
         }
 
-        let monthActiveMins = Int((monthSessions.reduce(0.0) { $0 + ($1.totalDuration / 60.0) } + recentHealthRunMinutes7d + recentHealthStrengthMinutes7d).rounded())
+        let monthHealthCardio = recentHealthRunMinutes28d ?? recentHealthRunMinutes7d
+        let monthHealthStrength = recentHealthStrengthMinutes28d ?? recentHealthStrengthMinutes7d
+        let monthActiveMins = Int((monthSessions.reduce(0.0) { $0 + ($1.totalDuration / 60.0) } + monthHealthCardio + monthHealthStrength).rounded())
 
-        let hasRestThisWeek = restPassDates.contains { startOfWeek(for: $0, calendar: cal) == weekStart }
-        let passesUsedThisMonth = restPassDates.filter { $0 >= monthStart }.count
+        let hasRestThisWeek = restPassDates.contains { WeekKey($0, calendar: cal) == currentWeek }
+        let passesUsedThisMonth = restPassDates.filter { cal.isDate($0, equalTo: now, toGranularity: .month) }.count
         let passesLeft = max(0, 2 - passesUsedThisMonth)
 
         var wins: [HealthWinItem] = []

@@ -124,18 +124,13 @@ struct StationFormHeroCard: View {
 
                     HairlineDivider()
 
-                    HStack(spacing: 6) {
-                        MicroLabel("PRIMARY:")
-                        ForEach(guide.focusMuscles, id: \.self) { muscle in
-                            Text(muscle)
-                                .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                                .foregroundStyle(SplitlineTheme.cyan)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(SplitlineTheme.cyan.opacity(0.14))
-                                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            MicroLabel("PRIMARY:")
+                            ForEach(guide.focusMuscles, id: \.self) { muscle in
+                                StatusBadge(text: muscle, tint: SplitlineTheme.cyan)
+                            }
                         }
-                        Spacer()
                     }
                 }
                 .padding(14)
@@ -186,13 +181,19 @@ struct FormPassVsNoRepCard: View {
     var body: some View {
         ChronoPanel {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    MicroLabel("JUDGE STANDARD · PASS VS. NO-REP", color: activeTint)
+                HStack(spacing: 8) {
+                    MicroLabel("JUDGE STANDARD", color: activeTint)
                     Spacer()
                     Text(guide.standardComparison.ruleBadge)
                         .font(SplitlineTheme.chronoDigits(10, weight: .bold))
                         .foregroundStyle(SplitlineTheme.chalk)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    StatusBadge(
+                        text: showNoRep ? "NO-REP" : "CLEAN REP",
+                        tint: activeTint,
+                        filled: true
+                    )
                 }
 
                 HStack(spacing: 6) {
@@ -208,23 +209,13 @@ struct FormPassVsNoRepCard: View {
                     drawBackgroundGrid(ctx: &ctx, size: size)
                     drawStationSchematic(ctx: &ctx, size: size, station: guide.station, isNoRep: showNoRep)
                 }
-                .frame(height: 126)
+                .frame(height: 132)
                 .background(SplitlineTheme.obsidian)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(activeTint.opacity(0.45), lineWidth: 1)
                 )
-                .overlay(alignment: .topTrailing) {
-                    Text(showNoRep ? "NO-REP / PENALTY" : "CLEAN REP")
-                        .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                        .foregroundStyle(SplitlineTheme.obsidian)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(activeTint)
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        .padding(8)
-                }
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(showNoRep ? guide.standardComparison.noRepHeadline : guide.standardComparison.validHeadline)
@@ -513,7 +504,9 @@ struct HyroxCourseMapCard: View {
                     flowNode(code: "OUT", detail: "RUN", tint: SplitlineTheme.volt)
                 }
 
-                Text("Each round follows 1 km on the outer run track, into the amber Roxzone chute, one station below, and straight back out onto the track.")
+                Text(useMetric
+                    ? "Each round follows 1 km on the outer run track, into the amber Roxzone chute, one station below, and straight back out onto the track."
+                    : "Each round follows 0.62 mi on the outer run track, into the amber Roxzone chute, one station below, and straight back out onto the track.")
                     .font(.caption)
                     .foregroundStyle(SplitlineTheme.slate)
                     .fixedSize(horizontal: false, vertical: true)

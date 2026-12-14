@@ -68,6 +68,13 @@ public enum StarterOnRampEngine: Sendable {
     public static func generateTwelveWeekOnRamp(profile: AthleteProfile) -> [TrainingWeekPlan] {
         let eq = profile.equipmentProfile
         let joints = profile.activeJointFlags
+        let metric = profile.useMetricUnits
+        let d400 = metric ? "400 m" : "0.25 mi"
+        let d600 = metric ? "600 m" : "0.38 mi"
+        let d600_800 = metric ? "600–800 m" : "0.4–0.5 mi"
+        let d800 = metric ? "800 m" : "0.5 mi"
+        let d1k = metric ? "1 km" : "0.62 mi"
+        let d1000 = metric ? "1,000 m" : "0.62 mi"
         let scale = max(0.75, min(1.20, profile.adaptiveDifficultyScale))
         let scaledMinutes: (Int) -> Int = { base in
             max(14, Int((Double(base) * scale).rounded()))
@@ -161,48 +168,48 @@ public enum StarterOnRampEngine: Sendable {
                 CoachSessionItem(id: "onramp-w7-2", weekNumber: 7, dayLabel: "DAY 02", title: "Lower-Body Hybrid Circuit", focusTag: "STAMINA", estimatedMinutes: scaledMinutes(30),
                                  prescription: "3 rounds: \(pushSwap.substituteTitle) + \(bbjSwap.substituteTitle) (8 reps) + \(wallSwap.substituteTitle) (15 reps)",
                                  coachingNote: "Pace yourself so Round 3 moves at the same speed as Round 1.", drillStation: .burpeeBroadJump),
-                CoachSessionItem(id: "onramp-w7-3", weekNumber: 7, dayLabel: "DAY 03", title: "Station + 400 m Mix", focusTag: "CONFIDENCE", estimatedMinutes: scaledMinutes(28),
-                                 prescription: "3 rounds: 400 m easy jog → 90s \(rowSwap.substituteTitle) → 60s walk recovery",
+                CoachSessionItem(id: "onramp-w7-3", weekNumber: 7, dayLabel: "DAY 03", title: "Station + \(d400) Mix", focusTag: "CONFIDENCE", estimatedMinutes: scaledMinutes(28),
+                                 prescription: "3 rounds: \(d400) easy jog → 90s \(rowSwap.substituteTitle) → 60s walk recovery",
                                  coachingNote: "Steady, sustainable rhythm.", drillStation: .row)
             ]),
-            (8, .strengthEngine, "Milestone Check: 3-Min Run Blocks", "Bridge from short intervals into steady 600–800 m loops.", [
+            (8, .strengthEngine, "Milestone Check: 3-Min Run Blocks", "Bridge from short intervals into steady \(d600_800) loops.", [
                 CoachSessionItem(id: "onramp-w8-1", weekNumber: 8, dayLabel: "DAY 01", title: "3m Jog / 1m Walk × 5", focusTag: "RUN-WALK", estimatedMinutes: scaledMinutes(28),
                                  prescription: "4 min warm-up → 5 × (3 min easy jog + 1 min walk) → 4 min cool-down",
-                                 coachingNote: "Use the Guided Run/Walk Audio timer in Today → 10-Min Quick Win!"),
+                                 coachingNote: "Start right here—audio cues call every switch automatically!"),
                 CoachSessionItem(id: "onramp-w8-2", weekNumber: 8, dayLabel: "DAY 02", title: "4-Station Skill Review", focusTag: "FORM", estimatedMinutes: scaledMinutes(32),
                                  prescription: "1 round steady: \(skiSwap.substituteTitle), \(pullSwap.substituteTitle), \(carrySwap.substituteTitle), \(lungeSwap.substituteTitle)",
                                  coachingNote: "Review clean form before bumping effort next month.", drillStation: .farmersCarry),
                 CoachSessionItem(id: "onramp-w8-3", weekNumber: 8, dayLabel: "DAY 03", title: "Quarter-Race Mini Mix", focusTag: "MINI SIM", estimatedMinutes: scaledMinutes(28),
-                                 prescription: "2 × (600 m jog/walk + Station + 600 m jog/walk + Station)",
+                                 prescription: "2 × (\(d600) jog/walk + Station + \(d600) jog/walk + Station)",
                                  coachingNote: "Take 45s relaxed walk between stages.", launchFormat: .compromisedIntervals)
             ]),
 
             // Weeks 9–12: Half-Race & Doubles Ready
-            (9, .compromisedBuild, "Steady 800 m Loops & Doubles Pace", "Link 4× 800 m runs with functional stations cleanly.", [
-                CoachSessionItem(id: "onramp-w9-1", weekNumber: 9, dayLabel: "DAY 01", title: "4 × 800 m Easy-Moderate Run", focusTag: "ENDURANCE", estimatedMinutes: scaledMinutes(30),
-                                 prescription: "4 × 800 m steady run with 90s brisk walk between each repeat",
+            (9, .compromisedBuild, "Steady \(d800) Loops & Doubles Pace", "Link 4× \(d800) runs with functional stations cleanly.", [
+                CoachSessionItem(id: "onramp-w9-1", weekNumber: 9, dayLabel: "DAY 01", title: "4 × \(d800) Easy-Moderate Run", focusTag: "ENDURANCE", estimatedMinutes: scaledMinutes(30),
+                                 prescription: "4 × \(d800) steady run with 90s brisk walk between each repeat",
                                  coachingNote: "Build total running confidence without forcing speed."),
                 CoachSessionItem(id: "onramp-w9-2", weekNumber: 9, dayLabel: "DAY 02", title: "Upper + Grip Stamina", focusTag: "STRENGTH", estimatedMinutes: scaledMinutes(32),
                                  prescription: "3 rounds: \(skiSwap.substituteTitle) + \(pullSwap.substituteTitle) + \(carrySwap.substituteTitle)",
                                  coachingNote: "Shaking arms out cleanly before runs helps heart rate drop.", drillStation: .sledPull),
                 CoachSessionItem(id: "onramp-w9-3", weekNumber: 9, dayLabel: "DAY 03", title: "Half-Effort 4×1 Starter", focusTag: "STATION+RUN", estimatedMinutes: scaledMinutes(32),
-                                 prescription: "4 rounds: 600 m easy run + 60s station work (\(pushSwap.substituteTitle), \(rowSwap.substituteTitle), \(lungeSwap.substituteTitle), \(wallSwap.substituteTitle))",
+                                 prescription: "4 rounds: \(d600) easy run + 60s station work (\(pushSwap.substituteTitle), \(rowSwap.substituteTitle), \(lungeSwap.substituteTitle), \(wallSwap.substituteTitle))",
                                  coachingNote: "Practice jogging the first 30 seconds smoothly out of each station.", launchFormat: .compromisedIntervals)
             ]),
-            (10, .compromisedBuild, "Full 1 km Segments", "Reach comfortable 1 km run repeats paired with real transitions.", [
-                CoachSessionItem(id: "onramp-w10-1", weekNumber: 10, dayLabel: "DAY 01", title: "3 × 1 km Steady Run", focusTag: "1KM BASE", estimatedMinutes: scaledMinutes(30),
-                                 prescription: "3 × 1,000 m at conversational pace with 2 min easy walk between",
-                                 coachingNote: "Every official race lap is 1 km—you just conquered the core distance."),
+            (10, .compromisedBuild, "Full \(d1k) Segments", "Reach comfortable \(d1k) run repeats paired with real transitions.", [
+                CoachSessionItem(id: "onramp-w10-1", weekNumber: 10, dayLabel: "DAY 01", title: "3 × \(d1k) Steady Run", focusTag: "1KM BASE", estimatedMinutes: scaledMinutes(30),
+                                 prescription: "3 × \(d1000) at conversational pace with 2 min easy walk between",
+                                 coachingNote: "Every official race lap is \(d1k)—you just conquered the core distance."),
                 CoachSessionItem(id: "onramp-w10-2", weekNumber: 10, dayLabel: "DAY 02", title: "Leg Stamina & Wall Ball Rhythm", focusTag: "STAMINA", estimatedMinutes: scaledMinutes(34),
                                  prescription: "3 rounds: \(pushSwap.substituteTitle) + \(lungeSwap.substituteTitle) + \(wallSwap.substituteTitle) (3 sets of 10)",
                                  coachingNote: "Short planned breaks keep form crisp.", drillStation: .wallBalls),
                 CoachSessionItem(id: "onramp-w10-3", weekNumber: 10, dayLabel: "DAY 03", title: "Doubles Partner Rehearsal", focusTag: "DOUBLES", estimatedMinutes: scaledMinutes(34),
-                                 prescription: "Use Splitline Doubles Planner: share 4 stations 50/50 with 800 m runs between",
+                                 prescription: "Use Splitline Doubles Planner: share 4 stations 50/50 with \(d800) runs between",
                                  coachingNote: "High-fives at station handoffs keep energy high!", launchFormat: .doubles)
             ]),
-            (11, .raceSharpening, "Dress Rehearsal · Half Simulation", "Complete 4×1 km + 4 stations at your comfortable target pace.", [
+            (11, .raceSharpening, "Dress Rehearsal · Half Simulation", "Complete 4×\(d1k) + 4 stations at your comfortable target pace.", [
                 CoachSessionItem(id: "onramp-w11-1", weekNumber: 11, dayLabel: "DAY 01", title: "Half Race Simulation", focusTag: "HALF SIM", estimatedMinutes: scaledMinutes(38),
-                                 prescription: "4 × 1 km easy-steady run + 4 stations (walk transitions smoothly in 30–45s)",
+                                 prescription: "4 × \(d1k) easy-steady run + 4 stations (walk transitions smoothly in 30–45s)",
                                  coachingNote: "Zero rush—focus on finishing strong and happy.", launchFormat: .halfSim),
                 CoachSessionItem(id: "onramp-w11-2", weekNumber: 11, dayLabel: "DAY 02", title: "Brisk 25-Min Recovery Walk", focusTag: "RECOVERY", estimatedMinutes: scaledMinutes(25),
                                  prescription: "25 min easy walk + calf/hip mobility",
@@ -242,6 +249,11 @@ public enum StarterOnRampEngine: Sendable {
     ) -> [HabitSaverWorkout] {
         let jointSet = Set(activeJoints.filter { $0 != .allGood })
         let noJump = jointSet.contains(.knees) || jointSet.contains(.calvesAchilles)
+        let shoulderSafe = jointSet.contains(.shoulders)
+        let backSafe = jointSet.contains(.lowerBack)
+
+        let walkDistSpec = useMetric ? "400 m easy" : "0.25 mi easy"
+        let recoverySpec = useMetric ? "300 m cool-down" : "0.20 mi cool-down"
 
         return [
             HabitSaverWorkout(
@@ -253,9 +265,9 @@ public enum StarterOnRampEngine: Sendable {
                 focusTag: "10M RESET",
                 equipmentNote: "Zero gear · Living room, sidewalk, or hotel",
                 segments: [
-                    RaceSegmentPlan(id: "hm-1", order: 1, kind: .run(1), title: "Brisk Posture Walk", specLabel: "4 min easy", distanceMeters: 400, targetDuration: 240),
-                    RaceSegmentPlan(id: "hm-2", order: 2, kind: .station(.sandbagLunges), title: noJump ? "Hip Bridges & Heel Raises" : "Gentle Mobility Squats", specLabel: "3 min flow", distanceMeters: 0, targetDuration: 180),
-                    RaceSegmentPlan(id: "hm-3", order: 3, kind: .run(2), title: "Easy Breathing Walk", specLabel: "3 min cool-down", distanceMeters: 300, targetDuration: 180)
+                    RaceSegmentPlan(id: "hm-1", order: 1, kind: .run(1), title: "Brisk Posture Walk", specLabel: walkDistSpec, distanceMeters: 400, targetDuration: 240),
+                    RaceSegmentPlan(id: "hm-2", order: 2, kind: .recovery(1), title: (noJump || backSafe) ? "Hip Bridges & Heel Raises" : "Gentle Mobility Squats", specLabel: "3 min flow", distanceMeters: 0, targetDuration: 180),
+                    RaceSegmentPlan(id: "hm-3", order: 3, kind: .run(2), title: "Easy Breathing Walk", specLabel: recoverySpec, distanceMeters: 300, targetDuration: 180)
                 ]
             ),
             HabitSaverWorkout(
@@ -267,10 +279,10 @@ public enum StarterOnRampEngine: Sendable {
                 focusTag: "10M MIX",
                 equipmentNote: "Zero equipment · Apartment safe",
                 segments: [
-                    RaceSegmentPlan(id: "hl-1", order: 1, kind: .run(1), title: "Warm-Up March / Light Jog", specLabel: "2 min easy", distanceMeters: 300, targetDuration: 120),
-                    RaceSegmentPlan(id: "hl-2", order: 2, kind: .station(.burpeeBroadJump), title: noJump ? "Step-Back Burpees (No Jump)" : "Controlled Step-Up Burpees", specLabel: "2 min steady", distanceMeters: 0, targetDuration: 120),
-                    RaceSegmentPlan(id: "hl-3", order: 3, kind: .station(.wallBalls), title: "Squat + Overhead Reach", specLabel: "2 min flow", distanceMeters: 0, targetDuration: 120),
-                    RaceSegmentPlan(id: "hl-4", order: 4, kind: .station(.farmersCarry), title: "High Plank Shoulder Taps", specLabel: "2 min brace", distanceMeters: 0, targetDuration: 120),
+                    RaceSegmentPlan(id: "hl-1", order: 1, kind: .run(1), title: noJump ? "Brisk Posture March" : "Warm-Up March / Light Jog", specLabel: "2 min easy", distanceMeters: 300, targetDuration: 120),
+                    RaceSegmentPlan(id: "hl-2", order: 2, kind: .station(.burpeeBroadJump), title: shoulderSafe ? "Wall/Bench Step-Back Flow" : "Step-Back Burpees (No Jump)", specLabel: "2 min steady", distanceMeters: 0, targetDuration: 120),
+                    RaceSegmentPlan(id: "hl-3", order: 3, kind: .station(.wallBalls), title: shoulderSafe ? "Box Squats (Hands at Chest)" : "Squat + Chest Reach", specLabel: "2 min flow", distanceMeters: 0, targetDuration: 120),
+                    RaceSegmentPlan(id: "hl-4", order: 4, kind: .station(.farmersCarry), title: (shoulderSafe || backSafe) ? "Tall Standing Core Brace" : "High Plank Shoulder Taps", specLabel: "2 min brace", distanceMeters: 0, targetDuration: 120),
                     RaceSegmentPlan(id: "hl-5", order: 5, kind: .run(2), title: "Cool-Down Stretch", specLabel: "2 min unwind", distanceMeters: 200, targetDuration: 120)
                 ]
             ),
@@ -281,11 +293,11 @@ public enum StarterOnRampEngine: Sendable {
                 estimatedMinutes: 10,
                 badge: "HIGH ENERGY",
                 focusTag: "10M BOOST",
-                equipmentNote: useMetric ? "Gym cardio machine or fast walk/jog" : "Gym cardio machine or fast walk/jog",
+                equipmentNote: "Standard gym cardio or fast walk/jog",
                 segments: [
-                    RaceSegmentPlan(id: "he-1", order: 1, kind: .run(1), title: "Easy Aerobic Warm-Up", specLabel: "2:30 build", distanceMeters: 400, targetDuration: 150),
-                    RaceSegmentPlan(id: "he-2", order: 2, kind: .station(.skiErg), title: "Brisk Pull / Shadow Cardio", specLabel: "2:30 steady", distanceMeters: 500, targetDuration: 150),
-                    RaceSegmentPlan(id: "he-3", order: 3, kind: .station(.row), title: "Moderate Push + Core Brace", specLabel: "2:30 steady", distanceMeters: 500, targetDuration: 150),
+                    RaceSegmentPlan(id: "he-1", order: 1, kind: .run(1), title: "Easy Aerobic Warm-Up", specLabel: useMetric ? "400 m build" : "0.25 mi build", distanceMeters: 400, targetDuration: 150),
+                    RaceSegmentPlan(id: "he-2", order: 2, kind: .station(.skiErg), title: shoulderSafe ? "Brisk Power March" : "Brisk Pull / Shadow Cardio", specLabel: "2:30 steady", distanceMeters: 0, targetDuration: 150),
+                    RaceSegmentPlan(id: "he-3", order: 3, kind: .station(.row), title: backSafe ? "Steady Upright March" : "Moderate Pull + Core Brace", specLabel: "2:30 steady", distanceMeters: 0, targetDuration: 150),
                     RaceSegmentPlan(id: "he-4", order: 4, kind: .run(2), title: "Easy Flush Cool-Down", specLabel: "2:30 recover", distanceMeters: 300, targetDuration: 150)
                 ]
             )
@@ -316,8 +328,8 @@ public enum StarterOnRampEngine: Sendable {
             ),
             GuidedRunWalkPreset(
                 id: "rw-bridge",
-                title: "1 km Bridge · 3m Jog / 1m Walk",
-                subtitle: "bridges to continuous 1,000 m race laps without leg burnout",
+                title: "Continuous Base · 3m Jog / 1m Walk",
+                subtitle: "Bridges to steady continuous cardio blocks without leg burnout",
                 weekRange: "WEEKS 8–10",
                 jogSeconds: 180,
                 walkSeconds: 60,
@@ -328,6 +340,11 @@ public enum StarterOnRampEngine: Sendable {
     }
 
     public static func buildRunWalkPlan(preset: GuidedRunWalkPreset, profile: AthleteProfile) -> RacePlan {
+        let scale = max(0.75, min(1.20, profile.adaptiveDifficultyScale))
+        let roundsCount = preset.rounds
+        let jogSec = TimeInterval(max(45, Int((Double(preset.jogSeconds) * scale).rounded())))
+        let walkSec = TimeInterval(preset.walkSeconds)
+
         var segs: [RaceSegmentPlan] = [
             RaceSegmentPlan(
                 id: "rw-wu",
@@ -340,29 +357,31 @@ public enum StarterOnRampEngine: Sendable {
             )
         ]
         var order = 2
-        for round in 1...preset.rounds {
+        var runIdx = 2
+        for round in 1...roundsCount {
             segs.append(
                 RaceSegmentPlan(
                     id: "rw-jog-\(round)",
                     order: order,
-                    kind: .run(min(8, round)),
-                    title: "Easy Jog \(round)/\(preset.rounds)",
-                    specLabel: "\(SplitlineFormatters.formatClock(TimeInterval(preset.jogSeconds))) talk pace",
-                    distanceMeters: max(150, preset.jogSeconds * 2),
-                    targetDuration: TimeInterval(preset.jogSeconds)
+                    kind: .run(runIdx),
+                    title: "Easy Jog \(round)/\(roundsCount)",
+                    specLabel: "\(SplitlineFormatters.formatClock(jogSec)) talk pace",
+                    distanceMeters: max(150, Int(jogSec * 2)),
+                    targetDuration: jogSec
                 )
             )
             order += 1
+            runIdx += 1
 
             segs.append(
                 RaceSegmentPlan(
                     id: "rw-walk-\(round)",
                     order: order,
-                    kind: .roxzone(round),
-                    title: "Walk Recovery \(round)/\(preset.rounds)",
-                    specLabel: "\(SplitlineFormatters.formatClock(TimeInterval(preset.walkSeconds))) relax",
-                    distanceMeters: max(80, preset.walkSeconds),
-                    targetDuration: TimeInterval(preset.walkSeconds)
+                    kind: .recovery(round),
+                    title: "Walk Recovery \(round)/\(roundsCount)",
+                    specLabel: "\(SplitlineFormatters.formatClock(walkSec)) relax",
+                    distanceMeters: max(80, Int(walkSec)),
+                    targetDuration: walkSec
                 )
             )
             order += 1
@@ -371,7 +390,7 @@ public enum StarterOnRampEngine: Sendable {
             RaceSegmentPlan(
                 id: "rw-cd",
                 order: order,
-                kind: .run(1),
+                kind: .run(runIdx),
                 title: "Cool-Down Walk",
                 specLabel: "2:00 easy",
                 distanceMeters: 150,
@@ -385,19 +404,163 @@ public enum StarterOnRampEngine: Sendable {
             format: .compromisedIntervals,
             archetype: profile.archetype,
             goalSeconds: total,
-            segments: segs
+            segments: segs,
+            category: .runWalk
         )
     }
 
     public static func buildHabitSaverPlan(_ workout: HabitSaverWorkout, profile: AthleteProfile) -> RacePlan {
-        let total = workout.segments.reduce(0.0) { $0 + $1.targetDuration }
+        let adaptedSegments = workout.segments.map { seg in
+            guard let station = seg.kind.stationValue else { return seg }
+            let swap = EquipmentSwapEngine.swap(
+                for: station,
+                equipment: profile.equipmentProfile,
+                division: profile.division,
+                useMetric: profile.useMetricUnits,
+                activeJoints: profile.activeJointFlags
+            )
+            if profile.equipmentProfile == .officialHyrox && profile.activeJointFlags.isEmpty {
+                return seg
+            }
+            return RaceSegmentPlan(
+                id: seg.id,
+                order: seg.order,
+                kind: seg.kind,
+                title: swap.substituteTitle,
+                specLabel: seg.specLabel,
+                distanceMeters: seg.distanceMeters,
+                targetDuration: seg.targetDuration
+            )
+        }
+        let total = adaptedSegments.reduce(0.0) { $0 + $1.targetDuration }
         return RacePlan(
             name: workout.title,
             division: profile.division,
             format: .compromisedIntervals,
             archetype: profile.archetype,
             goalSeconds: total,
-            segments: workout.segments
+            segments: adaptedSegments,
+            category: .habitSaver
+        )
+    }
+
+    public static func buildPlan(for item: CoachSessionItem, profile: AthleteProfile) -> RacePlan {
+        if item.focusTag == "RUN-WALK" {
+            let presets = runWalkPresets()
+            let preset: GuidedRunWalkPreset = switch item.weekNumber {
+            case 5, 6: presets[0]
+            case 7: presets[1]
+            default: presets[2]
+            }
+            var plan = buildRunWalkPlan(preset: preset, profile: profile)
+            plan.name = item.title
+            plan.category = .starterOnRamp
+            return plan
+        }
+
+        if let fmt = item.launchFormat, item.weekNumber >= 10 {
+            let goal: TimeInterval = switch fmt {
+            case .fullRace: profile.goalFinishSeconds
+            case .doubles: max(3000, profile.goalFinishSeconds * 0.91)
+            case .halfSim: max(1800, profile.goalFinishSeconds * 0.56)
+            case .compromisedIntervals: max(1400, profile.goalFinishSeconds * 0.45)
+            }
+            var generated = PacingEngine.generatePlan(
+                name: item.title,
+                goalSeconds: goal.rounded(),
+                division: profile.division,
+                format: fmt,
+                archetype: profile.archetype,
+                useMetricUnits: profile.useMetricUnits
+            )
+            generated = EquipmentSwapEngine.adaptPlan(
+                generated,
+                equipment: profile.equipmentProfile,
+                activeJoints: profile.activeJointFlags,
+                useMetric: profile.useMetricUnits
+            )
+            generated.category = .starterOnRamp
+            return generated
+        }
+
+        let totalSec = max(600, TimeInterval(item.estimatedMinutes * 60))
+        if let station = item.drillStation {
+            let swap = EquipmentSwapEngine.swap(
+                for: station,
+                equipment: profile.equipmentProfile,
+                division: profile.division,
+                useMetric: profile.useMetricUnits,
+                activeJoints: profile.activeJointFlags
+            )
+            let rounds = 3
+            let warmupSec: TimeInterval = 240
+            let cooldownSec: TimeInterval = 180
+            let loopBudget = max(360, totalSec - warmupSec - cooldownSec)
+            let workSec = ((loopBudget / Double(rounds)) * 0.48).rounded()
+            let walkSec = ((loopBudget / Double(rounds)) * 0.52).rounded()
+
+            var segs: [RaceSegmentPlan] = [
+                RaceSegmentPlan(id: "\(item.id)-wu", order: 1, kind: .run(1), title: "Warm-Up Walk", specLabel: "4:00 easy", distanceMeters: 300, targetDuration: warmupSec)
+            ]
+            var order = 2
+            for r in 1...rounds {
+                segs.append(
+                    RaceSegmentPlan(
+                        id: "\(item.id)-st-\(r)",
+                        order: order,
+                        kind: .station(station),
+                        title: swap.substituteTitle,
+                        specLabel: swap.substituteSpec,
+                        distanceMeters: 0,
+                        targetDuration: workSec
+                    )
+                )
+                order += 1
+                segs.append(
+                    RaceSegmentPlan(
+                        id: "\(item.id)-rc-\(r)",
+                        order: order,
+                        kind: .recovery(r),
+                        title: item.weekNumber >= 7 ? "Easy Jog / Walk \(r)" : "Walk & Breathe \(r)",
+                        specLabel: SplitlineFormatters.formatClock(walkSec),
+                        distanceMeters: 250,
+                        targetDuration: walkSec
+                    )
+                )
+                order += 1
+            }
+            segs.append(
+                RaceSegmentPlan(id: "\(item.id)-cd", order: order, kind: .run(2), title: "Cool-Down & Stretch", specLabel: "3:00 unwind", distanceMeters: 200, targetDuration: cooldownSec)
+            )
+            let sum = segs.reduce(0.0) { $0 + $1.targetDuration }
+            return RacePlan(
+                name: item.title,
+                division: profile.division,
+                format: .compromisedIntervals,
+                archetype: profile.archetype,
+                goalSeconds: sum,
+                segments: segs,
+                category: .starterOnRamp
+            )
+        }
+
+        // Pure aerobic walk / mobility / shakeout session
+        let warmSec = (totalSec * 0.20).rounded()
+        let mainSec = (totalSec * 0.60).rounded()
+        let coolSec = max(120, totalSec - warmSec - mainSec)
+        let segs = [
+            RaceSegmentPlan(id: "\(item.id)-wu", order: 1, kind: .run(1), title: "Gentle Warm-Up", specLabel: SplitlineFormatters.formatClock(warmSec), distanceMeters: 250, targetDuration: warmSec),
+            RaceSegmentPlan(id: "\(item.id)-main", order: 2, kind: .run(2), title: item.title, specLabel: SplitlineFormatters.formatClock(mainSec), distanceMeters: max(400, Int(mainSec * 1.4)), targetDuration: mainSec),
+            RaceSegmentPlan(id: "\(item.id)-cd", order: 3, kind: .recovery(1), title: "Cool-Down & Mobility", specLabel: SplitlineFormatters.formatClock(coolSec), distanceMeters: 150, targetDuration: coolSec)
+        ]
+        return RacePlan(
+            name: item.title,
+            division: profile.division,
+            format: .compromisedIntervals,
+            archetype: profile.archetype,
+            goalSeconds: segs.reduce(0) { $0 + $1.targetDuration },
+            segments: segs,
+            category: .starterOnRamp
         )
     }
 }

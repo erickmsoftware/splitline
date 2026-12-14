@@ -33,6 +33,17 @@ enum MainTab: Int, CaseIterable, Identifiable {
     }
 }
 
+enum PendingPresentation: Sendable {
+    case liveSession(RacePlan, autoAdvance: Bool)
+    case paywall
+    case onboarding
+    case bodyMetrics
+    case completedSession(RaceSession)
+    case doublesStrategist
+    case quickWin
+    case equipmentSetup
+}
+
 @MainActor
 @Observable
 final class AppState {
@@ -87,6 +98,10 @@ final class AppState {
     var showingEquipmentSheet: Bool = false
     var hasCompletedOnboarding: Bool = false
     var toastBanner: String?
+    var deletedSessionIDs: Set<UUID> = []
+    var hasClearedDemoData: Bool = false
+    var stateUpdatedAt: Date = Date()
+    @ObservationIgnored private var pendingPresentation: PendingPresentation?
 
     // Optional Gemini Key (stored in Keychain)
     var geminiApiKey: String {
@@ -102,16 +117,25 @@ final class AppState {
     let cloudSync = CloudSyncManager()
     let onDeviceAI = OnDeviceAICoach()
     @ObservationIgnored private var briefingTask: Task<Void, Never>?
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private var reminderTask: Task<Void, Never>?
 
     init() {
-        let loaded = PersistenceStore.load()
+        let localLoaded = PersistenceStore.load()
+        let cloudSeed: PersistedState? = (localLoaded == nil) ? cloudSync.pullState() : nil
+        let loaded = localLoaded ?? cloudSeed
+
         let initialProfile = loaded?.profile ?? DemoDataFactory.defaultProfile()
-        let initialSessions = loaded?.sessions ?? DemoDataFactory.sampleSessions()
+        let initialDeleted = loaded?.deletedSessionIDs ?? []
+        let initialClearedDemo = loaded?.hasClearedDemoData ?? false
+        let initialSessions = (loaded?.sessions ?? (initialClearedDemo ? [] : DemoDataFactory.sampleSessions()))
+            .filter { !initialDeleted.contains($0.id) }
         let initialOverrides = loaded?.customOverrides ?? [:]
         let initialFormat = loaded?.selectedFormat ?? .fullRace
 
+        let sortedSessions = initialSessions.sorted { $0.date > $1.date }
         self.profile = initialProfile
-        self.sessions = initialSessions.sorted { $0.date > $1.date }
+        self.sessions = sortedSessions
         self.customOverrides = initialOverrides
         self.selectedFormat = initialFormat
         self.hasCompletedOnboarding = loaded?.hasCompletedOnboarding ?? false
@@ -124,7 +148,7 @@ final class AppState {
         self.weeklyWorkoutTarget = loaded?.weeklyWorkoutTarget ?? 4
         self.trainingReminderEnabled = loaded?.trainingReminderEnabled ?? false
         self.trainingReminderHour = loaded?.trainingReminderHour ?? 7
-        self.guidedModeEnabled = loaded?.guidedModeEnabled ?? (initialProfile.experienceLevel == .firstTimer || initialProfile.experienceLevel == .startingFresh)
+        self.guidedModeEnabled = loaded?.guidedModeEnabled ?? initialProfile.experienceLevel.isBeginnerTier
         self.dismissedStarterCard = loaded?.dismissedStarterCard ?? false
         self.roxAlertSeconds = loaded?.roxAlertSeconds ?? 25
         self.watchCoachEnabled = loaded?.watchCoachEnabled ?? true
@@ -134,11 +158,20 @@ final class AppState {
         self.restPassDates = (loaded?.restPassDates ?? []).sorted(by: >)
         self.doublesPartnerAName = loaded?.doublesPartnerAName ?? "You"
         self.doublesPartnerBName = loaded?.doublesPartnerBName ?? "Partner"
+        self.deletedSessionIDs = initialDeleted
+        self.hasClearedDemoData = initialClearedDemo
+        self.stateUpdatedAt = loaded?.updatedAt ?? Date()
         self.geminiApiKey = KeychainHelper.loadGeminiKey()
 
+        let initialGoal: TimeInterval = switch initialFormat {
+        case .fullRace: initialProfile.goalFinishSeconds
+        case .doubles: max(3000, initialProfile.goalFinishSeconds * 0.91)
+        case .halfSim: max(1500, initialProfile.goalFinishSeconds * 0.50)
+        case .compromisedIntervals: max(1200, initialProfile.goalFinishSeconds * 0.43)
+        }
         let initialPlan = PacingEngine.generatePlan(
             name: initialProfile.targetRaceName,
-            goalSeconds: initialFormat == .fullRace ? initialProfile.goalFinishSeconds : initialFormat.defaultGoalSeconds,
+            goalSeconds: initialGoal.rounded(),
             division: initialProfile.division,
             format: initialFormat,
             archetype: initialProfile.archetype,
@@ -149,10 +182,10 @@ final class AppState {
 
         self.loadSnapshot = ConcurrentLoadEngine.evaluate(
             profile: initialProfile,
-            sessions: initialSessions
+            sessions: sortedSessions
         )
         self.performanceTrend = PerformanceTrendEngine.evaluate(
-            sessions: initialSessions,
+            sessions: sortedSessions,
             profile: initialProfile,
             activePlan: initialPlan,
             manualPRs: loaded?.manualStationPRs ?? [:]
@@ -161,26 +194,82 @@ final class AppState {
         watchConnectivity.onSessionReceived = { [weak self] payload in
             self?.ingestWatchCompletedPayload(payload)
         }
+        watchConnectivity.onWatchBecameReady = { [weak self] in
+            guard let self, self.autoSyncWatches else { return }
+            self.syncPlanToWatches(silent: true)
+        }
         garminBridge.onSessionReceived = { [weak self] payload in
             self?.ingestWatchCompletedPayload(payload)
         }
         cloudSync.onExternalStateReceived = { [weak self] cloudState in
             self?.mergeCloudState(cloudState)
         }
-        if loaded == nil, let cloudState = cloudSync.pullState() {
-            mergeCloudState(cloudState)
-        }
+        cloudSync.start()
+
         garminBridge.prepareSyncPayload(
-            for: activePlan,
+            for: adaptedActivePlan,
             useMetric: initialProfile.useMetricUnits,
             roxAlertSeconds: self.roxAlertSeconds,
-            coachEnabled: self.watchCoachEnabled
+            coachEnabled: self.watchCoachEnabled,
+            z5Bpm: self.watchZ5ThresholdBPM
         )
         #if DEBUG
         applyDebugLaunchArgumentsIfPresent()
         #endif
         publishWidgetSnapshot()
         refreshMorningIntelligence()
+
+        if healthKit.isAuthorized {
+            Task { @MainActor [weak self] in
+                await self?.refreshHealthKitOnLaunch()
+            }
+        }
+    }
+
+    func enqueuePresentation(_ next: PendingPresentation) {
+        pendingPresentation = next
+    }
+
+    func flushPendingPresentation() {
+        guard let next = pendingPresentation else { return }
+        pendingPresentation = nil
+        switch next {
+        case .liveSession(let plan, let autoAdvance):
+            activeLiveAutoAdvance = autoAdvance
+            activeLivePlan = plan
+        case .paywall:
+            showingPaywall = true
+        case .onboarding:
+            showingOnboarding = true
+        case .bodyMetrics:
+            showingBodyMetricsSheet = true
+        case .completedSession(let session):
+            newlyCompletedSession = session
+        case .doublesStrategist:
+            showingDoublesStrategist = true
+        case .quickWin:
+            showingQuickWinSheet = true
+        case .equipmentSetup:
+            showingEquipmentSheet = true
+        }
+    }
+
+    var adaptedActivePlan: RacePlan {
+        EquipmentSwapEngine.adaptPlan(
+            activePlan,
+            equipment: profile.equipmentProfile,
+            activeJoints: profile.activeJointFlags,
+            useMetric: profile.useMetricUnits
+        )
+    }
+
+    var watchZ5ThresholdBPM: Int {
+        profile.heartRateZones.first(where: { $0.zone == 5 })?.lowerBPM ?? max(160, profile.lactateThresholdHR)
+    }
+
+    private func refreshHealthKitOnLaunch() async {
+        await healthKit.refreshRecentMetrics(profile: profile)
+        recomputeLoadSnapshot()
     }
 
     #if DEBUG
@@ -273,10 +362,11 @@ final class AppState {
         )
         recomputeLoadSnapshot()
         garminBridge.prepareSyncPayload(
-            for: activePlan,
+            for: adaptedActivePlan,
             useMetric: profile.useMetricUnits,
             roxAlertSeconds: roxAlertSeconds,
-            coachEnabled: watchCoachEnabled
+            coachEnabled: watchCoachEnabled,
+            z5Bpm: watchZ5ThresholdBPM
         )
         if autoSyncWatches {
             autoSyncIfConnected()
@@ -373,7 +463,7 @@ final class AppState {
 
     @discardableResult
     func importBodyMetricsFromHealthKitAsync() async -> Bool {
-        await healthKit.requestAuthorizationAndRefresh()
+        await healthKit.requestAuthorizationAndRefresh(profile: profile)
         var updated = false
         if let weight = healthKit.latestWeightKg, weight > 30, weight < 220 {
             profile.weightKg = (weight * 10.0).rounded() / 10.0
@@ -400,15 +490,24 @@ final class AppState {
             updated = true
         }
         if updated {
-            let entry = BodyMetricEntry(
-                weightKg: healthKit.latestWeightKg,
-                restingHeartRate: healthKit.latestRHR,
-                hrvMs: healthKit.latestHRV,
-                vo2Max: healthKit.latestVO2Max,
-                sleepHours: healthKit.latestSleepHours,
-                note: "Synced from Apple Health"
-            )
-            bodyMetricHistory.insert(entry, at: 0)
+            let todayStart = Calendar.current.startOfDay(for: Date())
+            let latestSameDay = bodyMetricHistory.first { Calendar.current.startOfDay(for: $0.date) == todayStart }
+            let changed = latestSameDay == nil
+                || latestSameDay?.weightKg != healthKit.latestWeightKg
+                || latestSameDay?.restingHeartRate != healthKit.latestRHR
+                || latestSameDay?.vo2Max != healthKit.latestVO2Max
+            if changed {
+                let entry = BodyMetricEntry(
+                    weightKg: healthKit.latestWeightKg,
+                    restingHeartRate: healthKit.latestRHR,
+                    hrvMs: healthKit.latestHRV,
+                    vo2Max: healthKit.latestVO2Max,
+                    sleepHours: healthKit.latestSleepHours,
+                    note: "Synced from Apple Health"
+                )
+                bodyMetricHistory.insert(entry, at: 0)
+                bodyMetricHistory.sort { $0.date > $1.date }
+            }
         }
         rebuildPlanAndLoad()
         showToast(updated ? "Imported biometrics from Apple Health" : healthKit.statusLabel)
@@ -455,11 +554,22 @@ final class AppState {
         showToast("Saved body & physiology check-in")
     }
 
-    func saveQuickLoggedSession(_ session: RaceSession) {
-        sessions.insert(session, at: 0)
+    private func insertSessionSorted(_ session: RaceSession) {
+        sessions.removeAll { $0.id == session.id }
+        deletedSessionIDs.remove(session.id)
+        sessions.append(session)
+        sessions.sort { $0.date > $1.date }
+    }
+
+    func saveQuickLoggedSession(_ session: RaceSession, queuePostDismiss: Bool = false) {
+        insertSessionSorted(session)
         recomputeLoadSnapshot()
         persist()
-        newlyCompletedSession = session
+        if queuePostDismiss {
+            enqueuePresentation(.completedSession(session))
+        } else {
+            newlyCompletedSession = session
+        }
         Task {
             await healthKit.saveHybridWorkout(session: session)
         }
@@ -485,11 +595,13 @@ final class AppState {
             useMetricUnits: profile.useMetricUnits,
             customOverrides: customOverrides
         )
+        recomputeLoadSnapshot()
         garminBridge.prepareSyncPayload(
-            for: activePlan,
+            for: adaptedActivePlan,
             useMetric: profile.useMetricUnits,
             roxAlertSeconds: roxAlertSeconds,
-            coachEnabled: watchCoachEnabled
+            coachEnabled: watchCoachEnabled,
+            z5Bpm: watchZ5ThresholdBPM
         )
         if autoSyncWatches {
             autoSyncIfConnected()
@@ -505,20 +617,29 @@ final class AppState {
     }
 
     private func autoSyncIfConnected() {
+        let syncPlan = adaptedActivePlan
+        let label = syncPlan.format.shortLabel(useMetric: profile.useMetricUnits)
+        let z5 = watchZ5ThresholdBPM
         if watchConnectivity.isPaired {
             _ = watchConnectivity.pushPlan(
-                activePlan,
+                syncPlan,
                 useMetric: profile.useMetricUnits,
                 roxAlertSeconds: roxAlertSeconds,
-                coachEnabled: watchCoachEnabled
+                coachEnabled: watchCoachEnabled,
+                mode: "race",
+                label: label,
+                z5Bpm: z5
             )
         }
         if garminBridge.isDeviceReadyForMessaging {
             garminBridge.sendPlanWirelessly(
-                for: activePlan,
+                for: syncPlan,
                 useMetric: profile.useMetricUnits,
                 roxAlertSeconds: roxAlertSeconds,
-                coachEnabled: watchCoachEnabled
+                coachEnabled: watchCoachEnabled,
+                mode: "race",
+                label: label,
+                z5Bpm: z5
             )
         }
     }
@@ -537,28 +658,41 @@ final class AppState {
         rebuildPlanAndLoad()
     }
 
-    func launchLiveSession(format: RaceFormat? = nil) {
+    private func presentLivePlan(_ plan: RacePlan, autoAdvance: Bool, fromSheet: Bool) {
+        if fromSheet {
+            enqueuePresentation(.liveSession(plan, autoAdvance: autoAdvance))
+        } else {
+            activeLiveAutoAdvance = autoAdvance
+            activeLivePlan = plan
+        }
+    }
+
+    func launchLiveSession(format: RaceFormat? = nil, fromSheet: Bool = false) {
         if let format, format != selectedFormat {
             selectedFormat = format
             rebuildPlanAndLoad()
         }
-        activeLiveAutoAdvance = false
-        activeLivePlan = EquipmentSwapEngine.adaptPlan(
-            activePlan,
-            equipment: profile.equipmentProfile,
-            activeJoints: profile.activeJointFlags,
-            useMetric: profile.useMetricUnits
-        )
+        presentLivePlan(adaptedActivePlan, autoAdvance: false, fromSheet: fromSheet)
     }
 
-    func launchRunWalkSession(_ preset: GuidedRunWalkPreset) {
-        activeLiveAutoAdvance = true
-        activeLivePlan = StarterOnRampEngine.buildRunWalkPlan(preset: preset, profile: profile)
+    func launchRunWalkSession(_ preset: GuidedRunWalkPreset, fromSheet: Bool = false) {
+        let plan = StarterOnRampEngine.buildRunWalkPlan(preset: preset, profile: profile)
+        presentLivePlan(plan, autoAdvance: true, fromSheet: fromSheet)
     }
 
-    func launchHabitSaverWorkout(_ workout: HabitSaverWorkout) {
-        activeLiveAutoAdvance = true
-        activeLivePlan = StarterOnRampEngine.buildHabitSaverPlan(workout, profile: profile)
+    func launchHabitSaverWorkout(_ workout: HabitSaverWorkout, fromSheet: Bool = false) {
+        let plan = StarterOnRampEngine.buildHabitSaverPlan(workout, profile: profile)
+        presentLivePlan(plan, autoAdvance: true, fromSheet: fromSheet)
+    }
+
+    func launchPrescribedWorkout(fromSheet: Bool = false) {
+        let rxPlan = WatchWorkoutBuilder.buildPrescribedWorkoutPlan(from: activePrescribedWorkout, profile: profile)
+        presentLivePlan(rxPlan, autoAdvance: false, fromSheet: fromSheet)
+    }
+
+    func launchDoublesGamePlan(_ gamePlan: DoublesGamePlan, fromSheet: Bool = false) {
+        let doublesPlan = DoublesStrategyEngine.buildLivePlan(from: gamePlan, profile: profile)
+        presentLivePlan(doublesPlan, autoAdvance: false, fromSheet: fromSheet)
     }
 
     func setEquipmentProfile(_ equipment: GymEquipmentProfile) {
@@ -601,9 +735,13 @@ final class AppState {
         postWorkoutCheckIns.insert(entry, at: 0)
 
         profile.adaptiveDifficultyScale = max(0.75, min(1.20, profile.adaptiveDifficultyScale + effort.scaleDelta))
-        profile.activeJointFlags = filteredJoints
-        recomputeLoadSnapshot()
-        persist()
+        let targetSession = sessions.first { $0.id == sessionID }
+        let latestRealSessionID = sessions.first(where: { !$0.isDemoData })?.id ?? sessions.first?.id
+        let isRecentSession = targetSession.map { abs(Date().timeIntervalSince($0.date)) <= 48 * 3600 } ?? true
+        if targetSession == nil || sessionID == latestRealSessionID || isRecentSession {
+            profile.activeJointFlags = filteredJoints
+        }
+        rebuildPlanAndLoad()
 
         if !filteredJoints.isEmpty {
             showToast("Saved check-in · Joint-safe swaps & \(effort.badge) applied")
@@ -627,46 +765,52 @@ final class AppState {
         showToast("Recovery Pass activated · Weekly streak protected")
     }
 
-    func saveCompletedSession(_ session: RaceSession) {
-        sessions.insert(session, at: 0)
+    func saveCompletedSession(_ session: RaceSession, queuePostDismiss: Bool = false) {
+        insertSessionSorted(session)
         recomputeLoadSnapshot()
         persist()
-        newlyCompletedSession = session
+        if queuePostDismiss {
+            enqueuePresentation(.completedSession(session))
+        } else {
+            newlyCompletedSession = session
+        }
         Task {
             await healthKit.saveHybridWorkout(session: session)
         }
     }
 
     func completeLiveSession(_ session: RaceSession) {
-        sessions.insert(session, at: 0)
+        insertSessionSorted(session)
         recomputeLoadSnapshot()
         persist()
+        enqueuePresentation(.completedSession(session))
         activeLivePlan = nil
         Task {
             await healthKit.saveHybridWorkout(session: session)
         }
-        Task {
-            try? await Task.sleep(for: .milliseconds(400))
-            self.newlyCompletedSession = session
-        }
     }
 
     func syncPlanToWatches(silent: Bool = false) {
+        let syncPlan = adaptedActivePlan
+        let label = syncPlan.format.shortLabel(useMetric: profile.useMetricUnits)
+        let z5 = watchZ5ThresholdBPM
         let appleSent = watchConnectivity.pushPlan(
-            activePlan,
+            syncPlan,
             useMetric: profile.useMetricUnits,
             roxAlertSeconds: roxAlertSeconds,
             coachEnabled: watchCoachEnabled,
             mode: "race",
-            label: activePlan.format.shortLabel
+            label: label,
+            z5Bpm: z5
         )
         garminBridge.sendPlanWirelessly(
-            for: activePlan,
+            for: syncPlan,
             useMetric: profile.useMetricUnits,
             roxAlertSeconds: roxAlertSeconds,
             coachEnabled: watchCoachEnabled,
             mode: "race",
-            label: activePlan.format.shortLabel
+            label: label,
+            z5Bpm: z5
         )
         guard !silent else { return }
         if garminBridge.pairedDeviceName != nil && appleSent {
@@ -678,18 +822,24 @@ final class AppState {
         }
     }
 
-    func pushCustomPlanToWatches(_ customPlan: RacePlan, mode: String, label: String) {
+    func pushCustomPlanToWatches(_ customPlan: RacePlan, mode: String, label: String, fromSheet: Bool = false) {
         guard storeKit.effectiveProAccess else {
-            showingPaywall = true
+            if fromSheet {
+                enqueuePresentation(.paywall)
+            } else {
+                showingPaywall = true
+            }
             return
         }
+        let z5 = watchZ5ThresholdBPM
         let appleSent = watchConnectivity.pushPlan(
             customPlan,
             useMetric: profile.useMetricUnits,
             roxAlertSeconds: roxAlertSeconds,
             coachEnabled: watchCoachEnabled,
             mode: mode,
-            label: label
+            label: label,
+            z5Bpm: z5
         )
         garminBridge.sendPlanWirelessly(
             for: customPlan,
@@ -697,7 +847,8 @@ final class AppState {
             roxAlertSeconds: roxAlertSeconds,
             coachEnabled: watchCoachEnabled,
             mode: mode,
-            label: label
+            label: label,
+            z5Bpm: z5
         )
         if appleSent || garminBridge.pairedDeviceName != nil {
             showToast("Pushed \(label) (\(customPlan.segments.count) stages) to Watch")
@@ -706,28 +857,35 @@ final class AppState {
         }
     }
 
-    func pushPrescribedWorkoutToWatches() {
+    func pushPrescribedWorkoutToWatches(fromSheet: Bool = false) {
         let rxPlan = WatchWorkoutBuilder.buildPrescribedWorkoutPlan(from: activePrescribedWorkout, profile: profile)
         let label = acceptedAdaptiveSwapToday ? "ADAPT Z2" : "TODAY RX"
-        pushCustomPlanToWatches(rxPlan, mode: "workout", label: label)
+        pushCustomPlanToWatches(rxPlan, mode: "workout", label: label, fromSheet: fromSheet)
     }
 
-    func pushCoachSessionToWatches(_ item: CoachSessionItem) {
-        let wkPlan = WatchWorkoutBuilder.buildStructuredWorkoutPlan(from: item, profile: profile)
-        pushCustomPlanToWatches(wkPlan, mode: "workout", label: item.focusTag)
+    func pushCoachSessionToWatches(_ item: CoachSessionItem, fromSheet: Bool = false) {
+        let wkPlan = item.id.hasPrefix("onramp-")
+            ? StarterOnRampEngine.buildPlan(for: item, profile: profile)
+            : WatchWorkoutBuilder.buildStructuredWorkoutPlan(from: item, profile: profile)
+        pushCustomPlanToWatches(wkPlan, mode: "workout", label: item.focusTag, fromSheet: fromSheet)
     }
 
-    func pushGhostPRToWatches(session: RaceSession) {
+    func pushGhostPRToWatches(session: RaceSession, fromSheet: Bool = false) {
         let ghostPlan = WatchWorkoutBuilder.buildGhostPRPlan(from: session, useMetricUnits: profile.useMetricUnits)
-        pushCustomPlanToWatches(ghostPlan, mode: "ghost", label: "GHOST PR")
+        pushCustomPlanToWatches(ghostPlan, mode: "ghost", label: "GHOST PR", fromSheet: fromSheet)
     }
 
-    func launchGhostPRSession(session: RaceSession) {
+    func launchGhostPRSession(session: RaceSession, fromSheet: Bool = false) {
         guard storeKit.effectiveProAccess else {
-            showingPaywall = true
+            if fromSheet {
+                enqueuePresentation(.paywall)
+            } else {
+                showingPaywall = true
+            }
             return
         }
-        activeLivePlan = WatchWorkoutBuilder.buildGhostPRPlan(from: session, useMetricUnits: profile.useMetricUnits)
+        let ghostPlan = WatchWorkoutBuilder.buildGhostPRPlan(from: session, useMetricUnits: profile.useMetricUnits)
+        presentLivePlan(ghostPlan, autoAdvance: false, fromSheet: fromSheet)
     }
 
     func syncWithICloudNow() {
@@ -757,8 +915,12 @@ final class AppState {
     }
 
     private func mergeCloudState(_ incoming: PersistedState, preferImportedSettings: Bool = false) {
-        var existingByID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
-        for item in incoming.sessions where existingByID[item.id] == nil {
+        deletedSessionIDs.formUnion(incoming.deletedSessionIDs)
+        var existingByID = Dictionary(
+            sessions.filter { !deletedSessionIDs.contains($0.id) }.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for item in incoming.sessions where !deletedSessionIDs.contains(item.id) && existingByID[item.id] == nil {
             existingByID[item.id] = item
         }
         sessions = Array(existingByID.values).sorted { $0.date > $1.date }
@@ -773,13 +935,16 @@ final class AppState {
                 manualStationPRs[k] = v
             }
         }
-        var bodyByID = Dictionary(uniqueKeysWithValues: bodyMetricHistory.map { ($0.id, $0) })
+        var bodyByID = Dictionary(bodyMetricHistory.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for entry in incoming.bodyMetricHistory where bodyByID[entry.id] == nil {
             bodyByID[entry.id] = entry
         }
         bodyMetricHistory = Array(bodyByID.values).sorted { $0.date > $1.date }
-        var checkInByID = Dictionary(uniqueKeysWithValues: postWorkoutCheckIns.map { ($0.sessionID, $0) })
-        for item in incoming.postWorkoutCheckIns where checkInByID[item.sessionID] == nil {
+        var checkInByID = Dictionary(
+            postWorkoutCheckIns.filter { !deletedSessionIDs.contains($0.sessionID) }.map { ($0.sessionID, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for item in incoming.postWorkoutCheckIns where !deletedSessionIDs.contains(item.sessionID) && checkInByID[item.sessionID] == nil {
             checkInByID[item.sessionID] = item
         }
         postWorkoutCheckIns = Array(checkInByID.values).sorted { $0.date > $1.date }
@@ -788,21 +953,30 @@ final class AppState {
             restPassDates.append(dt)
         }
         restPassDates.sort(by: >)
-        if preferImportedSettings || !hasCompletedOnboarding {
+        if preferImportedSettings || !hasCompletedOnboarding || incoming.updatedAt > stateUpdatedAt {
             profile = incoming.profile
             selectedFormat = incoming.selectedFormat
             customOverrides = incoming.customOverrides
             roxAlertSeconds = incoming.roxAlertSeconds
             watchCoachEnabled = incoming.watchCoachEnabled
             autoSyncWatches = incoming.autoSyncWatches
+            weeklyWorkoutTarget = incoming.weeklyWorkoutTarget
+            trainingReminderEnabled = incoming.trainingReminderEnabled
+            trainingReminderHour = incoming.trainingReminderHour
+            guidedModeEnabled = incoming.guidedModeEnabled
+            dismissedStarterCard = incoming.dismissedStarterCard
+            doublesPartnerAName = incoming.doublesPartnerAName
+            doublesPartnerBName = incoming.doublesPartnerBName
+            hasClearedDemoData = incoming.hasClearedDemoData
             hasCompletedOnboarding = incoming.hasCompletedOnboarding
             showingOnboarding = !incoming.hasCompletedOnboarding
+            stateUpdatedAt = max(stateUpdatedAt, incoming.updatedAt)
         }
-        recomputeLoadSnapshot()
+        rebuildPlanAndLoad()
     }
 
-    func exportAllDataJSON() -> URL? {
-        let backup = PersistedState(
+    private func makePersistedSnapshot(updatedAt: Date) -> PersistedState {
+        PersistedState(
             profile: profile,
             sessions: sessions,
             customOverrides: customOverrides,
@@ -825,8 +999,15 @@ final class AppState {
             postWorkoutCheckIns: postWorkoutCheckIns,
             restPassDates: restPassDates,
             doublesPartnerAName: doublesPartnerAName,
-            doublesPartnerBName: doublesPartnerBName
+            doublesPartnerBName: doublesPartnerBName,
+            updatedAt: updatedAt,
+            deletedSessionIDs: deletedSessionIDs,
+            hasClearedDemoData: hasClearedDemoData
         )
+    }
+
+    func exportAllDataJSON() -> URL? {
+        let backup = makePersistedSnapshot(updatedAt: stateUpdatedAt)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
@@ -841,9 +1022,13 @@ final class AppState {
     }
 
     func importFITFile(url: URL) {
+        guard canLogAdditionalSession else {
+            showingPaywall = true
+            return
+        }
         do {
-            let session = try garminBridge.importFITFile(at: url, division: profile.division, referencePlan: activePlan)
-            sessions.insert(session, at: 0)
+            let session = try garminBridge.importFITFile(at: url, division: profile.division, referencePlan: adaptedActivePlan)
+            insertSessionSorted(session)
             recomputeLoadSnapshot()
             persist()
             newlyCompletedSession = session
@@ -854,6 +1039,7 @@ final class AppState {
     }
 
     func clearDemoData() {
+        hasClearedDemoData = true
         sessions.removeAll { $0.isDemoData }
         recomputeLoadSnapshot()
         persist()
@@ -861,15 +1047,22 @@ final class AppState {
     }
 
     func restoreDemoData() {
+        hasClearedDemoData = false
+        let sample = DemoDataFactory.sampleSessions()
+        for item in sample {
+            deletedSessionIDs.remove(item.id)
+        }
         let existingNonDemo = sessions.filter { !$0.isDemoData }
-        sessions = (existingNonDemo + DemoDataFactory.sampleSessions()).sorted { $0.date > $1.date }
+        sessions = (existingNonDemo + sample).sorted { $0.date > $1.date }
         recomputeLoadSnapshot()
         persist()
         showToast("Sample race sessions restored")
     }
 
     func deleteSession(id: UUID) {
+        deletedSessionIDs.insert(id)
         sessions.removeAll { $0.id == id }
+        postWorkoutCheckIns.removeAll { $0.sessionID == id }
         recomputeLoadSnapshot()
         persist()
     }
@@ -897,6 +1090,7 @@ final class AppState {
             manualStationPRs.removeValue(forKey: station.rawValue)
             showToast("Cleared manual \(station.shortName) PR")
         }
+        recomputeLoadSnapshot()
         persist()
     }
 
@@ -913,15 +1107,24 @@ final class AppState {
         let calibratedGoal = max(900, (baseGoal / 30.0).rounded() * 30.0)
         selectedFormat = session.format
         profile.division = session.division
-        if session.format == .fullRace {
-            profile.goalFinishSeconds = calibratedGoal
+        let scaleFactor: Double = switch session.format {
+        case .fullRace: 1.0
+        case .doubles: 0.91
+        case .halfSim: 0.50
+        case .compromisedIntervals: 0.43
         }
+        profile.goalFinishSeconds = max(2700, ((calibratedGoal / scaleFactor) / 30.0).rounded() * 30.0)
         customOverrides.removeAll()
         rebuildPlanAndLoad()
         showToast("Plan calibrated to \(SplitlineFormatters.formatClock(calibratedGoal, alwaysIncludeHours: calibratedGoal >= 3600)) (-2%)")
     }
 
-    func launchStationDrill(station: HybridStation, includeCompromisedRun: Bool) {
+    func launchStationDrill(
+        station: HybridStation,
+        equipmentOverride: GymEquipmentProfile? = nil,
+        includeCompromisedRun: Bool,
+        fromSheet: Bool = false
+    ) {
         let fullPlan = PacingEngine.generatePlan(
             name: profile.targetRaceName,
             goalSeconds: profile.goalFinishSeconds,
@@ -965,7 +1168,7 @@ final class AppState {
                     id: "drill-run-1",
                     order: 3,
                     kind: .run(1),
-                    title: "Compromised 1 km",
+                    title: profile.useMetricUnits ? "Compromised 1 km" : "Compromised 0.62 mi",
                     specLabel: profile.useMetricUnits ? "1,000 m" : "0.62 mi",
                     distanceMeters: 1000,
                     targetDuration: (runTarget + driftPenalty).rounded(),
@@ -984,13 +1187,13 @@ final class AppState {
             goalSeconds: total,
             segments: drillSegments
         )
-        activeLiveAutoAdvance = false
-        activeLivePlan = EquipmentSwapEngine.adaptPlan(
+        let adaptedDrill = EquipmentSwapEngine.adaptPlan(
             drillPlan,
-            equipment: profile.equipmentProfile,
+            equipment: equipmentOverride ?? profile.equipmentProfile,
             activeJoints: profile.activeJointFlags,
             useMetric: profile.useMetricUnits
         )
+        presentLivePlan(adaptedDrill, autoAdvance: false, fromSheet: fromSheet)
     }
 
     // MARK: - Coaching Academy, Starter On-Ramp & Healthspan
@@ -1011,7 +1214,11 @@ final class AppState {
             load: loadSnapshot,
             restPassDates: restPassDates,
             recentHealthRunMinutes7d: healthKit.recentRunMinutes7d,
-            recentHealthStrengthMinutes7d: healthKit.recentStrengthMinutes7d
+            recentHealthStrengthMinutes7d: healthKit.recentStrengthMinutes7d,
+            recentHealthRunMinutesWeekToDate: healthKit.recentRunMinutesWeekToDate,
+            recentHealthStrengthMinutesWeekToDate: healthKit.recentStrengthMinutesWeekToDate,
+            recentHealthRunMinutes28d: healthKit.recentRunMinutes28d,
+            recentHealthStrengthMinutes28d: healthKit.recentStrengthMinutes28d
         )
     }
 
@@ -1066,14 +1273,14 @@ final class AppState {
         showToast("Goal updated to \(SplitlineFormatters.formatClock(estimate.estimatedFinishSeconds, alwaysIncludeHours: true)) (\(estimate.recommendedArchetype.displayName))")
     }
 
-    func launchCoachSession(_ item: CoachSessionItem) {
-        if let format = item.launchFormat {
-            launchLiveSession(format: format)
-        } else if let station = item.drillStation {
-            launchStationDrill(station: station, includeCompromisedRun: station != .wallBalls)
-        } else {
-            launchLiveSession(format: .compromisedIntervals)
+    func launchCoachSession(_ item: CoachSessionItem, fromSheet: Bool = false) {
+        if item.id.hasPrefix("onramp-") {
+            let starterPlan = StarterOnRampEngine.buildPlan(for: item, profile: profile)
+            presentLivePlan(starterPlan, autoAdvance: true, fromSheet: fromSheet)
+            return
         }
+        let wkPlan = WatchWorkoutBuilder.buildStructuredWorkoutPlan(from: item, profile: profile)
+        presentLivePlan(wkPlan, autoAdvance: false, fromSheet: fromSheet)
     }
 
     func openCoach(sectionIndex: Int) {
@@ -1083,7 +1290,7 @@ final class AppState {
 
     func setExperienceLevel(_ level: AthleteExperienceLevel) {
         profile.experienceLevel = level
-        guidedModeEnabled = (level == .startingFresh || level == .firstTimer)
+        guidedModeEnabled = level.isBeginnerTier
         if level == .startingFresh {
             weeklyWorkoutTarget = min(weeklyWorkoutTarget, 3)
             if !hasCompletedOnboarding {
@@ -1095,6 +1302,7 @@ final class AppState {
     }
 
     func updateTrainingReminder(enabled: Bool, hour: Int) {
+        reminderTask?.cancel()
         let clampedHour = max(5, min(21, hour))
         trainingReminderHour = clampedHour
         if !enabled {
@@ -1105,16 +1313,22 @@ final class AppState {
             return
         }
 
-        Task {
+        let targetDays = weeklyWorkoutTarget
+        let mode = profile.trainingMode
+        let raceName = profile.targetRaceName
+        reminderTask = Task {
             let active = await reminderManager.configureReminders(
                 enabled: true,
                 hour: clampedHour,
-                raceName: profile.targetRaceName
+                raceName: raceName,
+                weeklyTarget: targetDays,
+                trainingMode: mode
             )
+            guard !Task.isCancelled else { return }
             self.trainingReminderEnabled = active
             self.persist()
             if active {
-                self.showToast("Mon / Wed / Sat reminders scheduled at \(clampedHour):00")
+                self.showToast("\(targetDays)×/wk reminders scheduled at \(clampedHour):00")
             } else {
                 self.showToast("Enable Notifications in iOS Settings for training reminders")
             }
@@ -1122,9 +1336,11 @@ final class AppState {
     }
 
     func showToast(_ message: String) {
+        toastTask?.cancel()
         toastBanner = message
-        Task {
+        toastTask = Task {
             try? await Task.sleep(for: .seconds(3.2))
+            guard !Task.isCancelled else { return }
             if self.toastBanner == message {
                 self.toastBanner = nil
             }
@@ -1132,9 +1348,9 @@ final class AppState {
     }
 
     private func ingestWatchCompletedPayload(_ payload: WatchCompletedSessionPayload) {
-        let session = WatchSyncCodec.toRaceSession(payload, referencePlan: activePlan)
-        guard !sessions.contains(where: { $0.id == session.id }) else { return }
-        sessions.insert(session, at: 0)
+        let session = WatchSyncCodec.toRaceSession(payload, referencePlan: adaptedActivePlan)
+        guard !sessions.contains(where: { $0.id == session.id }) && !deletedSessionIDs.contains(session.id) else { return }
+        insertSessionSorted(session)
         recomputeLoadSnapshot()
         persist()
         showToast("Received \(session.segments.count) splits from Watch")
@@ -1151,31 +1367,9 @@ final class AppState {
     }
 
     func persist() {
-        let snapshot = PersistedState(
-            profile: profile,
-            sessions: sessions,
-            customOverrides: customOverrides,
-            selectedFormat: selectedFormat,
-            hasCompletedOnboarding: hasCompletedOnboarding,
-            checklistCompletedIDs: checklistCompletedIDs,
-            manualStationPRs: manualStationPRs,
-            completedLessonIDs: completedLessonIDs,
-            completedPlanWorkoutIDs: completedPlanWorkoutIDs,
-            completedQuizIDs: completedQuizIDs,
-            weeklyWorkoutTarget: weeklyWorkoutTarget,
-            trainingReminderEnabled: trainingReminderEnabled,
-            trainingReminderHour: trainingReminderHour,
-            guidedModeEnabled: guidedModeEnabled,
-            dismissedStarterCard: dismissedStarterCard,
-            roxAlertSeconds: roxAlertSeconds,
-            watchCoachEnabled: watchCoachEnabled,
-            autoSyncWatches: autoSyncWatches,
-            bodyMetricHistory: bodyMetricHistory,
-            postWorkoutCheckIns: postWorkoutCheckIns,
-            restPassDates: restPassDates,
-            doublesPartnerAName: doublesPartnerAName,
-            doublesPartnerBName: doublesPartnerBName
-        )
+        let now = Date()
+        stateUpdatedAt = now
+        let snapshot = makePersistedSnapshot(updatedAt: now)
         PersistenceStore.save(snapshot)
         cloudSync.pushState(snapshot)
         publishWidgetSnapshot()
@@ -1186,6 +1380,7 @@ final class AppState {
             WidgetSnapshot(
                 raceName: profile.targetRaceName,
                 daysToRace: profile.daysToRace,
+                targetRaceDate: profile.targetRaceDate,
                 divisionCode: profile.division.shortCode,
                 goalSeconds: profile.goalFinishSeconds,
                 runLoad7d: loadSnapshot.runLoad7d,

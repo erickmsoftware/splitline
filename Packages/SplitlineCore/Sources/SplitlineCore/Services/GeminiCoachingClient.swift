@@ -46,17 +46,19 @@ public enum GeminiCoachingClient {
             "\(seg.kind.code)(\(seg.title)): actual \(Int(seg.actualDuration))s vs target \(Int(seg.targetDuration))s, avgHR \(seg.averageHeartRate ?? 0)"
         }.joined(separator: "; ")
 
+        let unit = useMetricUnits ? "s/km" : "s/mi"
+        let factor = useMetricUnits ? 1.0 : 1.60934
         let prompt = """
         You are a concise, clinical hybrid endurance performance analyst. Output strict JSON matching:
         {"insights":[{"id":"1","category":"TRANSITION|COMPROMISED RUN|PACING & STATIONS","headline":"<= 10 words","metricCallout":"short numeric metric","actionPrescription":"1 concrete training adjustment <= 28 words"}]}
-        Provide exactly 3 items. Avoid fluff, emojis, or motivational cliches. Cite exact numbers.
+        Provide exactly 3 items. Avoid fluff, emojis, or motivational cliches. Cite exact numbers. Use \(useMetricUnits ? "metric" : "imperial") units.
         Session: \(session.title) (\(session.division.displayName), \(session.format.displayName))
         Total: \(SplitlineFormatters.formatClock(session.totalDuration)) vs target \(SplitlineFormatters.formatClock(session.targetDuration))
-        Run1: \(Int(drift.run1PaceSecPerKm))s/km, Avg Compromised Drift: +\(Int(drift.averageDriftSecPerKm))s/km, Worst Trigger: \(drift.worstTriggerStation?.displayName ?? "None"), Roxzone Total: \(Int(drift.totalRoxzoneSeconds))s
+        Run1: \(SplitlineFormatters.formatPace(drift.run1PaceSecPerKm, useMetric: useMetricUnits)), Avg Compromised Drift: +\(Int((drift.averageDriftSecPerKm * factor).rounded()))\(unit), Worst Trigger: \(drift.worstTriggerStation?.displayName ?? "None"), Roxzone Total: \(Int(drift.totalRoxzoneSeconds))s
         Splits: \(compactSplits)
         """
 
-        guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=\(trimmedKey)") else {
+        guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent") else {
             return DebriefEngine.analyze(session: session, useMetricUnits: useMetricUnits)
         }
 
@@ -64,6 +66,7 @@ public enum GeminiCoachingClient {
         request.httpMethod = "POST"
         request.timeoutInterval = 12
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(trimmedKey, forHTTPHeaderField: "x-goog-api-key")
 
         let body = GeminiRequest(
             contents: [.init(parts: [.init(text: prompt)])],
