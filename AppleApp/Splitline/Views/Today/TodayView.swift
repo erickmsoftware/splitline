@@ -10,6 +10,7 @@ struct TodayView: View {
     @State private var showingFITImporter = false
     @State private var selectedRecentSession: RaceSession?
     @State private var showDeepInsights = false
+    @State private var showingBodyReadinessSheet = false
 
     var body: some View {
         NavigationStack {
@@ -53,6 +54,25 @@ struct TodayView: View {
             }
             .navigationDestination(item: $selectedRecentSession) { session in
                 RaceDetailView(session: session)
+            }
+            .sheet(isPresented: $showingBodyReadinessSheet) {
+                NavigationStack {
+                    ScrollView {
+                        BodyReadinessDummyCard()
+                            .padding(16)
+                    }
+                    .background(SplitlineTheme.obsidian.ignoresSafeArea())
+                    .navigationTitle("Body Readiness")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { showingBodyReadinessSheet = false }
+                                .foregroundStyle(SplitlineTheme.volt)
+                        }
+                    }
+                }
+                .environment(appState)
+                .preferredColorScheme(.dark)
             }
         }
     }
@@ -175,15 +195,20 @@ struct TodayView: View {
                 }
 
                 HStack(spacing: 8) {
-                    AnimatedProgressRing(
-                        progress: Double(snap.readinessScore) / 100.0,
-                        tint: SplitlineTheme.readinessColor(for: snap.readinessScore),
-                        size: 68,
-                        lineWidth: 6.5,
-                        centerText: "\(snap.readinessScore)",
-                        centerSubtext: "RDY",
-                        caption: "READINESS"
-                    )
+                    Button {
+                        showingBodyReadinessSheet = true
+                    } label: {
+                        AnimatedProgressRing(
+                            progress: Double(snap.readinessScore) / 100.0,
+                            tint: SplitlineTheme.readinessColor(for: snap.readinessScore),
+                            size: 68,
+                            lineWidth: 6.5,
+                            centerText: "\(snap.readinessScore)",
+                            centerSubtext: "RDY",
+                            caption: "READINESS ↗"
+                        )
+                    }
+                    .buttonStyle(ChronoPressStyle())
                     .frame(maxWidth: .infinity)
 
                     AnimatedProgressRing(
@@ -632,6 +657,7 @@ struct TodayView: View {
 
             if showDeepInsights {
                 VStack(alignment: .leading, spacing: 14) {
+                    BodyReadinessDummyCard()
                     predictedFinishTrendCard
                     concurrentLoadCard
                     HealthspanScoreboardCard()

@@ -44,6 +44,7 @@ struct BodyMetricsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     healthSyncBanner
+                    BodyReadinessDummyCard()
                     derivedPhysiologySummary
                     dimensionsAndAgeCard
                     cardioAndZonesCard

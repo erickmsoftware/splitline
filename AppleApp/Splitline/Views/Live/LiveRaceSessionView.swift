@@ -359,39 +359,21 @@ struct LiveRaceSessionView: View {
 
         return HStack(alignment: .center, spacing: 10) {
             if let station {
+                let swap = EquipmentSwapEngine.swap(
+                    for: station,
+                    equipment: appState.profile.equipmentProfile,
+                    division: appState.profile.division,
+                    useMetric: appState.profile.useMetricUnits,
+                    activeJoints: appState.profile.activeJointFlags
+                )
                 Button {
                     activeFormTutorial = BeginnerAcademyEngine
                         .stationTutorials(for: appState.profile.division, useMetric: appState.profile.useMetricUnits)
                         .first(where: { $0.station == station })
                 } label: {
-                    if hasSwap {
-                        let swap = EquipmentSwapEngine.swap(
-                            for: station,
-                            equipment: appState.profile.equipmentProfile,
-                            division: appState.profile.division,
-                            useMetric: appState.profile.useMetricUnits,
-                            activeJoints: appState.profile.activeJointFlags
-                        )
-                        VariationMiniDiagramBadge(pattern: swap.movementPattern, isJointModified: swap.isJointModified)
-                            .scaleEffect(0.75)
-                            .frame(width: 38, height: 36)
-                    } else {
-                        let guide = StationVisualGuideEngine.guide(
-                            for: station,
-                            division: appState.profile.division,
-                            useMetric: appState.profile.useMetricUnits
-                        )
-                        Image(guide.assetName)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 48, height: 36)
-                            .clipped()
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .strokeBorder(SplitlineTheme.cyan.opacity(0.45), lineWidth: 0.75)
-                            )
-                    }
+                    VariationMiniDiagramBadge(pattern: swap.movementPattern, isJointModified: swap.isJointModified)
+                        .scaleEffect(0.78)
+                        .frame(width: 40, height: 38)
                 }
                 .buttonStyle(.plain)
             } else {

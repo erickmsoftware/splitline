@@ -60,9 +60,7 @@ struct StationTutorialSheet: View {
                         selectedStepIndex: $selectedStepIndex
                     )
                     standardCard
-                    if selectedEquipment != .officialHyrox || activeSwap.isJointModified {
-                        VariationFormVisualCard(swap: activeSwap)
-                    }
+                    VariationFormVisualCard(swap: activeSwap)
                     equipmentSubstitutionsCard
                     executionStepsCard
                     FormPassVsNoRepCard(guide: visualGuide, useMetric: appState.profile.useMetricUnits)
