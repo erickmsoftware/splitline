@@ -6,9 +6,15 @@ xcuserdata/
 *.ipa
 *.dSYM.zip
 *.dSYM
+*.xcarchive
+build/
+.env
+.env.*
 
 # Garmin Connect IQ signing key, fetched vendor SDK, and build outputs
 Vendor/
 garmin-app/developer_key.der
 garmin-app/dist/
 garmin-app/bin/
+*.iq
+*.prg

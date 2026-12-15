@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "recipe": {
+    "name": "Splitline",
+    "kind": "apple-garmin-hybrid",
+    "bootstrap": [
+      "test -d Vendor/ConnectIQ-iOS || ./scripts/fetch_garmin_ios_sdk.sh",
+      "xcodegen generate"
+    ],
+    "build": [
+      "xcodebuild -project Splitline.xcodeproj -scheme Splitline -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build",
+      "xcodebuild -project Splitline.xcodeproj -scheme SplitlineWatch -destination 'generic/platform=watchOS Simulator' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build",
+      "./garmin-app/build.sh --device fr970",
+      "./garmin-app/build.sh --export-iq"
+    ],
+    "test": [
+      "./scripts/release_check.sh"
+    ],
+    "start": null,
+    "port": null,
+    "readinessPath": "/",
+    "evidence": [
+      "project.yml",
+      "Packages/SplitlineCore/Package.swift",
+      "garmin-app/manifest.xml",
+      "scripts/release_check.sh"
+    ]
+  }
+}

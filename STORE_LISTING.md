@@ -12,21 +12,21 @@
 
 ## 1. Apple App Store Listing (`com.erickmurillo.splitline`)
 
-### App Name (30 chars max)
-`Splitline: Hybrid Race Pacing`
+### App Name (28 / 30 chars)
+`Splitline: Hybrid Race Coach`
 
-### Subtitle (30 chars max)
-`Garmin & Apple Watch Splits`
+### Subtitle (28 / 30 chars)
+`Splits, Pacer & Rox Training`
 
-### Promotional Text (170 chars max)
-`Dial in your 24-stage hybrid race splits, track compromised run drift after heavy sleds and lunges, and sync live wrist pacing to both Garmin and Apple Watch.`
+### Promotional Text (168 / 170 chars)
+`First-principles hybrid racing OS: compromised run drift analytics, 8-station visual form guides, Apple Health readiness, Ghost PR watch pacing & voice workout logging.`
 
 ### Categories
 - **Primary:** Health & Fitness
 - **Secondary:** Sports
 
-### Keywords (100 chars max, comma-separated)
-`hyrox,hybrid,garmin,pacing,running,fitness,sled,roxzone,splits,fit,workout,endurance,timer,hrv`
+### Keywords (99 / 100 chars — strict zero-trademark list)
+`fitness,running,sled,skierg,row,erg,wallball,wod,interval,timer,workout,watch,hrv,vo2max,endurance`
 
 ### Pricing & Subscription Tier (`Splitline Pro`)
 - **Annual Plan (`com.erickmurillo.splitline.pro.annual`):** `$79.99 / year` — Includes a **7-day free trial**
@@ -34,34 +34,35 @@
 
 ### App Store Description
 ```
-SPLITLINE is the race-day execution operating system built specifically for hybrid endurance athletes racing across 8× 1 km runs and 8 functional workout stations.
+Splitline is the precision execution and physiology OS for hybrid endurance athletes combining 8× 1 km runs, transition zones, and 8 functional stations across iPhone, Apple Watch, and Garmin Connect IQ.
 
-Stop guessing your pacing after heavy Sled Push, Burpee Broad Jumps, or Sandbag Lunges—and stop managing separate apps for your iPhone, Apple Watch, and Garmin.
+PACING & DUAL-WATCH EXECUTION
+• Target-calibrated 24-stage race architecture (Runs 1–8, Roxzone Transitions, SkiErg, Sled Push, Sled Pull, Burpee Broad Jumps, RowErg, Farmers Carry, Sandbag Lunges, Wall Balls)
+• Custom division weights (Open, Pro, Doubles, Relay) in Metric (km/kg) or Imperial (mi/lb)
+• Live Ghost PR Pacer & Structured Daily Workout sync directly to Apple Watch & Garmin
 
-PRECISION 24-STAGE PACING ENGINE
-• Generate division-calibrated target splits for Open Men/Women, Pro Men/Women, Doubles, and Team Relay with exact official weights, distances, and rep counts.
-• Physiological compromised-run curve models real post-station pace drift across Runs 1–8 instead of naive flat averages.
-• Tap any run, station, or Roxzone gate to lock a custom target; remaining segments automatically rebalance to protect your goal finish time.
+FIRST-PRINCIPLES PHYSIOLOGY & BIOMETRICS
+• Intensity-weighted TRIMP, Acute-to-Chronic Workload Ratio (ACWR), and 80/20 Polarized Zone Audit
+• Eccentric Quad Recovery tracker & rolling 30-day HRV/RHR/Sleep readiness from Apple Health
+• 1-Tap Adaptive Workout Swap pushes recovery-safe Zone 2 adjustments straight to your watch
+• Cardiac Decoupling (Speed ÷ HR Efficiency Factor) separates aerobic drift from local quad fade
+• "Cheapest Minutes" ROI ranks where to reclaim 2–5 minutes first
+• Body-weight and sweat-rate calibrated race fueling, sodium, fluid & caffeine gates
 
-LIVE RACE HUD & DYNAMIC ISLAND
-• Full-screen pitch-black timing deck with tabular monospaced digits, cumulative ahead/behind target delta, next-stage preview, and Undo Last Split safety.
-• Live Activities keep your current stage timer and target delta pinned to your Lock Screen and Dynamic Island.
-• Home Screen Race Countdown & Readiness widgets keep your T-minus countdown and 7-day concurrent strain visible at a glance.
+STATION FORM GUIDES & ON-DEVICE AI
+• Interactive biomechanics plates & Pass vs. No-Rep judge schematics for all 8 stations
+• 1-tap Voice Workout Logger turns natural speech into structured splits and load history
+• Private on-device morning physiology briefings + iCloud & JSON workout backup
 
-DUAL-WATCH EXECUTION (APPLE WATCH + GARMIN CONNECT IQ)
-• Apple Watch (watchOS 11+): Standalone & companion HUD with HKWorkoutSession heart rate zones, stage-specific haptics, and WatchConnectivity split sync.
-• Garmin Connect IQ: Dedicated watch app with physical LAP-button stage advances for sweaty/chalky hands, custom FIT fields (Stage, Roxzone Total, Compromised Drift), and instant binary .FIT import/export.
-
-COMPROMISED DRIFT & HEAD-TO-HEAD ANALYTICS
-• Interactive Swift Charts plot Run 1–8 pace fade against your fresh Run 1 baseline and identify the exact station triggering your biggest leak.
-• Head-to-Head Comparison overlays two races stage-by-stage to show net gains across runs, stations, and Roxzone transitions.
-• Export high-resolution Swiss-chrono Split Card PNGs or standard Garmin .FIT files.
-
-SUBSCRIPTION TERMS
-Splitline offers Splitline Pro via auto-renewable Annual ($79.99/yr with 7-day free trial) and Monthly ($12.99/mo) subscriptions. Payment is charged to your Apple ID account at confirmation of purchase and renews automatically unless cancelled at least 24 hours before the end of the current period.
+SUBSCRIPTION TERMS & LEGAL
+Splitline offers Splitline Pro via auto-renewable Annual ($79.99/yr with 7-day free trial where eligible) and Monthly ($12.99/mo) subscriptions. Payment is charged to your Apple Account at confirmation of purchase and renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple Account Settings.
+• Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+• Splitline Terms of Use: https://erickmsoftware.github.io/splitline/terms.html
+• Privacy Policy: https://erickmsoftware.github.io/splitline/privacy.html
 ```
 
 ### App Review Notes (For Apple App Store Review)
+- **Subscription & EULA Links:** Functional Terms of Use (Apple Standard EULA + Splitline Terms) and Privacy Policy links are included directly in the App Store Description (`SUBSCRIPTION TERMS & LEGAL`), inside `PaywallView`, and in Settings.
 - **HealthKit Usage:** Splitline reads HRV, resting heart rate, and recent running/strength workouts locally on-device to compute the athlete's 7-day Concurrent Load & Readiness score, and writes completed hybrid sessions back to Apple Health. No health data is sold or transmitted to third-party servers.
 - **StoreKit 2 Testing:** Subscriptions are configured in `AppleApp/Splitline.storekit` (`com.erickmurillo.splitline.pro.annual`, `com.erickmurillo.splitline.pro.monthly`).
 - **Garmin Compatibility:** Splitline communicates with the companion Garmin Connect IQ watch app using Garmin's public Connect IQ SDK / standard binary `.FIT` activity files. No proprietary Garmin private APIs or credentials are used.

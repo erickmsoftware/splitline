@@ -111,6 +111,27 @@ struct PaywallView: View {
         }
     }
 
+    private func freeTrialLabel(for product: Product) -> String? {
+        guard let offer = product.subscription?.introductoryOffer,
+              offer.paymentMode == .freeTrial
+        else {
+            return nil
+        }
+        let value = offer.period.value
+        switch offer.period.unit {
+        case .day:
+            return "\(value)-Day Free Trial"
+        case .week:
+            return value == 1 ? "7-Day Free Trial" : "\(value)-Week Free Trial"
+        case .month:
+            return value == 1 ? "1-Month Free Trial" : "\(value)-Month Free Trial"
+        case .year:
+            return value == 1 ? "1-Year Free Trial" : "\(value)-Year Free Trial"
+        @unknown default:
+            return "Free Trial"
+        }
+    }
+
     private var pricingOptions: some View {
         VStack(spacing: 10) {
             if appState.storeKit.products.isEmpty {
@@ -129,11 +150,19 @@ struct PaywallView: View {
             } else {
                 ForEach(appState.storeKit.products, id: \.id) { product in
                     let isAnnual = product.id == StoreKitManager.annualProductID
+                    let trial = freeTrialLabel(for: product)
+                    let badge = if let trial {
+                        "\(trial.uppercased()) · BEST VALUE"
+                    } else if isAnnual {
+                        "ANNUAL · BEST VALUE"
+                    } else {
+                        "MONTHLY"
+                    }
                     planTile(
                         id: product.id,
                         title: product.displayName,
                         price: product.displayPrice + (isAnnual ? " / year" : " / month"),
-                        badge: isAnnual ? "7-DAY FREE TRIAL · BEST VALUE" : "MONTHLY"
+                        badge: badge
                     )
                 }
             }
@@ -170,14 +199,42 @@ struct PaywallView: View {
         .buttonStyle(.plain)
     }
 
+    private var selectedProduct: Product? {
+        appState.storeKit.products.first(where: { $0.id == selectedProductID })
+    }
+
+    private var subscriptionDisclosureText: String {
+        let isAnnual = selectedProductID == StoreKitManager.annualProductID
+        let priceText = selectedProduct.map { "\($0.displayPrice)/\(isAnnual ? "year" : "month")" }
+            ?? (isAnnual ? "$79.99/year" : "$12.99/month")
+        let title = selectedProduct?.displayName ?? (isAnnual ? "Splitline Pro Annual" : "Splitline Pro Monthly")
+
+        if let product = selectedProduct, let trial = freeTrialLabel(for: product) {
+            return "\(title): \(trial.lowercased()), then \(priceText). Renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple Account Settings."
+        } else if appState.storeKit.products.isEmpty && isAnnual {
+            return "\(title): 7-day free trial (where eligible), then \(priceText). Renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple Account Settings."
+        } else {
+            return "\(title): \(priceText). Payment is charged to your Apple Account at confirmation of purchase and renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple Account Settings."
+        }
+    }
+
     private var ctaBlock: some View {
         VStack(spacing: 10) {
-            let ctaTitle = appState.storeKit.isLoading
-                ? "Processing..."
-                : (selectedProductID == StoreKitManager.annualProductID ? "Start 7-Day Free Trial" : "Subscribe Monthly")
+            let ctaTitle: String = {
+                if appState.storeKit.isLoading {
+                    return "Processing..."
+                }
+                if let product = selectedProduct {
+                    if let trial = freeTrialLabel(for: product) {
+                        return "Start \(trial)"
+                    }
+                    return product.id == StoreKitManager.annualProductID ? "Subscribe Annual" : "Subscribe Monthly"
+                }
+                return selectedProductID == StoreKitManager.annualProductID ? "Start 7-Day Free Trial" : "Subscribe Monthly"
+            }()
             HardwareVoltButton(title: ctaTitle) {
                 Task {
-                    if let product = appState.storeKit.products.first(where: { $0.id == selectedProductID }) {
+                    if let product = selectedProduct {
                         let ok = await appState.storeKit.purchase(product)
                         if ok { dismiss() }
                     } else {
@@ -201,7 +258,7 @@ struct PaywallView: View {
                     .foregroundStyle(SplitlineTheme.amber)
             }
 
-            Text("Subscription renews automatically unless cancelled at least 24 hours before the end of the billing period. Manage subscriptions in Apple Account Settings.")
+            Text(subscriptionDisclosureText)
                 .font(.caption2)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(SplitlineTheme.slate)

@@ -16,16 +16,13 @@ Trademark-compliant App Store & Garmin Connect IQ Store metadata built around **
   ```
   Splits, Pacer & Rox Training
   ```
-- **Hidden Keywords (97 / 100 chars — no spaces after commas, zero repeated words from Name/Subtitle):**
+- **Hidden Keywords (99 / 100 chars — strict zero-trademark list, zero spaces after commas, zero repeated words from Name/Subtitle):**
   ```
-  fitness,running,sled,skierg,row,erg,wallball,wod,interval,timer,garmin,watch,hrv,vo2max,endurance
+  fitness,running,sled,skierg,row,erg,wallball,wod,interval,timer,workout,watch,hrv,vo2max,endurance
   ```
 
 ### Guideline 2.3.7 Trademark Safety Check
-- Neither **App Name**, **Subtitle**, nor **Keywords** contain third-party registered trademarks (`HYROX`, `Garmin`, `Whoop`, etc. — note: `garmin` in hidden keywords is optional and can be swapped to `workout` if you want strictly zero third-party brand names in Apple keywords:
-  - Strict zero-brand 100-char alternative (`99 / 100`):
-    `fitness,running,sled,skierg,row,erg,wallball,wod,interval,timer,workout,watch,hrv,vo2max,endurance`
-  ).
+- **App Name**, **Subtitle**, and **Keywords** contain zero third-party registered trademarks (`HYROX`, `Garmin`, `Whoop`, etc.).
 - Body copy uses descriptive nominative references (*"designed for 8× 1 km + 8 station hybrid fitness racing"*) without claiming official affiliation.
 
 ### Promotional Text (168 / 170 chars)
@@ -69,6 +66,12 @@ STATION FORM GUIDES & ON-DEVICE AI
 • Interactive biomechanics plates & Pass vs. No-Rep judge schematics for all 8 stations
 • 1-tap Voice Workout Logger turns natural speech into structured splits and load history
 • Private on-device morning physiology briefings + iCloud & JSON workout backup
+
+SUBSCRIPTION TERMS & LEGAL
+Splitline offers Splitline Pro via auto-renewable Annual ($79.99/yr with 7-day free trial where eligible) and Monthly ($12.99/mo) subscriptions. Payment is charged to your Apple Account at confirmation of purchase and renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple Account Settings.
+• Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+• Splitline Terms of Use: https://erickmsoftware.github.io/splitline/terms.html
+• Privacy Policy: https://erickmsoftware.github.io/splitline/privacy.html
 ```
 
 ---

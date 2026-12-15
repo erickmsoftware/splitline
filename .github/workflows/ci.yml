@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run SplitlineCore SwiftPM unit tests
+        run: swift test --package-path Packages/SplitlineCore
+
+      - name: Verify static website integrity
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          site = Path("site")
+          required = ["index.html", "privacy.html", "terms.html", "support.html", "styles.css"]
+          for name in required:
+              p = site / name
+              assert p.exists() and p.stat().st_size > 200, f"Missing or empty site file: {p}"
+
+          for html_file in site.glob("*.html"):
+              text = html_file.read_text(encoding="utf-8")
+              for match in re.findall(r'(?:src|href)="\./([^"#]+)"', text):
+                  target = site / match
+                  assert target.exists() and target.stat().st_size > 0, f"Broken local reference ./{match} in {html_file.name}"
+
+          print(f"Site integrity OK across {len(list(site.glob('*.html')))} HTML pages.")
+          PY
+
+      - name: Verify App Store & Connect IQ asset dimensions
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+
+          def dims(path: Path) -> tuple[int, int]:
+              out = subprocess.check_output(["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(path)], text=True)
+              w = int([l for l in out.splitlines() if "pixelWidth" in l][0].split()[-1])
+              h = int([l for l in out.splitlines() if "pixelHeight" in l][0].split()[-1])
+              return w, h
+
+          app_store_slides = sorted(Path("store-assets/app-store").glob("*.png"))
+          assert len(app_store_slides) == 6, f"Expected 6 App Store slides, found {len(app_store_slides)}"
+          for p in app_store_slides:
+              assert dims(p) == (1320, 2868), f"Unexpected size for {p.name}: {dims(p)}"
+
+          ciq_expected = {
+              "hero_500x500.png": (500, 500),
+              "feature_banner_1440x720.png": (1440, 720),
+              "screenshot_01_chrono.png": (454, 454),
+              "screenshot_02_pace_hr.png": (454, 454),
+              "screenshot_03_ledger.png": (454, 454),
+          }
+          for fname, expected in ciq_expected.items():
+              p = Path("store-assets/connect-iq") / fname
+              assert dims(p) == expected, f"Unexpected size for {fname}: {dims(p)}"
+
+          print("Store asset dimensions OK.")
+          PY
+
+      - name: Secret & tracked archive hygiene check
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+
+          secret_re = re.compile(r"AIza[0-9A-Za-z_-]{20,}")
+          scan_roots = [Path("AppleApp"), Path("Packages"), Path("garmin-app"), Path("site"), Path("scripts")]
+          for root in scan_roots:
+              for path in root.rglob("*"):
+                  if path.is_file():
+                      try:
+                          content = path.read_text(encoding="utf-8")
+                      except UnicodeDecodeError:
+                          continue
+                      if secret_re.search(content):
+                          raise SystemExit(f"Found potential hardcoded API key in {path}")
+
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          forbidden_suffixes = (".ipa", ".iq", ".prg", ".der", ".xcuserstate")
+          for rel in tracked:
+              name = Path(rel).name
+              if name.startswith(".env") or rel.endswith(forbidden_suffixes) or ".xcarchive/" in rel or "DerivedData/" in rel:
+                  raise SystemExit(f"Forbidden tracked artifact/secret: {rel}")
+
+          print("Secret & tracked artifact hygiene OK.")
+          PY
