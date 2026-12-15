@@ -180,6 +180,9 @@ struct PrecisionLoadBar: View {
     let tint: Color
     var detail: String = ""
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
@@ -194,16 +197,19 @@ struct PrecisionLoadBar: View {
                     .font(SplitlineTheme.chronoDigits(14, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(tint)
+                    .contentTransition(.numericText())
             }
 
             GeometryReader { geo in
-                let fraction = min(1.0, max(0.04, Double(value) / 100.0))
+                let targetFraction = min(1.0, max(0.04, Double(value) / 100.0))
+                let fraction = (reduceMotion || appeared) ? targetFraction : 0.04
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 3.5, style: .continuous)
                         .fill(SplitlineTheme.surfaceInset)
                     RoundedRectangle(cornerRadius: 3.5, style: .continuous)
                         .fill(tint)
                         .frame(width: max(4, geo.size.width * fraction))
+                        .animation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.85), value: fraction)
                     // 75% race-optimal threshold notch
                     Rectangle()
                         .fill(SplitlineTheme.chalk.opacity(0.45))
@@ -212,6 +218,11 @@ struct PrecisionLoadBar: View {
                 }
             }
             .frame(height: 8)
+            .onAppear {
+                if !appeared {
+                    appeared = true
+                }
+            }
         }
     }
 }
@@ -292,6 +303,9 @@ struct HardwareGhostButton: View {
 struct ChronoReadinessDial: View {
     let score: Int
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
     private var tint: Color {
         SplitlineTheme.readinessColor(for: score)
     }
@@ -315,11 +329,13 @@ struct ChronoReadinessDial: View {
                 .frame(width: 56, height: 56)
 
             Circle()
-                .trim(from: 0, to: progress)
+                .trim(from: 0, to: (reduceMotion || appeared) ? progress : 0.04)
                 .stroke(tint, style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .frame(width: 56, height: 56)
-                .animation(.snappy(duration: 0.35), value: score)
+                .shadow(color: tint.opacity(score >= 75 ? 0.35 : 0.0), radius: 7)
+                .animation(reduceMotion ? nil : .spring(response: 0.7, dampingFraction: 0.82), value: appeared)
+                .animation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.84), value: score)
 
             VStack(spacing: -1) {
                 Text("\(score)")
@@ -334,6 +350,11 @@ struct ChronoReadinessDial: View {
             }
         }
         .frame(width: 72, height: 72)
+        .onAppear {
+            if !appeared {
+                appeared = true
+            }
+        }
     }
 }
 
@@ -354,6 +375,8 @@ struct RaceAnatomyRibbon: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .animation(.snappy(duration: 0.25), value: plan.goalSeconds)
+            .animation(.snappy(duration: 0.25), value: plan.segments.map(\.targetDuration))
         }
         .frame(height: 10)
         .clipped()

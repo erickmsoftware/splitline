@@ -8,6 +8,10 @@ struct StationFormHeroCard: View {
     let guide: StationVisualGuide
     @Binding var selectedStepIndex: Int
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isTourPlaying: Bool = false
+    @State private var pinPulse: Bool = false
+
     private var activePin: FormCalloutPin? {
         guide.calloutPins.first(where: { $0.stepIndex == selectedStepIndex }) ?? guide.calloutPins.first
     }
@@ -42,12 +46,17 @@ struct StationFormHeroCard: View {
                                 ForEach(guide.calloutPins) { pin in
                                     let isSelected = pin.stepIndex == selectedStepIndex
                                     Button {
+                                        isTourPlaying = false
                                         withAnimation(.snappy(duration: 0.2)) {
                                             selectedStepIndex = pin.stepIndex
                                         }
                                     } label: {
                                         ZStack {
                                             if isSelected {
+                                                Circle()
+                                                    .strokeBorder(SplitlineTheme.volt.opacity(reduceMotion ? 0.35 : (pinPulse ? 0.0 : 0.55)), lineWidth: 2)
+                                                    .frame(width: 34, height: 34)
+                                                    .scaleEffect(reduceMotion ? 1.0 : (pinPulse ? 1.4 : 0.9))
                                                 Circle()
                                                     .fill(SplitlineTheme.volt.opacity(0.28))
                                                     .frame(width: 34, height: 34)
@@ -83,6 +92,28 @@ struct StationFormHeroCard: View {
                             .background(SplitlineTheme.obsidian.opacity(0.82))
                             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                         Spacer()
+                        if guide.calloutPins.count > 1 {
+                            Button {
+                                isTourPlaying.toggle()
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: isTourPlaying ? "pause.fill" : "play.fill")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                    Text(isTourPlaying ? "PAUSE TOUR" : "AUTO TOUR")
+                                        .font(SplitlineTheme.chronoDigits(9, weight: .bold))
+                                }
+                                .foregroundStyle(isTourPlaying ? SplitlineTheme.obsidian : SplitlineTheme.volt)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(isTourPlaying ? SplitlineTheme.volt : SplitlineTheme.obsidian.opacity(0.86))
+                                .clipShape(Capsule())
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(SplitlineTheme.volt.opacity(0.45), lineWidth: 0.75)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                     .padding(10)
                 }
@@ -103,6 +134,7 @@ struct StationFormHeroCard: View {
                             HStack(spacing: 4) {
                                 ForEach(guide.calloutPins) { p in
                                     Button {
+                                        isTourPlaying = false
                                         withAnimation(.snappy(duration: 0.2)) {
                                             selectedStepIndex = p.stepIndex
                                         }
@@ -134,6 +166,25 @@ struct StationFormHeroCard: View {
                     }
                 }
                 .padding(14)
+            }
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 1.4).repeatForever(autoreverses: false)) {
+                pinPulse = true
+            }
+        }
+        .task(id: "\(guide.id)-\(isTourPlaying)-\(reduceMotion)") {
+            guard isTourPlaying && !reduceMotion && guide.calloutPins.count > 1 else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2.2))
+                guard !Task.isCancelled else { break }
+                let pins = guide.calloutPins.sorted { $0.stepIndex < $1.stepIndex }
+                let currentPos = pins.firstIndex(where: { $0.stepIndex == selectedStepIndex }) ?? 0
+                let nextPin = pins[(currentPos + 1) % pins.count]
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
+                    selectedStepIndex = nextPin.stepIndex
+                }
             }
         }
         .sensoryFeedback(.selection, trigger: selectedStepIndex)
@@ -493,49 +544,67 @@ struct HyroxCourseMapCard: View {
                         .foregroundStyle(SplitlineTheme.volt)
                 }
 
-                // Loop schematic row
-                HStack(spacing: 4) {
-                    flowNode(code: "RUN", detail: useMetric ? "1.0 km" : "0.62 mi", tint: SplitlineTheme.cyan)
-                    flowArrow
-                    flowNode(code: "IN", detail: "CHUTE", tint: SplitlineTheme.amber)
-                    flowArrow
-                    flowNode(code: "STN", detail: "WORK", tint: SplitlineTheme.ember)
-                    flowArrow
-                    flowNode(code: "OUT", detail: "RUN", tint: SplitlineTheme.volt)
-                }
+                AnimatedArenaLoopView(useMetric: useMetric)
 
                 Text(useMetric
-                    ? "Each round follows 1 km on the outer run track, into the amber Roxzone chute, one station below, and straight back out onto the track."
-                    : "Each round follows 0.62 mi on the outer run track, into the amber Roxzone chute, one station below, and straight back out onto the track.")
+                    ? "Each lap pairs 1 km on the outer track with 1 functional station in the center."
+                    : "Each lap pairs 0.62 mi on the outer track with 1 functional station in the center.")
                     .font(.caption)
                     .foregroundStyle(SplitlineTheme.slate)
                     .fixedSize(horizontal: false, vertical: true)
 
                 HairlineDivider()
 
-                MicroLabel("TAP ANY STATION FOR VISUAL FORM & STANDARD")
+                MicroLabel("TAP ANY STATION TO PREVIEW")
 
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(HybridStation.allCases) { station in
+                        let guide = StationVisualGuideEngine.guide(for: station, division: division, useMetric: useMetric)
                         Button {
                             onSelectStation(station)
                         } label: {
-                            VStack(spacing: 3) {
-                                Text(String(format: "%02d", station.rawValue))
-                                    .font(SplitlineTheme.chronoDigits(11, weight: .bold))
-                                    .foregroundStyle(SplitlineTheme.ember)
-                                Text(station.compactCode)
-                                    .font(SplitlineTheme.chronoDigits(11, weight: .bold))
-                                    .foregroundStyle(SplitlineTheme.chalk)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
+                            ZStack(alignment: .bottomLeading) {
+                                Image(guide.assetName)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(height: 76)
+                                    .frame(maxWidth: .infinity)
+                                    .clipped()
+
+                                LinearGradient(
+                                    colors: [
+                                        SplitlineTheme.obsidian.opacity(0.15),
+                                        SplitlineTheme.obsidian.opacity(0.92)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+
+                                HStack(alignment: .bottom, spacing: 6) {
+                                    Text(String(format: "%02d", station.rawValue))
+                                        .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                                        .foregroundStyle(SplitlineTheme.obsidian)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2)
+                                        .background(SplitlineTheme.volt)
+                                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+
+                                    Text(station.shortName)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(SplitlineTheme.chalk)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
+
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(8)
                             }
+                            .frame(height: 76)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
                             .background(SplitlineTheme.obsidian)
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .strokeBorder(SplitlineTheme.hairlineStrong, lineWidth: 0.75)
                             )
                         }
@@ -544,32 +613,6 @@ struct HyroxCourseMapCard: View {
                 }
             }
         }
-    }
-
-    private func flowNode(code: String, detail: String, tint: Color) -> some View {
-        VStack(spacing: 2) {
-            Text(code)
-                .font(SplitlineTheme.chronoDigits(12, weight: .bold))
-                .foregroundStyle(tint)
-            Text(detail)
-                .font(SplitlineTheme.chronoDigits(8.5, weight: .semibold))
-                .foregroundStyle(SplitlineTheme.slate)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background(tint.opacity(0.11))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(tint.opacity(0.35), lineWidth: 0.75)
-        )
-    }
-
-    private var flowArrow: some View {
-        Image(systemName: "chevron.right")
-            .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(SplitlineTheme.slate)
     }
 }
 

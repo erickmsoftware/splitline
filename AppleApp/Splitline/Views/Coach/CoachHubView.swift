@@ -1,48 +1,60 @@
-import SwiftUI
 import SplitlineCore
+import SwiftUI
 
 private enum CoachSection: String, CaseIterable, Identifiable {
-    case plan = "Training Plan"
-    case tutorials = "Tutorials"
-    case foundations = "Basics"
+    case plan = "Plan"
+    case tutorials = "Stations"
+    case foundations = "Play & Learn"
 
     var id: String { rawValue }
 }
 
 struct CoachHubView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var tabNamespace
 
     @State private var selectedSection: CoachSection = .plan
     @State private var starterSelectedWeek: Int = 1
     @State private var raceSelectedWeek: Int?
     @State private var useStarterTwelveWeekTrack: Bool = false
     @State private var hasInitializedTrack: Bool = false
-    @State private var expandedLessonID: String? = "lesson-architecture"
     @State private var fiveKMinutes: Double = 24.0
     @State private var strengthBackground: StrengthBackground = .balancedGym
     @State private var selectedAnswers: [String: Int] = [:]
+    @State private var activeCallIndex: Int = 0
+    @State private var celebrationTrigger: Int = 0
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    topHeaderBar
-                    sectionPicker
+            ZStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        topHeaderBar
+                        sectionPicker
 
-                    switch selectedSection {
-                    case .plan:
-                        eightWeekPlanSection
-                    case .tutorials:
-                        stationTutorialsSection
-                    case .foundations:
-                        hyrox101Section
+                        Group {
+                            switch selectedSection {
+                            case .plan:
+                                eightWeekPlanSection
+                            case .tutorials:
+                                stationTutorialsSection
+                            case .foundations:
+                                hyrox101Section
+                            }
+                        }
+                        .id(selectedSection)
+                        .transition(.opacity)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+
+                CelebrationBurstView(trigger: celebrationTrigger)
             }
             .background(SplitlineTheme.obsidian.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+            .sensoryFeedback(.success, trigger: celebrationTrigger)
             .onAppear {
                 if !hasInitializedTrack {
                     useStarterTwelveWeekTrack = (appState.profile.experienceLevel == .startingFresh)
@@ -76,13 +88,13 @@ struct CoachHubView: View {
         }
     }
 
-    // MARK: - Top Header & Segmented Switch
+    // MARK: - Top Header & Sliding Segmented Switch
 
     private var topHeaderBar: some View {
         let retention = appState.retentionSnapshot
         return HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 4) {
-                MicroLabel("TRAINING PLAN & GUIDES", color: SplitlineTheme.volt)
+                MicroLabel("COACHING & FORM VISUALS", color: SplitlineTheme.volt)
                 Text("Race Coaching")
                     .font(.title2.weight(.bold))
                     .foregroundStyle(SplitlineTheme.chalk)
@@ -135,31 +147,42 @@ struct CoachHubView: View {
     }
 
     private var sectionPicker: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(CoachSection.allCases) { sec in
                 let active = selectedSection == sec
                 Button {
-                    selectedSection = sec
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82)) {
+                        selectedSection = sec
+                    }
                 } label: {
                     Text(sec.rawValue)
                         .font(.caption.weight(.bold))
                         .foregroundStyle(active ? SplitlineTheme.obsidian : SplitlineTheme.slate)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
-                        .background(active ? SplitlineTheme.volt : SplitlineTheme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .strokeBorder(active ? SplitlineTheme.volt : SplitlineTheme.hairline, lineWidth: 0.75)
-                        )
+                        .background {
+                            if active {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(SplitlineTheme.volt)
+                                    .matchedGeometryEffect(id: "coachTabPill", in: tabNamespace)
+                            }
+                        }
                 }
-                .buttonStyle(ChronoPressStyle())
+                .buttonStyle(.plain)
             }
         }
+        .padding(3)
+        .background(SplitlineTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(SplitlineTheme.hairline, lineWidth: 0.75)
+        )
     }
 
-    // MARK: - 1. 8-Week Coaching Plan
+    // MARK: - 1. Training Plan
 
     private var eightWeekPlanSection: some View {
         let weeks = useStarterTwelveWeekTrack ? appState.starterTwelveWeekPlan : appState.eightWeekPlan
@@ -172,7 +195,9 @@ struct CoachHubView: View {
             HStack(spacing: 8) {
                 HStack(spacing: 4) {
                     Button {
-                        useStarterTwelveWeekTrack = true
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+                            useStarterTwelveWeekTrack = true
+                        }
                     } label: {
                         Text("Starter 12-Wk")
                             .font(.caption.weight(.bold))
@@ -186,7 +211,9 @@ struct CoachHubView: View {
                     .buttonStyle(.plain)
 
                     Button {
-                        useStarterTwelveWeekTrack = false
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+                            useStarterTwelveWeekTrack = false
+                        }
                     } label: {
                         Text("Race 8-Wk")
                             .font(.caption.weight(.bold))
@@ -215,7 +242,7 @@ struct CoachHubView: View {
                     HStack(spacing: 4) {
                         Image(systemName: appState.profile.equipmentProfile.systemImage)
                             .font(.system(size: 10, weight: .bold))
-                        Text("\(appState.profile.equipmentProfile.shortBadge) · Change")
+                        Text("\(appState.profile.equipmentProfile.shortBadge) · Swap")
                             .font(SplitlineTheme.chronoDigits(10, weight: .bold))
                     }
                     .foregroundStyle(SplitlineTheme.cyan)
@@ -239,10 +266,12 @@ struct CoachHubView: View {
                         let doneCount = week.sessions.filter { appState.completedPlanWorkoutIDs.contains($0.id) }.count
                         let totalInWeek = max(1, week.sessions.count)
                         Button {
-                            if useStarterTwelveWeekTrack {
-                                starterSelectedWeek = week.weekNumber
-                            } else {
-                                raceSelectedWeek = week.weekNumber
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                                if useStarterTwelveWeekTrack {
+                                    starterSelectedWeek = week.weekNumber
+                                } else {
+                                    raceSelectedWeek = week.weekNumber
+                                }
                             }
                         } label: {
                             VStack(spacing: 3) {
@@ -288,7 +317,7 @@ struct CoachHubView: View {
                     Text(activeWeek.weeklyObjective)
                         .font(.caption)
                         .foregroundStyle(SplitlineTheme.slate)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(2)
                 }
             }
 
@@ -296,72 +325,80 @@ struct CoachHubView: View {
                 let isDone = appState.completedPlanWorkoutIDs.contains(item.id)
                 ChronoPanel {
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .center, spacing: 8) {
+                        HStack(alignment: .center, spacing: 10) {
+                            sessionVisualEmblem(item: item)
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(item.dayLabel)
+                                        .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                        .foregroundStyle(SplitlineTheme.volt)
+                                    Text(item.focusTag)
+                                        .font(SplitlineTheme.chronoDigits(9, weight: .bold))
+                                        .foregroundStyle(SplitlineTheme.cyan)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(SplitlineTheme.cyan.opacity(0.14))
+                                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Text("\(item.estimatedMinutes)M")
+                                        .font(SplitlineTheme.chronoDigits(10.5, weight: .semibold))
+                                        .foregroundStyle(SplitlineTheme.slate)
+                                }
+
+                                Text(item.title)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(isDone ? SplitlineTheme.slate : SplitlineTheme.chalk)
+                                    .strikethrough(isDone, color: SplitlineTheme.slate)
+                                    .lineLimit(1)
+
+                                Text(item.prescription)
+                                    .font(.caption)
+                                    .foregroundStyle(SplitlineTheme.chalk.opacity(0.86))
+                                    .lineLimit(2)
+                            }
+
                             Button {
-                                appState.togglePlanWorkoutCompleted(item.id)
+                                let wasDone = isDone
+                                withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.72)) {
+                                    appState.togglePlanWorkoutCompleted(item.id)
+                                    if !wasDone {
+                                        celebrationTrigger += 1
+                                    }
+                                }
                             } label: {
                                 Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 20, weight: .semibold))
+                                    .font(.system(size: 22, weight: .semibold))
                                     .foregroundStyle(isDone ? SplitlineTheme.mint : SplitlineTheme.slate)
+                                    .scaleEffect(isDone ? 1.05 : 1.0)
                             }
                             .buttonStyle(.plain)
-
-                            Text(item.dayLabel)
-                                .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
-                                .foregroundStyle(SplitlineTheme.volt)
-                                .lineLimit(1)
-
-                            Text(item.focusTag)
-                                .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                                .foregroundStyle(SplitlineTheme.cyan)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(SplitlineTheme.cyan.opacity(0.14))
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-                                .lineLimit(1)
-
-                            Spacer()
-
-                            Text("\(item.estimatedMinutes) MIN")
-                                .font(SplitlineTheme.chronoDigits(10.5, weight: .semibold))
-                                .foregroundStyle(SplitlineTheme.slate)
-                                .lineLimit(1)
                         }
-
-                        Text(item.title)
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(isDone ? SplitlineTheme.slate : SplitlineTheme.chalk)
-                            .strikethrough(isDone, color: SplitlineTheme.slate)
-
-                        Text(item.prescription)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(SplitlineTheme.chalk.opacity(0.9))
-                            .fixedSize(horizontal: false, vertical: true)
 
                         HairlineDivider()
 
-                        HStack(alignment: .center, spacing: 10) {
+                        HStack(alignment: .center, spacing: 8) {
                             Text(item.coachingNote)
                                 .font(.caption2)
                                 .foregroundStyle(SplitlineTheme.slate)
-                                .fixedSize(horizontal: false, vertical: true)
+                                .lineLimit(2)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(SplitlineTheme.surfaceInset)
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
                             Spacer(minLength: 4)
 
                             Button {
                                 appState.pushCoachSessionToWatches(item)
                             } label: {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "applewatch.radiowaves.left.and.right")
-                                        .font(.system(size: 9, weight: .bold))
-                                    Text("Watch")
-                                        .font(.caption2.weight(.bold))
-                                }
-                                .foregroundStyle(SplitlineTheme.cyan)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 6)
-                                .background(SplitlineTheme.cyan.opacity(0.14))
-                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                Image(systemName: "applewatch.radiowaves.left.and.right")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(SplitlineTheme.cyan)
+                                    .frame(width: 30, height: 28)
+                                    .background(SplitlineTheme.cyan.opacity(0.14))
+                                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                             }
                             .buttonStyle(ChronoPressStyle())
 
@@ -372,14 +409,14 @@ struct CoachHubView: View {
                                     HStack(spacing: 4) {
                                         Image(systemName: "play.fill")
                                             .font(.system(size: 9, weight: .bold))
-                                        Text("Launch")
+                                        Text("Go")
                                             .font(.caption2.weight(.bold))
                                     }
                                     .foregroundStyle(SplitlineTheme.obsidian)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 6)
                                     .background(SplitlineTheme.volt)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                                 }
                                 .buttonStyle(ChronoPressStyle())
                             }
@@ -390,7 +427,53 @@ struct CoachHubView: View {
         }
     }
 
-    // MARK: - 2. Station Tutorials
+    @ViewBuilder
+    private func sessionVisualEmblem(item: CoachSessionItem) -> some View {
+        if let station = item.drillStation {
+            let hasVariation = appState.profile.equipmentProfile != .officialHyrox || !appState.profile.activeJointFlags.isEmpty
+            if hasVariation {
+                let swap = EquipmentSwapEngine.swap(
+                    for: station,
+                    equipment: appState.profile.equipmentProfile,
+                    division: appState.profile.division,
+                    useMetric: appState.profile.useMetricUnits,
+                    activeJoints: appState.profile.activeJointFlags
+                )
+                VariationMiniDiagramBadge(pattern: swap.movementPattern, isJointModified: swap.isJointModified)
+            } else {
+                let guide = StationVisualGuideEngine.guide(
+                    for: station,
+                    division: appState.profile.division,
+                    useMetric: appState.profile.useMetricUnits
+                )
+                Image(guide.assetName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 48, height: 48)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(SplitlineTheme.hairlineStrong, lineWidth: 0.75)
+                    )
+            }
+        } else {
+            let icon = item.focusTag.localizedCaseInsensitiveContains("RUN") ? "figure.run" : "flame.fill"
+            let tint = item.focusTag.localizedCaseInsensitiveContains("RUN") ? SplitlineTheme.cyan : SplitlineTheme.amber
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(tint)
+                .frame(width: 48, height: 48)
+                .background(tint.opacity(0.14))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(tint.opacity(0.32), lineWidth: 0.75)
+                )
+        }
+    }
+
+    // MARK: - 2. Visual Station Gallery
 
     private var stationTutorialsSection: some View {
         let tutorials = BeginnerAcademyEngine.stationTutorials(
@@ -398,124 +481,68 @@ struct CoachHubView: View {
             useMetric: appState.profile.useMetricUnits
         )
         let masteredCount = tutorials.filter { appState.completedLessonIDs.contains($0.id) }.count
+        let hasVariation = appState.profile.equipmentProfile != .officialHyrox || !appState.profile.activeJointFlags.isEmpty
 
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 14) {
             ChronoPanel(elevated: true) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        MicroLabel("OFFICIAL STATION FORM MASTERY", color: SplitlineTheme.volt)
-                        Spacer()
-                        Text("\(masteredCount)/\(tutorials.count) MASTERED")
-                            .font(SplitlineTheme.chronoDigits(11, weight: .bold))
-                            .foregroundStyle(masteredCount == tutorials.count ? SplitlineTheme.mint : SplitlineTheme.volt)
-                    }
+                HStack(spacing: 14) {
+                    AnimatedProgressRing(
+                        progress: Double(masteredCount) / Double(max(1, tutorials.count)),
+                        tint: SplitlineTheme.mint,
+                        size: 62,
+                        lineWidth: 6,
+                        centerText: "\(masteredCount)/\(tutorials.count)"
+                    )
 
-                    GeometryReader { geo in
-                        let frac = Double(masteredCount) / Double(max(1, tutorials.count))
-                        ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.08))
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(SplitlineTheme.volt)
-                                .frame(width: max(6, geo.size.width * frac))
-                        }
+                    VStack(alignment: .leading, spacing: 4) {
+                        MicroLabel("STATION FORM GALLERY", color: SplitlineTheme.volt)
+                        Text("\(appState.profile.division.displayName) · \(appState.profile.equipmentProfile.shortBadge)")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                        Text("Tap any card for interactive pins, auto-playing form demos & gym swaps.")
+                            .font(.caption)
+                            .foregroundStyle(SplitlineTheme.slate)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .frame(height: 6)
-
-                    Text("Tap any station for division weights (\(appState.profile.division.displayName)), 3-step technique, judge no-rep rules, and a scaled drill.")
-                        .font(.caption)
-                        .foregroundStyle(SplitlineTheme.slate)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            ForEach(tutorials) { tutorial in
-                let isMastered = appState.completedLessonIDs.contains(tutorial.id)
-                let guide = StationVisualGuideEngine.guide(
-                    for: tutorial.station,
-                    division: appState.profile.division,
-                    useMetric: appState.profile.useMetricUnits
-                )
-                Button {
-                    appState.selectedTutorial = tutorial
-                } label: {
-                    ChronoPanel {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(spacing: 8) {
-                                Text(tutorial.officialSpec)
-                                    .font(SplitlineTheme.chronoDigits(11, weight: .bold))
-                                    .foregroundStyle(SplitlineTheme.ember)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .background(SplitlineTheme.ember.opacity(0.15))
-                                    .clipShape(RoundedRectangle(cornerRadius: 5))
-                                    .lineLimit(1)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(tutorials) { tutorial in
+                    let isMastered = appState.completedLessonIDs.contains(tutorial.id)
+                    let guide = StationVisualGuideEngine.guide(
+                        for: tutorial.station,
+                        division: appState.profile.division,
+                        useMetric: appState.profile.useMetricUnits
+                    )
+                    let swap = hasVariation
+                        ? EquipmentSwapEngine.swap(
+                            for: tutorial.station,
+                            equipment: appState.profile.equipmentProfile,
+                            division: appState.profile.division,
+                            useMetric: appState.profile.useMetricUnits,
+                            activeJoints: appState.profile.activeJointFlags
+                        )
+                        : nil
 
-                                Spacer()
-
-                                if isMastered {
-                                    Label("MASTERED", systemImage: "checkmark.seal.fill")
-                                        .font(.caption2.weight(.bold))
-                                        .foregroundStyle(SplitlineTheme.mint)
-                                        .lineLimit(1)
-                                } else {
-                                    Text(tutorial.difficultyBadge)
-                                        .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                                        .foregroundStyle(SplitlineTheme.cyan)
-                                        .lineLimit(1)
-                                }
-                            }
-
-                            let hasVariation = appState.profile.equipmentProfile != .officialHyrox || !appState.profile.activeJointFlags.isEmpty
-                            let swap = hasVariation
-                                ? EquipmentSwapEngine.swap(
-                                    for: tutorial.station,
-                                    equipment: appState.profile.equipmentProfile,
-                                    division: appState.profile.division,
-                                    useMetric: appState.profile.useMetricUnits,
-                                    activeJoints: appState.profile.activeJointFlags
-                                )
-                                : nil
-
-                            HStack(spacing: 12) {
-                                if let swap {
-                                    VariationMiniDiagramBadge(
-                                        pattern: swap.movementPattern,
-                                        isJointModified: swap.isJointModified
-                                    )
-                                } else {
-                                    StationThumbnailBadge(guide: guide, orderNumber: tutorial.orderNumber)
-                                }
-
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(tutorial.station.displayName)
-                                        .font(.subheadline.weight(.bold))
-                                        .foregroundStyle(SplitlineTheme.chalk)
-                                    Text(tutorial.beginnerPacingRule)
-                                        .font(.caption)
-                                        .foregroundStyle(SplitlineTheme.slate)
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.leading)
-                                    if let swap {
-                                        Text("\(swap.isJointModified ? "Joint-Safe: " : "Gym Swap: ")\(swap.substituteTitle)")
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(SplitlineTheme.mint)
-                                            .lineLimit(1)
-                                    }
-                                }
-                                Spacer(minLength: 4)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(SplitlineTheme.slate)
-                            }
-                        }
+                    Button {
+                        appState.selectedTutorial = tutorial
+                    } label: {
+                        StationHeroBannerCard(
+                            tutorial: tutorial,
+                            guide: guide,
+                            swap: swap,
+                            isMastered: isMastered,
+                            compactCarousel: false
+                        )
                     }
+                    .buttonStyle(ChronoPressStyle())
                 }
-                .buttonStyle(ChronoPressStyle())
             }
         }
     }
 
-    // MARK: - 3. HYROX 101, Estimator, Rules Self-Check & Milestones
+    // MARK: - 3. Play & Learn (Interactive Map, Swipeable Cards & Judge Game)
 
     private var hyrox101Section: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -527,11 +554,255 @@ struct CoachHubView: View {
                     .stationTutorials(for: appState.profile.division, useMetric: appState.profile.useMetricUnits)
                     .first(where: { $0.station == station })
             }
+
+            swipeableFoundationsDeck
+
+            spotTheJudgeCallGame
+
             doublesPlannerCard
+
             firstRaceEstimatorCard
-            foundationsLessonsCard
-            rulesSelfCheckCard
+
             milestonesCard
+        }
+    }
+
+    private var swipeableFoundationsDeck: some View {
+        let lessons = BeginnerAcademyEngine.foundationsLessons()
+        let doneCount = lessons.filter { appState.completedLessonIDs.contains($0.id) }.count
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                MicroLabel("SWIPEABLE RACE GUIDES", color: SplitlineTheme.cyan)
+                Spacer()
+                Text("\(doneCount)/\(lessons.count) CHECKED")
+                    .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                    .foregroundStyle(doneCount == lessons.count ? SplitlineTheme.mint : SplitlineTheme.cyan)
+            }
+
+            TabView {
+                ForEach(lessons) { lesson in
+                    let isDone = appState.completedLessonIDs.contains(lesson.id)
+                    let emblem = lessonEmblem(code: lesson.code)
+
+                    ChronoPanel(elevated: true, padding: 14) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 10) {
+                                Image(systemName: emblem.icon)
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(SplitlineTheme.obsidian)
+                                    .frame(width: 36, height: 36)
+                                    .background(emblem.tint)
+                                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(lesson.title)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(SplitlineTheme.chalk)
+                                        .lineLimit(1)
+                                    Text("\(lesson.readMinutes) min · \(lesson.subtitle)")
+                                        .font(.caption2)
+                                        .foregroundStyle(SplitlineTheme.slate)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer(minLength: 4)
+
+                                Button {
+                                    let wasDone = isDone
+                                    withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.72)) {
+                                        appState.toggleLessonCompleted(lesson.id)
+                                        if !wasDone {
+                                            celebrationTrigger += 1
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: isDone ? "checkmark.circle.fill" : "checkmark")
+                                            .font(.caption2.weight(.bold))
+                                        Text(isDone ? "Done" : "Got It")
+                                            .font(.caption2.weight(.bold))
+                                    }
+                                    .foregroundStyle(isDone ? SplitlineTheme.obsidian : SplitlineTheme.volt)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(isDone ? SplitlineTheme.mint : SplitlineTheme.volt.opacity(0.14))
+                                    .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(Array(lesson.bulletTakeaways.prefix(2)), id: \.self) { point in
+                                    HStack(alignment: .top, spacing: 7) {
+                                        Circle()
+                                            .fill(emblem.tint)
+                                            .frame(width: 5, height: 5)
+                                            .padding(.top, 5)
+                                        Text(point)
+                                            .font(.caption)
+                                            .foregroundStyle(SplitlineTheme.chalk.opacity(0.92))
+                                            .lineLimit(2)
+                                    }
+                                }
+                            }
+
+                            Spacer(minLength: 0)
+
+                            Text("TIP: \(lesson.proTip)")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(SplitlineTheme.volt)
+                                .lineLimit(2)
+                                .padding(9)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(SplitlineTheme.volt.opacity(0.09))
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                    .padding(.bottom, 30)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .always))
+            .frame(height: 258)
+        }
+    }
+
+    private func lessonEmblem(code: String) -> (icon: String, tint: Color) {
+        switch code {
+        case "01": ("repeat", SplitlineTheme.cyan)
+        case "02": ("arrow.triangle.turn.up.right.diamond.fill", SplitlineTheme.amber)
+        case "03": ("gauge.with.dots.needle.67percent", SplitlineTheme.volt)
+        default: ("checkmark.shield.fill", SplitlineTheme.mint)
+        }
+    }
+
+    private var spotTheJudgeCallGame: some View {
+        let questions = BeginnerAcademyEngine.rulesCheckQuestions()
+        let safeIndex = questions.isEmpty ? 0 : max(0, min(questions.count - 1, activeCallIndex))
+        let passed = appState.completedQuizIDs.count
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                MicroLabel("SPOT THE JUDGE CALL", color: SplitlineTheme.amber)
+                Spacer()
+                Text("\(passed)/\(questions.count) CLEARED")
+                    .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                    .foregroundStyle(passed == questions.count ? SplitlineTheme.mint : SplitlineTheme.amber)
+            }
+
+            if !questions.isEmpty {
+                let q = questions[safeIndex]
+                let chosen = selectedAnswers[q.id]
+                let alreadyCleared = appState.completedQuizIDs.contains(q.id)
+
+                ChronoPanel(elevated: true) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            StatusBadge(text: q.stationLabel, tint: SplitlineTheme.cyan)
+                            Spacer()
+                            HStack(spacing: 5) {
+                                ForEach(0..<questions.count, id: \.self) { idx in
+                                    let isCleared = appState.completedQuizIDs.contains(questions[idx].id)
+                                    Button {
+                                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+                                            activeCallIndex = idx
+                                        }
+                                    } label: {
+                                        Circle()
+                                            .fill(idx == safeIndex ? SplitlineTheme.volt : (isCleared ? SplitlineTheme.mint : SplitlineTheme.hairlineStrong))
+                                            .frame(width: idx == safeIndex ? 9 : 6, height: idx == safeIndex ? 9 : 6)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        Text(q.question)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        VStack(spacing: 7) {
+                            ForEach(Array(q.options.enumerated()), id: \.offset) { idx, option in
+                                let isChosen = chosen == idx
+                                let isCorrect = idx == q.correctIndex
+                                let highlightColor: Color = {
+                                    guard let chosen else { return SplitlineTheme.hairline }
+                                    if isCorrect { return SplitlineTheme.mint }
+                                    if chosen == idx { return SplitlineTheme.ember }
+                                    return SplitlineTheme.hairline
+                                }()
+
+                                Button {
+                                    withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.78)) {
+                                        selectedAnswers[q.id] = idx
+                                        if idx == q.correctIndex {
+                                            let wasCleared = appState.completedQuizIDs.contains(q.id)
+                                            appState.markQuizPassed(q.id)
+                                            if !wasCleared {
+                                                celebrationTrigger += 1
+                                            }
+                                        }
+                                    }
+                                } label: {
+                                    HStack(alignment: .center, spacing: 8) {
+                                        Image(systemName: isChosen ? (isCorrect ? "checkmark.circle.fill" : "xmark.circle.fill") : "circle")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(isChosen ? highlightColor : SplitlineTheme.slate)
+                                        Text(option)
+                                            .font(.caption.weight(.medium))
+                                            .foregroundStyle(SplitlineTheme.chalk)
+                                            .multilineTextAlignment(.leading)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Spacer()
+                                    }
+                                    .padding(10)
+                                    .background(SplitlineTheme.surfaceInset)
+                                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .strokeBorder(highlightColor, lineWidth: isChosen || (chosen != nil && isCorrect) ? 1.1 : 0.6)
+                                    )
+                                }
+                                .buttonStyle(ChronoPressStyle())
+                            }
+                        }
+
+                        if chosen != nil || alreadyCleared {
+                            HStack(spacing: 10) {
+                                Text(q.explanation)
+                                    .font(.caption2)
+                                    .foregroundStyle(SplitlineTheme.mint)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 4)
+                                Button {
+                                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                                        activeCallIndex = (safeIndex + 1) % questions.count
+                                    }
+                                } label: {
+                                    HStack(spacing: 3) {
+                                        Text("Next")
+                                            .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 9, weight: .bold))
+                                    }
+                                    .foregroundStyle(SplitlineTheme.obsidian)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(SplitlineTheme.volt)
+                                    .clipShape(Capsule())
+                                }
+                                .buttonStyle(ChronoPressStyle())
+                            }
+                            .padding(10)
+                            .background(SplitlineTheme.mint.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                }
+                .id(q.id)
+                .transition(.opacity)
+            }
         }
     }
 
@@ -553,10 +824,10 @@ struct CoachHubView: View {
                         Text("Doubles Partner Planner")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
-                        Text("Split all 8 stations by strength, set transition handoffs & export your Game Plan card.")
+                        Text("Split all 8 stations & export your Game Plan card.")
                             .font(.caption)
                             .foregroundStyle(SplitlineTheme.slate)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .lineLimit(2)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -591,6 +862,7 @@ struct CoachHubView: View {
                         .font(SplitlineTheme.heroDigits(36))
                         .monospacedDigit()
                         .foregroundStyle(SplitlineTheme.volt)
+                        .contentTransition(.numericText())
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text("8×1KM RUN PACE")
@@ -599,6 +871,7 @@ struct CoachHubView: View {
                         Text(SplitlineFormatters.formatPace(estimate.projectedRun1kmSeconds, useMetric: appState.profile.useMetricUnits))
                             .font(SplitlineTheme.chronoDigits(13, weight: .bold))
                             .foregroundStyle(SplitlineTheme.cyan)
+                            .contentTransition(.numericText())
                     }
                 }
 
@@ -611,9 +884,11 @@ struct CoachHubView: View {
                         Text(SplitlineFormatters.formatClock(fiveKMinutes * 60.0))
                             .font(SplitlineTheme.chronoDigits(13, weight: .bold))
                             .foregroundStyle(SplitlineTheme.chalk)
+                            .contentTransition(.numericText())
                     }
                     Slider(value: $fiveKMinutes, in: 17...40, step: 0.5)
                         .tint(SplitlineTheme.volt)
+                        .sensoryFeedback(.selection, trigger: Int(fiveKMinutes * 2))
                 }
 
                 HStack(spacing: 6) {
@@ -635,175 +910,8 @@ struct CoachHubView: View {
                     }
                 }
 
-                Text(estimate.rationale)
-                    .font(.caption)
-                    .foregroundStyle(SplitlineTheme.slate)
-                    .fixedSize(horizontal: false, vertical: true)
-
                 HardwareVoltButton(title: "Apply Goal to My Race Plan", systemImage: "scope") {
                     appState.applyEstimatedGoal(estimate)
-                }
-            }
-        }
-    }
-
-    private var foundationsLessonsCard: some View {
-        let lessons = BeginnerAcademyEngine.foundationsLessons()
-        return VStack(alignment: .leading, spacing: 10) {
-            MicroLabel("FOUNDATIONS BRIEFINGS (4 READS)")
-            ForEach(lessons) { lesson in
-                let isExpanded = expandedLessonID == lesson.id
-                let isDone = appState.completedLessonIDs.contains(lesson.id)
-                ChronoPanel {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Button {
-                            expandedLessonID = isExpanded ? nil : lesson.id
-                        } label: {
-                            HStack(spacing: 10) {
-                                Text(lesson.code)
-                                    .font(SplitlineTheme.chronoDigits(12, weight: .bold))
-                                    .foregroundStyle(SplitlineTheme.obsidian)
-                                    .frame(width: 28, height: 24)
-                                    .background(isDone ? SplitlineTheme.mint : SplitlineTheme.volt)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(lesson.title)
-                                        .font(.subheadline.weight(.bold))
-                                        .foregroundStyle(SplitlineTheme.chalk)
-                                    Text("\(lesson.readMinutes) min read · \(lesson.subtitle)")
-                                        .font(.caption2)
-                                        .foregroundStyle(SplitlineTheme.slate)
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(SplitlineTheme.slate)
-                            }
-                        }
-                        .buttonStyle(.plain)
-
-                        if isExpanded {
-                            HairlineDivider()
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(lesson.bulletTakeaways, id: \.self) { point in
-                                    HStack(alignment: .top, spacing: 8) {
-                                        Circle()
-                                            .fill(SplitlineTheme.cyan)
-                                            .frame(width: 5, height: 5)
-                                            .padding(.top, 6)
-                                        Text(point)
-                                            .font(.caption)
-                                            .foregroundStyle(SplitlineTheme.chalk)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                }
-
-                                Text("PRO TIP: \(lesson.proTip)")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(SplitlineTheme.volt)
-                                    .padding(10)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(SplitlineTheme.volt.opacity(0.09))
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-
-                                HardwareGhostButton(
-                                    title: isDone ? "Read & Completed" : "Mark Briefing Complete",
-                                    systemImage: isDone ? "checkmark.circle.fill" : "checkmark",
-                                    tint: isDone ? SplitlineTheme.mint : SplitlineTheme.volt
-                                ) {
-                                    appState.toggleLessonCompleted(lesson.id)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var rulesSelfCheckCard: some View {
-        let questions = BeginnerAcademyEngine.rulesCheckQuestions()
-        let passed = appState.completedQuizIDs.count
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                MicroLabel("RACE-LEGAL RULES CHECK")
-                Spacer()
-                Text("\(passed)/\(questions.count) CLEARED")
-                    .font(SplitlineTheme.chronoDigits(11, weight: .bold))
-                    .foregroundStyle(passed == questions.count ? SplitlineTheme.mint : SplitlineTheme.amber)
-            }
-
-            ForEach(questions) { q in
-                let chosen = selectedAnswers[q.id]
-                let alreadyCleared = appState.completedQuizIDs.contains(q.id)
-                ChronoPanel {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            MicroLabel(q.stationLabel, color: SplitlineTheme.cyan)
-                            Spacer()
-                            if alreadyCleared {
-                                Label("PASSED", systemImage: "checkmark.shield.fill")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(SplitlineTheme.mint)
-                            }
-                        }
-
-                        Text(q.question)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(SplitlineTheme.chalk)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        VStack(spacing: 6) {
-                            ForEach(Array(q.options.enumerated()), id: \.offset) { idx, option in
-                                let isChosen = chosen == idx
-                                let isCorrect = idx == q.correctIndex
-                                let highlightColor: Color = {
-                                    guard let chosen else { return SplitlineTheme.hairline }
-                                    if isCorrect { return SplitlineTheme.mint }
-                                    if chosen == idx { return SplitlineTheme.ember }
-                                    return SplitlineTheme.hairline
-                                }()
-
-                                Button {
-                                    selectedAnswers[q.id] = idx
-                                    if idx == q.correctIndex {
-                                        appState.markQuizPassed(q.id)
-                                    }
-                                } label: {
-                                    HStack(alignment: .top, spacing: 8) {
-                                        Image(systemName: isChosen ? (isCorrect ? "checkmark.circle.fill" : "xmark.circle.fill") : "circle")
-                                            .font(.caption.weight(.bold))
-                                            .foregroundStyle(isChosen ? highlightColor : SplitlineTheme.slate)
-                                            .padding(.top, 2)
-                                        Text(option)
-                                            .font(.caption)
-                                            .foregroundStyle(SplitlineTheme.chalk)
-                                            .multilineTextAlignment(.leading)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                        Spacer()
-                                    }
-                                    .padding(10)
-                                    .background(SplitlineTheme.obsidian)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .strokeBorder(highlightColor, lineWidth: isChosen || (chosen != nil && isCorrect) ? 1.0 : 0.6)
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-
-                        if chosen != nil || alreadyCleared {
-                            Text(q.explanation)
-                                .font(.caption2)
-                                .foregroundStyle(SplitlineTheme.mint)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
                 }
             }
         }
@@ -841,6 +949,10 @@ struct CoachHubView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    .overlay(
+                        RoundedRectangle(cornerRadius: SplitlineTheme.Radius.lg, style: .continuous)
+                            .strokeBorder(ms.isUnlocked ? SplitlineTheme.mint.opacity(0.45) : Color.clear, lineWidth: 0.9)
+                    )
                 }
             }
         }

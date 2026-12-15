@@ -3,10 +3,12 @@ import SplitlineCore
 
 struct RacePlanView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editingSegment: RaceSegmentPlan?
     @State private var goalSliderSeconds: Double = 4380
     @State private var showingWristband = false
     @State private var showMyGymPlan = false
+    @State private var showingSetupControls = false
 
     private var displayedPlan: RacePlan {
         showMyGymPlan ? appState.adaptedActivePlan : appState.activePlan
@@ -179,6 +181,7 @@ struct RacePlanView: View {
                 .font(SplitlineTheme.chronoDigits(13, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(tint)
+                .contentTransition(.numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
@@ -189,56 +192,91 @@ struct RacePlanView: View {
         @Bindable var state = appState
 
         return VStack(alignment: .leading, spacing: 10) {
-            Picker("Format", selection: $state.selectedFormat) {
-                ForEach(RaceFormat.allCases) { fmt in
-                    Text(fmt.shortLabel).tag(fmt)
+            Button {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.85)) {
+                    showingSetupControls.toggle()
+                }
+            } label: {
+                ChronoPanel(padding: 12) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.volt)
+
+                        Text("\(appState.selectedFormat.shortLabel) · \(appState.profile.division.shortCode) · \(appState.profile.archetype.displayName)")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+
+                        Spacer(minLength: 4)
+
+                        Text(showingSetupControls ? "Done" : "Tune")
+                            .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                        Image(systemName: showingSetupControls ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                    }
                 }
             }
-            .pickerStyle(.segmented)
-            .onChange(of: appState.selectedFormat) { _, _ in
-                appState.rebuildPlanAndLoad()
-            }
+            .buttonStyle(ChronoPressStyle())
 
-            VStack(spacing: 10) {
-                Menu {
-                    ForEach(RaceDivision.allCases) { div in
-                        Button(div.displayName) {
-                            appState.profile.division = div
+            if showingSetupControls {
+                ChronoPanel(padding: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Picker("Format", selection: $state.selectedFormat) {
+                            ForEach(RaceFormat.allCases) { fmt in
+                                Text(fmt.shortLabel).tag(fmt)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: appState.selectedFormat) { _, _ in
+                            appState.rebuildPlanAndLoad()
+                        }
+
+                        Menu {
+                            ForEach(RaceDivision.allCases) { div in
+                                Button(div.displayName) {
+                                    appState.profile.division = div
+                                    appState.rebuildPlanAndLoad()
+                                }
+                            }
+                        } label: {
+                            HStack {
+                                MicroLabel("DIVISION")
+                                Spacer()
+                                Text(appState.profile.division.displayName)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(SplitlineTheme.chalk)
+                                Text("· \(appState.profile.division.stationSpec(for: .sledPush, useMetric: appState.profile.useMetricUnits))")
+                                    .font(.caption)
+                                    .foregroundStyle(SplitlineTheme.slate)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(SplitlineTheme.volt)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .background(SplitlineTheme.surfaceInset)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(SplitlineTheme.hairline, lineWidth: 0.75))
+                        }
+
+                        MicroLabel("PACING STYLE")
+
+                        Picker("Archetype", selection: $state.profile.archetype) {
+                            ForEach(AthleteArchetype.allCases) { arch in
+                                Text(arch.displayName).tag(arch)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: appState.profile.archetype) { _, _ in
                             appState.rebuildPlanAndLoad()
                         }
                     }
-                } label: {
-                    HStack {
-                        MicroLabel("DIVISION")
-                        Spacer()
-                        Text(appState.profile.division.displayName)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(SplitlineTheme.chalk)
-                        Text("· \(appState.profile.division.stationSpec(for: .sledPush, useMetric: appState.profile.useMetricUnits))")
-                            .font(.caption)
-                            .foregroundStyle(SplitlineTheme.slate)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(SplitlineTheme.volt)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
-                    .background(SplitlineTheme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(SplitlineTheme.hairline, lineWidth: 0.75))
                 }
-
-                MicroLabel("PACING STYLE (RUN VS. STATION BALANCE)")
-
-                Picker("Archetype", selection: $state.profile.archetype) {
-                    ForEach(AthleteArchetype.allCases) { arch in
-                        Text(arch.displayName).tag(arch)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: appState.profile.archetype) { _, _ in
-                    appState.rebuildPlanAndLoad()
-                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
@@ -259,24 +297,32 @@ struct RacePlanView: View {
         let hasActiveSwaps = appState.profile.equipmentProfile != .officialHyrox || !appState.profile.activeJointFlags.isEmpty
 
         return VStack(alignment: .leading, spacing: 8) {
-            if appState.guidedModeEnabled {
-                HStack(spacing: 8) {
-                    Text("BLUE Runs · ORANGE Stations · AMBER Transitions (Roxzone) · Tap any stage to adjust its target.")
-                        .font(.caption2)
-                        .foregroundStyle(SplitlineTheme.slate)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    Button("Key") {
-                        appState.showingGlossary = true
-                    }
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(SplitlineTheme.cyan)
+            HStack(spacing: 12) {
+                HStack(spacing: 4) {
+                    Circle().fill(SplitlineTheme.cyan).frame(width: 6, height: 6)
+                    Text("Run")
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(SplitlineTheme.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                HStack(spacing: 4) {
+                    Circle().fill(SplitlineTheme.ember).frame(width: 6, height: 6)
+                    Text("Station")
+                }
+                HStack(spacing: 4) {
+                    Circle().fill(SplitlineTheme.amber).frame(width: 6, height: 6)
+                    Text("Transition")
+                }
+                Spacer()
+                Button("Glossary") {
+                    appState.showingGlossary = true
+                }
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(SplitlineTheme.cyan)
             }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(SplitlineTheme.slate)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(SplitlineTheme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             HStack(spacing: 8) {
                 MicroLabel("STAGE-BY-STAGE PLAN")
@@ -354,14 +400,9 @@ struct RacePlanView: View {
                                         .stationTutorials(for: appState.profile.division, useMetric: appState.profile.useMetricUnits)
                                         .first(where: { $0.station == station })
                                 } label: {
-                                    Image(systemName: "figure.strengthtraining.traditional")
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundStyle(SplitlineTheme.cyan)
-                                        .frame(width: 28, height: 28)
-                                        .background(SplitlineTheme.cyan.opacity(0.14))
-                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    stationRowThumbnail(station: station, hasActiveSwaps: hasActiveSwaps)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(ChronoPressStyle())
                                 .accessibilityLabel("View \(seg.title) form guide")
                             }
                         }
@@ -375,6 +416,41 @@ struct RacePlanView: View {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func stationRowThumbnail(station: HybridStation, hasActiveSwaps: Bool) -> some View {
+        if showMyGymPlan && hasActiveSwaps {
+            let swap = EquipmentSwapEngine.swap(
+                for: station,
+                equipment: appState.profile.equipmentProfile,
+                division: appState.profile.division,
+                useMetric: appState.profile.useMetricUnits,
+                activeJoints: appState.profile.activeJointFlags
+            )
+            VariationMiniDiagramBadge(
+                pattern: swap.movementPattern,
+                isJointModified: swap.isJointModified
+            )
+            .scaleEffect(0.68)
+            .frame(width: 34, height: 32)
+        } else {
+            let guide = StationVisualGuideEngine.guide(
+                for: station,
+                division: appState.profile.division,
+                useMetric: appState.profile.useMetricUnits
+            )
+            Image(guide.assetName)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 44, height: 30)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(SplitlineTheme.hairlineStrong, lineWidth: 0.75)
+                )
         }
     }
 

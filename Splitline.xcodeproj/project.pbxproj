@@ -65,6 +65,7 @@
 		E74B9CE3094F0D237F27D7E0 /* SplitlineCore in Frameworks */ = {isa = PBXBuildFile; productRef = 65A9B50BF7E8C9DE607B21D5 /* SplitlineCore */; };
 		EAC25BADE0516F5AF6BFE5BB /* HealthKitManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9007C32C04E048D2679557E4 /* HealthKitManager.swift */; };
 		ED9D199C23DBC9B2DE7B26DA /* HealthspanScoreboardCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 315B9DA3DE8779C854062C0E /* HealthspanScoreboardCard.swift */; };
+		F3AD4FE903AD76C53A1C539C /* SplitlineAnimations.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44621EB2EAA6662FA42B6A4 /* SplitlineAnimations.swift */; };
 		F61360B4319337E4ECC17D23 /* SplitlineWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 58A3B1A8D466216B0311271E /* SplitlineWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		FC6F036D2F363104A9F9BF85 /* SplitlineLiveActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F626371CACA9FF127D3B3338 /* SplitlineLiveActivityView.swift */; };
 		FE899D83EDF727804B480D34 /* OnDeviceAICoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A873F1B62C40469172098A2 /* OnDeviceAICoach.swift */; };
@@ -158,6 +159,7 @@
 		9832AD85CC386C11034645EC /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
 		9F7FF78A308E96E96AAC2FF3 /* SplitlineWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SplitlineWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A3FB28E1CF78DD7D4C2C3199 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A44621EB2EAA6662FA42B6A4 /* SplitlineAnimations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitlineAnimations.swift; sourceTree = "<group>"; };
 		A70D5BC3FFD47E5D8253552C /* LogRaceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogRaceSheet.swift; sourceTree = "<group>"; };
 		A812E471065FFAAEF6F0891C /* TrainingReminderManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingReminderManager.swift; sourceTree = "<group>"; };
 		BB5C4DB3F4B71722FAE79808 /* SplitlineWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SplitlineWidgets.entitlements; sourceTree = "<group>"; };
@@ -400,6 +402,7 @@
 			isa = PBXGroup;
 			children = (
 				96374C5E9BA9AECC1E295DBC /* ChronoComponents.swift */,
+				A44621EB2EAA6662FA42B6A4 /* SplitlineAnimations.swift */,
 				2D8526779136346DF1C1D5E8 /* SplitlineTheme.swift */,
 			);
 			path = Theme;
@@ -617,6 +620,7 @@
 				E37428678CE164B991D343C9 /* RootTabView.swift in Sources */,
 				3F9F427E1D4C70BE2A369103 /* SegmentOverrideSheet.swift in Sources */,
 				BE28526290261B5ED1136EDA /* ShareSplitCardView.swift in Sources */,
+				F3AD4FE903AD76C53A1C539C /* SplitlineAnimations.swift in Sources */,
 				ABACCC82F2C90A09E7A22ED0 /* SplitlineApp.swift in Sources */,
 				78BAE33A64EB638208DC120E /* SplitlineTheme.swift in Sources */,
 				E08E1DEB2970F0E65E8787CE /* StationBenchmarksView.swift in Sources */,
@@ -710,7 +714,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = AppleApp/SplitlineWatch/SplitlineWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = QA54PKWZ5Z;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Splitline;
@@ -799,7 +803,7 @@
 				CODE_SIGN_ENTITLEMENTS = AppleApp/Splitline/Splitline.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = QA54PKWZ5Z;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AppleApp/Splitline/Info.plist;
@@ -837,7 +841,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = AppleApp/SplitlineWatch/SplitlineWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = QA54PKWZ5Z;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Splitline;
@@ -861,7 +865,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AppleApp/SplitlineWidgets/SplitlineWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = QA54PKWZ5Z;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = AppleApp/SplitlineWidgets/Info.plist;
@@ -886,7 +890,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AppleApp/SplitlineWidgets/SplitlineWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = QA54PKWZ5Z;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = AppleApp/SplitlineWidgets/Info.plist;
@@ -913,7 +917,7 @@
 				CODE_SIGN_ENTITLEMENTS = AppleApp/Splitline/Splitline.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = QA54PKWZ5Z;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AppleApp/Splitline/Info.plist;

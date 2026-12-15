@@ -7,6 +7,7 @@ import UIKit
 struct LiveRaceSessionView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let plan: RacePlan
     var autoAdvanceIntervals: Bool = false
@@ -21,6 +22,7 @@ struct LiveRaceSessionView: View {
     @State private var activeFormTutorial: StationTutorial?
     @State private var isFinishing = false
     @State private var advanceTrigger: Int = 0
+    @State private var stageBurstTrigger: Int = 0
     @State private var audioCuesEnabled: Bool = true
     @State private var voiceCoachEnabled: Bool = false
     @State private var liveAutoAdvanceEnabled: Bool = false
@@ -47,35 +49,39 @@ struct LiveRaceSessionView: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            let isCompactHeight = geo.size.height < 700
-            TimelineView(.periodic(from: .now, by: 0.2)) { timeline in
-                let segElapsed = segmentElapsed(at: timeline.date)
-                let totalElapsed = accumulatedBeforeSegment + segElapsed
-                let liveDelta = cumulativeLiveDelta(segElapsed: segElapsed)
+        ZStack {
+            GeometryReader { geo in
+                let isCompactHeight = geo.size.height < 700
+                TimelineView(.periodic(from: .now, by: 0.2)) { timeline in
+                    let segElapsed = segmentElapsed(at: timeline.date)
+                    let totalElapsed = accumulatedBeforeSegment + segElapsed
+                    let liveDelta = cumulativeLiveDelta(segElapsed: segElapsed)
 
-                VStack(spacing: isCompactHeight ? 6 : 10) {
-                    topBar(totalElapsed: totalElapsed, liveDelta: liveDelta)
-                    progressStrip
-                    projectedFinishRow(liveDelta: liveDelta)
-                    Spacer(minLength: 2)
-                    activeStageDisplay(segElapsed: segElapsed, isCompactHeight: isCompactHeight)
-                    if appState.guidedModeEnabled || currentPlanSegment.kind.stationValue != nil || currentPlanSegment.kind.isRecovery {
-                        liveCoachCueStrip
+                    VStack(spacing: isCompactHeight ? 6 : 10) {
+                        topBar(totalElapsed: totalElapsed, liveDelta: liveDelta)
+                        progressStrip
+                        projectedFinishRow(liveDelta: liveDelta)
+                        Spacer(minLength: 2)
+                        activeStageDisplay(segElapsed: segElapsed, isCompactHeight: isCompactHeight)
+                        if appState.guidedModeEnabled || currentPlanSegment.kind.stationValue != nil || currentPlanSegment.kind.isRecovery {
+                            liveCoachCueStrip
+                        }
+                        Spacer(minLength: 2)
+                        recentSplitStrip
+                        nextPreviewBar
+                        controlDeck(at: timeline.date, isCompactHeight: isCompactHeight)
                     }
-                    Spacer(minLength: 2)
-                    recentSplitStrip
-                    nextPreviewBar
-                    controlDeck(at: timeline.date, isCompactHeight: isCompactHeight)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, isCompactHeight ? 6 : 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(SplitlineTheme.pureBlack.ignoresSafeArea())
-                .onChange(of: timeline.date) { _, now in
-                    handleTimedIntervalCues(at: now)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, isCompactHeight ? 6 : 10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(SplitlineTheme.pureBlack.ignoresSafeArea())
+                    .onChange(of: timeline.date) { _, now in
+                        handleTimedIntervalCues(at: now)
+                    }
                 }
             }
+
+            CelebrationBurstView(trigger: stageBurstTrigger)
         }
         .sensoryFeedback(.impact(weight: .heavy), trigger: advanceTrigger)
         .onAppear {
@@ -234,6 +240,7 @@ struct LiveRaceSessionView: View {
 
         return VStack(spacing: isCompactHeight ? 6 : 10) {
             HStack(spacing: 8) {
+                PulsingBeacon(tint: accent, size: 7)
                 SegmentCodeBadge(kind: seg.kind)
                 Text("STAGE \(currentIndex + 1) OF \(plan.segments.count)")
                     .font(SplitlineTheme.chronoDigits(11, weight: .bold))
@@ -276,6 +283,8 @@ struct LiveRaceSessionView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
+                .id(currentIndex)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
 
             ZStack {
                 ForEach(0..<60, id: \.self) { tick in
@@ -332,9 +341,10 @@ struct LiveRaceSessionView: View {
     }
 
     private var liveCoachCueStrip: some View {
+        let station = currentPlanSegment.kind.stationValue
+        let hasSwap = appState.profile.equipmentProfile != .officialHyrox || !appState.profile.activeJointFlags.isEmpty
         let cue: String = {
-            if let station = currentPlanSegment.kind.stationValue,
-               (appState.profile.equipmentProfile != .officialHyrox || !appState.profile.activeJointFlags.isEmpty) {
+            if let station, hasSwap {
                 let swap = EquipmentSwapEngine.swap(
                     for: station,
                     equipment: appState.profile.equipmentProfile,
@@ -346,8 +356,48 @@ struct LiveRaceSessionView: View {
             }
             return BeginnerAcademyEngine.liveCoachCue(for: currentPlanSegment.kind)
         }()
-        return HStack(alignment: .top, spacing: 8) {
-            StatusBadge(text: "COACH", tint: SplitlineTheme.cyan, filled: true)
+
+        return HStack(alignment: .center, spacing: 10) {
+            if let station {
+                Button {
+                    activeFormTutorial = BeginnerAcademyEngine
+                        .stationTutorials(for: appState.profile.division, useMetric: appState.profile.useMetricUnits)
+                        .first(where: { $0.station == station })
+                } label: {
+                    if hasSwap {
+                        let swap = EquipmentSwapEngine.swap(
+                            for: station,
+                            equipment: appState.profile.equipmentProfile,
+                            division: appState.profile.division,
+                            useMetric: appState.profile.useMetricUnits,
+                            activeJoints: appState.profile.activeJointFlags
+                        )
+                        VariationMiniDiagramBadge(pattern: swap.movementPattern, isJointModified: swap.isJointModified)
+                            .scaleEffect(0.75)
+                            .frame(width: 38, height: 36)
+                    } else {
+                        let guide = StationVisualGuideEngine.guide(
+                            for: station,
+                            division: appState.profile.division,
+                            useMetric: appState.profile.useMetricUnits
+                        )
+                        Image(guide.assetName)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 48, height: 36)
+                            .clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(SplitlineTheme.cyan.opacity(0.45), lineWidth: 0.75)
+                            )
+                    }
+                }
+                .buttonStyle(.plain)
+            } else {
+                StatusBadge(text: "COACH", tint: SplitlineTheme.cyan, filled: true)
+            }
+
             Text(cue)
                 .font(.caption)
                 .foregroundStyle(SplitlineTheme.chalk.opacity(0.92))
@@ -516,7 +566,10 @@ struct LiveRaceSessionView: View {
         accumulatedBeforeSegment += actual
 
         if currentIndex + 1 < plan.segments.count {
-            currentIndex += 1
+            withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.84)) {
+                currentIndex += 1
+            }
+            stageBurstTrigger += 1
             pausedAccumulatedInSegment = 0
             currentSegmentStart = now
             isPaused = false

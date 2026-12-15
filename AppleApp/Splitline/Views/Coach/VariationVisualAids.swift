@@ -7,8 +7,10 @@ struct VariationFormVisualCard: View {
     let swap: StationEquipmentSwap
     var showCompactHeader: Bool = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phaseIndex: Int = 0
     @State private var showingMistake: Bool = false
+    @State private var isAutoPlaying: Bool = true
 
     private var activeTint: Color {
         if showingMistake { return SplitlineTheme.ember }
@@ -28,19 +30,45 @@ struct VariationFormVisualCard: View {
 
                 modeToggleBar
 
-                VariationBiomechanicsCanvas(
-                    pattern: swap.movementPattern,
-                    phaseIndex: phaseIndex,
-                    showingMistake: showingMistake,
-                    tint: activeTint
-                )
-                .frame(height: 184)
-                .background(SplitlineTheme.obsidian)
-                .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous)
-                        .strokeBorder(activeTint.opacity(0.40), lineWidth: 1)
-                )
+                ZStack(alignment: .topTrailing) {
+                    VariationBiomechanicsCanvas(
+                        pattern: swap.movementPattern,
+                        phaseIndex: phaseIndex,
+                        showingMistake: showingMistake,
+                        tint: activeTint
+                    )
+                    .frame(height: 184)
+                    .background(SplitlineTheme.obsidian)
+                    .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous)
+                            .strokeBorder(activeTint.opacity(0.40), lineWidth: 1)
+                    )
+
+                    if !showingMistake && swap.phases.count > 1 {
+                        Button {
+                            isAutoPlaying.toggle()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: isAutoPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 8.5, weight: .bold))
+                                Text(isAutoPlaying ? "LIVE DEMO" : "PAUSED")
+                                    .font(SplitlineTheme.chronoDigits(9, weight: .bold))
+                            }
+                            .foregroundStyle(isAutoPlaying ? SplitlineTheme.obsidian : SplitlineTheme.chalk)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(isAutoPlaying ? activeTint : SplitlineTheme.surfaceElevated.opacity(0.92))
+                            .clipShape(Capsule())
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(activeTint.opacity(0.45), lineWidth: 0.75)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .padding(8)
+                    }
+                }
 
                 if showingMistake {
                     mistakeDiagnosticBox
@@ -56,6 +84,17 @@ struct VariationFormVisualCard: View {
         .onChange(of: swap.id) { _, _ in
             phaseIndex = 0
             showingMistake = false
+            isAutoPlaying = true
+        }
+        .task(id: "\(swap.id)-\(isAutoPlaying)-\(showingMistake)-\(reduceMotion)") {
+            guard isAutoPlaying && !showingMistake && !reduceMotion && swap.phases.count > 1 else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { break }
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
+                    phaseIndex = (phaseIndex + 1) % max(1, swap.phases.count)
+                }
+            }
         }
         .sensoryFeedback(.selection, trigger: phaseIndex)
         .sensoryFeedback(.selection, trigger: showingMistake)
@@ -153,6 +192,7 @@ struct VariationFormVisualCard: View {
                 ForEach(Array(swap.phases.enumerated()), id: \.element.id) { idx, phase in
                     let isSelected = idx == phaseIndex
                     Button {
+                        isAutoPlaying = false
                         withAnimation(.snappy(duration: 0.2)) {
                             phaseIndex = idx
                         }

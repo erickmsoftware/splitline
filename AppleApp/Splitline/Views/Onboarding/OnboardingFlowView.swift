@@ -3,11 +3,15 @@ import SplitlineCore
 
 struct OnboardingFlowView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var step: Int = 0
+    @State private var isMovingForward: Bool = true
     @State private var goalSeconds: Double = 4680
     @State private var useSmartEstimator: Bool = true
     @State private var fiveKMinutes: Double = 25.0
     @State private var strengthBackground: StrengthBackground = .balancedGym
+    @State private var revealCelebration: Int = 0
 
     private var currentEstimate: FirstRaceEstimate {
         BeginnerAcademyEngine.estimateFirstRace(
@@ -39,26 +43,26 @@ struct OnboardingFlowView: View {
     }
 
     var body: some View {
-        @Bindable var state = appState
-
         VStack(spacing: 0) {
             topProgressBar
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                Group {
                     switch step {
                     case 0:
                         experienceStep
                     case 1:
-                        raceTargetStep(state: $state)
+                        raceTargetStep
                     case 2:
                         watchEcosystemStep
                     default:
                         blueprintPreviewStep
                     }
                 }
+                .id(step)
+                .transition(stepTransition)
                 .padding(.horizontal, 18)
-                .padding(.top, 14)
+                .padding(.top, 12)
                 .padding(.bottom, 28)
             }
 
@@ -71,12 +75,20 @@ struct OnboardingFlowView: View {
         }
     }
 
+    private var stepTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .asymmetric(
+            insertion: .move(edge: isMovingForward ? .trailing : .leading).combined(with: .opacity),
+            removal: .move(edge: isMovingForward ? .leading : .trailing).combined(with: .opacity)
+        )
+    }
+
     private var topProgressBar: some View {
         VStack(spacing: 12) {
             HStack {
                 HStack(spacing: 8) {
                     Rectangle().fill(SplitlineTheme.volt).frame(width: 3, height: 14)
-                    Text("WELCOME TO SPLITLINE")
+                    Text("SPLITLINE SETUP")
                         .font(.system(size: 12, weight: .heavy))
                         .tracking(1.6)
                         .foregroundStyle(SplitlineTheme.chalk)
@@ -85,289 +97,225 @@ struct OnboardingFlowView: View {
                 Text("0\(step + 1) / 04")
                     .font(SplitlineTheme.chronoDigits(12, weight: .bold))
                     .foregroundStyle(SplitlineTheme.volt)
+                    .contentTransition(.numericText())
             }
 
-            HStack(spacing: 6) {
-                ForEach(0..<4, id: \.self) { idx in
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(idx <= step ? SplitlineTheme.volt : Color.white.opacity(0.12))
-                        .frame(height: 3)
+            GeometryReader { geo in
+                let fraction = Double(step + 1) / 4.0
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 2.5)
+                        .fill(Color.white.opacity(0.10))
+                    RoundedRectangle(cornerRadius: 2.5)
+                        .fill(SplitlineTheme.volt)
+                        .frame(width: max(12, geo.size.width * fraction))
+                        .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.82), value: step)
                 }
             }
+            .frame(height: 4)
         }
         .padding(.horizontal, 18)
         .padding(.top, 14)
         .padding(.bottom, 8)
     }
 
-    // MARK: - Step 01: Experience & Welcome
+    // MARK: - Step 01: Pick Your Vibe
 
     private var experienceStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
+            AnimatedArenaLoopView(useMetric: appState.profile.useMetricUnits, compact: true)
+
+            VStack(alignment: .leading, spacing: 4) {
                 MicroLabel("STEP 01 · YOUR STARTING POINT", color: SplitlineTheme.volt)
-                Text("How familiar are you with HYROX?")
+                Text("Pick your hybrid training vibe.")
                     .font(.title2.weight(.bold))
                     .foregroundStyle(SplitlineTheme.chalk)
-                Text("We tailor guidance, pacing calculators, and tutorials around your experience level.")
-                    .font(.subheadline)
-                    .foregroundStyle(SplitlineTheme.slate)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
             VStack(spacing: 10) {
                 ForEach(AthleteExperienceLevel.allCases) { level in
                     let selected = appState.profile.experienceLevel == level
+                    let icon = iconForExperience(level)
+                    let tint = tintForExperience(level)
+
                     Button {
-                        appState.setExperienceLevel(level)
-                        useSmartEstimator = level.isBeginnerTier
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) {
+                            appState.setExperienceLevel(level)
+                            useSmartEstimator = level.isBeginnerTier
+                        }
                     } label: {
                         ChronoPanel(elevated: selected, padding: 14) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text(level.badge)
-                                        .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                                        .foregroundStyle(selected ? SplitlineTheme.obsidian : SplitlineTheme.cyan)
-                                        .padding(.horizontal, 7)
-                                        .padding(.vertical, 3)
-                                        .background(selected ? SplitlineTheme.volt : SplitlineTheme.cyan.opacity(0.14))
-                                        .clipShape(RoundedRectangle(cornerRadius: 5))
-                                    Spacer()
-                                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(selected ? SplitlineTheme.volt : SplitlineTheme.slateMuted)
+                            HStack(spacing: 12) {
+                                Image(systemName: icon)
+                                    .font(.system(size: 18, weight: .bold))
+                                    .foregroundStyle(selected ? SplitlineTheme.obsidian : tint)
+                                    .frame(width: 42, height: 42)
+                                    .background(selected ? SplitlineTheme.volt : tint.opacity(0.15))
+                                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(level.displayName)
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(SplitlineTheme.chalk)
+                                        Text(level.badge)
+                                            .font(SplitlineTheme.chronoDigits(9, weight: .bold))
+                                            .foregroundStyle(selected ? SplitlineTheme.volt : tint)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(tint.opacity(0.14))
+                                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                                            .lineLimit(1)
+                                    }
+
+                                    Text(level.subtitle)
+                                        .font(.caption)
+                                        .foregroundStyle(SplitlineTheme.slate)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
                                 }
 
-                                Text(level.displayName)
-                                    .font(.headline.weight(.bold))
-                                    .foregroundStyle(SplitlineTheme.chalk)
+                                Spacer(minLength: 4)
 
-                                Text(level.subtitle)
-                                    .font(.caption)
-                                    .foregroundStyle(SplitlineTheme.slate)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(selected ? SplitlineTheme.volt : SplitlineTheme.slateMuted)
                             }
                         }
                         .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            RoundedRectangle(cornerRadius: SplitlineTheme.Radius.lg, style: .continuous)
                                 .strokeBorder(selected ? SplitlineTheme.volt : Color.clear, lineWidth: 1.5)
                         )
                     }
                     .buttonStyle(ChronoPressStyle())
                 }
             }
+        }
+        .sensoryFeedback(.selection, trigger: appState.profile.experienceLevel)
+    }
 
-            if appState.profile.experienceLevel.isBeginnerTier {
-                ChronoPanel(padding: 14) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        MicroLabel("HOW HYROX WORKS", color: SplitlineTheme.cyan)
-                        HStack(spacing: 8) {
-                            quickFactChip(appState.profile.useMetricUnits ? "8 × 1 KM RUNS" : "8 × 0.62 MI RUNS", SplitlineTheme.cyan)
-                            quickFactChip("8 STATIONS", SplitlineTheme.ember)
-                            quickFactChip("ANY GYM", SplitlineTheme.mint)
-                        }
-                        Text(appState.profile.experienceLevel == .startingFresh
-                             ? "Start at your own pace with our 12-week Couch to Hybrid on-ramp, run-walk audio cues, and standard gym swaps — no official sleds needed."
-                             : "You alternate running \(appState.profile.useMetricUnits ? "1 km" : "0.62 mi") and completing a functional workout station (SkiErg, Sleds, Burpees, Row, Carries, Lunges, Wall Balls). Guided Mode walks you through every step.")
-                            .font(.caption)
-                            .foregroundStyle(SplitlineTheme.slate)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
+    private func iconForExperience(_ level: AthleteExperienceLevel) -> String {
+        switch level {
+        case .startingFresh: "leaf.fill"
+        case .firstTimer: "figure.run"
+        case .returning: "flame.fill"
+        case .competitive: "bolt.fill"
         }
     }
 
-    private func quickFactChip(_ text: String, _ tint: Color) -> some View {
-        Text(text)
-            .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-            .foregroundStyle(tint)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-            .background(tint.opacity(0.14))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+    private func tintForExperience(_ level: AthleteExperienceLevel) -> Color {
+        switch level {
+        case .startingFresh: SplitlineTheme.mint
+        case .firstTimer: SplitlineTheme.cyan
+        case .returning: SplitlineTheme.amber
+        case .competitive: SplitlineTheme.ember
+        }
     }
 
-    // MARK: - Step 02: Division, Race Timing & Smart Goal
+    // MARK: - Step 02: Where You Train & Target Pace
 
-    private func raceTargetStep(state: Bindable<AppState>) -> some View {
+    private var raceTargetStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                MicroLabel("STEP 02 · RACE GOAL & DIVISION", color: SplitlineTheme.volt)
-                Text("Choose your race setup.")
+            VStack(alignment: .leading, spacing: 4) {
+                MicroLabel("STEP 02 · SETUP & TARGET", color: SplitlineTheme.volt)
+                Text("Gym gear & finish goal.")
                     .font(.title2.weight(.bold))
                     .foregroundStyle(SplitlineTheme.chalk)
-                Text("Not sure what goal time to pick? Use our 5K estimator—no guesswork needed.")
-                    .font(.subheadline)
-                    .foregroundStyle(SplitlineTheme.slate)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            ChronoPanel {
-                VStack(alignment: .leading, spacing: 12) {
-                    MicroLabel("EVENT NAME")
-                    TextField("Target Race Name", text: state.profile.targetRaceName)
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(SplitlineTheme.chalk)
-                        .padding(10)
-                        .background(SplitlineTheme.obsidian)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-
-                    MicroLabel("TARGET TIMELINE")
-                    HStack(spacing: 8) {
-                        timelineQuickChip("8 Weeks Out", days: 56)
-                        timelineQuickChip("12 Weeks Out", days: 84)
-                        timelineQuickChip("Just Training", days: 42)
-                    }
-
-                    HStack {
-                        MicroLabel("DIVISION")
-                        Spacer()
-                        if appState.profile.experienceLevel.isBeginnerTier {
-                            Text("OPEN RECOMMENDED FOR 1ST RACE")
-                                .font(SplitlineTheme.chronoDigits(9, weight: .bold))
-                                .foregroundStyle(SplitlineTheme.mint)
-                        }
-                    }
-
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                        ForEach(RaceDivision.allCases) { div in
-                            let selected = appState.profile.division == div
-                            let isDoubles = div == .doublesMen || div == .doublesWomen || div == .doublesMixed
-                            let isPro = div == .proMen || div == .proWomen
-                            Button {
-                                appState.profile.division = div
-                            } label: {
-                                VStack(spacing: 2) {
-                                    Text(div.displayName)
-                                        .font(.caption.weight(.bold))
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.85)
-                                        .foregroundStyle(selected ? SplitlineTheme.obsidian : SplitlineTheme.chalk)
-                                    Text(isPro ? "Heavy Pro Weights" : (isDoubles ? "Split With Partner" : "Standard Weights"))
-                                        .font(.system(size: 9.5, weight: .medium))
-                                        .foregroundStyle(selected ? SplitlineTheme.obsidian.opacity(0.75) : SplitlineTheme.slate)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 9)
-                                .background(selected ? SplitlineTheme.volt : SplitlineTheme.obsidian)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .strokeBorder(selected ? SplitlineTheme.volt : SplitlineTheme.hairline, lineWidth: 0.75)
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-
-            ChronoPanel {
+            ChronoPanel(padding: 14) {
                 VStack(alignment: .leading, spacing: 10) {
                     MicroLabel("WHERE DO YOU TRAIN?", color: SplitlineTheme.mint)
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                         ForEach(GymEquipmentProfile.allCases) { gym in
                             let selected = appState.profile.equipmentProfile == gym
                             Button {
-                                appState.setEquipmentProfile(gym)
+                                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                                    appState.setEquipmentProfile(gym)
+                                }
                             } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: gym.systemImage)
-                                            .font(.caption.weight(.bold))
+                                HStack(spacing: 8) {
+                                    Image(systemName: gym.systemImage)
+                                        .font(.system(size: 15, weight: .bold))
+                                        .foregroundStyle(selected ? SplitlineTheme.obsidian : SplitlineTheme.mint)
+                                        .frame(width: 30, height: 30)
+                                        .background(selected ? Color.black.opacity(0.14) : SplitlineTheme.mint.opacity(0.14))
+                                        .clipShape(RoundedRectangle(cornerRadius: 7))
+
+                                    VStack(alignment: .leading, spacing: 1) {
                                         Text(gym.shortBadge)
                                             .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
+                                            .foregroundStyle(selected ? SplitlineTheme.obsidian : SplitlineTheme.chalk)
+                                        Text(gym.displayName)
+                                            .font(.caption2.weight(.semibold))
+                                            .foregroundStyle(selected ? SplitlineTheme.obsidian.opacity(0.8) : SplitlineTheme.slate)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.8)
                                     }
-                                    .foregroundStyle(selected ? SplitlineTheme.obsidian : SplitlineTheme.chalk)
-                                    Text(gym.displayName)
-                                        .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(selected ? SplitlineTheme.obsidian.opacity(0.85) : SplitlineTheme.slate)
-                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(10)
-                                .background(selected ? SplitlineTheme.mint : SplitlineTheme.obsidian)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .background(selected ? SplitlineTheme.mint : SplitlineTheme.surfaceInset)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
+                                    RoundedRectangle(cornerRadius: 10)
                                         .strokeBorder(selected ? SplitlineTheme.mint : SplitlineTheme.hairline, lineWidth: 0.75)
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(ChronoPressStyle())
                         }
                     }
                 }
             }
+            .sensoryFeedback(.selection, trigger: appState.profile.equipmentProfile)
 
-            ChronoPanel {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        MicroLabel("YOUR STATS & GOAL (TAILORS FUEL & PACING)", color: SplitlineTheme.cyan)
-                        Spacer()
-                        Picker("Units", selection: state.profile.useMetricUnits) {
-                            Text("KM/KG").tag(true)
-                            Text("MI/LB").tag(false)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 120)
-                    }
-
-                    Picker("Mode", selection: state.profile.trainingMode) {
-                        ForEach(TrainingMode.allCases) { m in
-                            Text(m.shortBadge).tag(m)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-
-                    Text(appState.profile.trainingMode.subtitle)
-                        .font(.caption2)
-                        .foregroundStyle(SplitlineTheme.slate)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Height")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(SplitlineTheme.slate)
-                            Spacer()
-                            Text(appState.profile.formattedHeight)
-                                .font(SplitlineTheme.chronoDigits(12, weight: .bold))
-                                .foregroundStyle(SplitlineTheme.chalk)
-                        }
-                        Slider(value: state.profile.heightCm, in: 145...210, step: 1)
-                            .tint(SplitlineTheme.chalk)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("Weight")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(SplitlineTheme.slate)
-                            Spacer()
-                            Text(appState.profile.formattedWeight)
-                                .font(SplitlineTheme.chronoDigits(12, weight: .bold))
-                                .foregroundStyle(SplitlineTheme.cyan)
-                        }
-                        Slider(value: state.profile.weightKg, in: 45...130, step: 0.5)
-                            .tint(SplitlineTheme.cyan)
-                    }
-
-                    Stepper("Age (\(appState.profile.ageYears) yrs)", value: state.profile.ageYears, in: 16...80)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(SplitlineTheme.slate)
-                }
-            }
-
-            ChronoPanel(elevated: true) {
+            ChronoPanel(elevated: true, padding: 14) {
                 VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        MicroLabel("DIVISION", color: SplitlineTheme.cyan)
+                        Spacer()
+                        Text(appState.profile.division.stationSpec(for: .sledPush, useMetric: appState.profile.useMetricUnits))
+                            .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.slate)
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(RaceDivision.allCases) { div in
+                                let selected = appState.profile.division == div
+                                Button {
+                                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
+                                        appState.profile.division = div
+                                    }
+                                } label: {
+                                    Text(div.displayName)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(selected ? SplitlineTheme.obsidian : SplitlineTheme.chalk)
+                                        .padding(.horizontal, 11)
+                                        .padding(.vertical, 7)
+                                        .background(selected ? SplitlineTheme.volt : SplitlineTheme.surfaceInset)
+                                        .clipShape(Capsule())
+                                        .overlay(
+                                            Capsule()
+                                                .strokeBorder(selected ? SplitlineTheme.volt : SplitlineTheme.hairline, lineWidth: 0.75)
+                                        )
+                                }
+                                .buttonStyle(ChronoPressStyle())
+                            }
+                        }
+                    }
+
+                    HairlineDivider()
+
                     HStack(spacing: 6) {
                         goalModePill("Estimate From 5K", active: useSmartEstimator) {
-                            useSmartEstimator = true
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                                useSmartEstimator = true
+                            }
                         }
                         goalModePill("Custom Finish Time", active: !useSmartEstimator) {
-                            useSmartEstimator = false
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                                useSmartEstimator = false
+                            }
                         }
                     }
 
@@ -375,11 +323,12 @@ struct OnboardingFlowView: View {
                         let est = currentEstimate
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 2) {
-                                MicroLabel("ESTIMATED FIRST FINISH", color: SplitlineTheme.volt)
+                                MicroLabel("PROJECTED FINISH", color: SplitlineTheme.volt)
                                 Text(SplitlineFormatters.formatClock(est.estimatedFinishSeconds, alwaysIncludeHours: true))
-                                    .font(SplitlineTheme.heroDigits(40))
+                                    .font(SplitlineTheme.heroDigits(38))
                                     .monospacedDigit()
                                     .foregroundStyle(SplitlineTheme.volt)
+                                    .contentTransition(.numericText())
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
@@ -387,21 +336,24 @@ struct OnboardingFlowView: View {
                                 Text(SplitlineFormatters.formatPace(est.projectedRun1kmSeconds, useMetric: appState.profile.useMetricUnits))
                                     .font(SplitlineTheme.chronoDigits(13, weight: .bold))
                                     .foregroundStyle(SplitlineTheme.cyan)
+                                    .contentTransition(.numericText())
                             }
                         }
 
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text("Your Comfortable 5K Time")
+                                Text("5K Run Time")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(SplitlineTheme.slate)
                                 Spacer()
                                 Text(SplitlineFormatters.formatClock(fiveKMinutes * 60.0))
                                     .font(SplitlineTheme.chronoDigits(13, weight: .bold))
                                     .foregroundStyle(SplitlineTheme.chalk)
+                                    .contentTransition(.numericText())
                             }
                             Slider(value: $fiveKMinutes, in: 18...40, step: 0.5)
                                 .tint(SplitlineTheme.volt)
+                                .sensoryFeedback(.selection, trigger: Int(fiveKMinutes * 2))
                         }
 
                         HStack(spacing: 6) {
@@ -415,7 +367,7 @@ struct OnboardingFlowView: View {
                                         .foregroundStyle(selected ? SplitlineTheme.obsidian : SplitlineTheme.chalk)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 8)
-                                        .background(selected ? SplitlineTheme.cyan : SplitlineTheme.obsidian)
+                                        .background(selected ? SplitlineTheme.cyan : SplitlineTheme.surfaceInset)
                                         .clipShape(RoundedRectangle(cornerRadius: 7))
                                 }
                                 .buttonStyle(.plain)
@@ -424,9 +376,10 @@ struct OnboardingFlowView: View {
                     } else {
                         MicroLabel("GOAL FINISH TIME", color: SplitlineTheme.volt)
                         Text(SplitlineFormatters.formatClock(goalSeconds, alwaysIncludeHours: goalSeconds >= 3600))
-                            .font(SplitlineTheme.heroDigits(44))
+                            .font(SplitlineTheme.heroDigits(42))
                             .monospacedDigit()
                             .foregroundStyle(SplitlineTheme.chalk)
+                            .contentTransition(.numericText())
 
                         Slider(value: $goalSeconds, in: 3420...6900, step: 30)
                             .tint(SplitlineTheme.volt)
@@ -436,36 +389,18 @@ struct OnboardingFlowView: View {
                             }
 
                         HStack {
-                            Text("57:00 ELITE")
+                            Text("57:00 FAST")
                             Spacer()
-                            Text("1:15:00 SUB-75")
+                            Text("1:15:00 TARGET")
                             Spacer()
                             Text("1:55:00 FINISH")
                         }
-                        .font(SplitlineTheme.chronoDigits(10))
+                        .font(SplitlineTheme.chronoDigits(9.5))
                         .foregroundStyle(SplitlineTheme.slate)
                     }
                 }
             }
         }
-    }
-
-    private func timelineQuickChip(_ title: String, days: Int) -> some View {
-        let isNear = abs(appState.profile.daysToRace - days) <= 3
-        return Button {
-            appState.profile.targetRaceDate = Calendar.current.date(byAdding: .day, value: days, to: Date()) ?? Date()
-        } label: {
-            Text(title)
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(isNear ? SplitlineTheme.obsidian : SplitlineTheme.chalk)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(isNear ? SplitlineTheme.cyan : SplitlineTheme.obsidian)
-                .clipShape(RoundedRectangle(cornerRadius: 7))
-        }
-        .buttonStyle(.plain)
     }
 
     private func goalModePill(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
@@ -476,219 +411,198 @@ struct OnboardingFlowView: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
-                .background(active ? SplitlineTheme.volt : SplitlineTheme.obsidian)
+                .background(active ? SplitlineTheme.volt : SplitlineTheme.surfaceInset)
                 .clipShape(RoundedRectangle(cornerRadius: 7))
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: - Step 03: Phone or Watch Hardware
+    // MARK: - Step 03: Your Gear
 
     private var watchEcosystemStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                MicroLabel("STEP 03 · PHONE OR WATCH", color: SplitlineTheme.volt)
-                Text("How will you time workouts?")
+            VStack(alignment: .leading, spacing: 4) {
+                MicroLabel("STEP 03 · YOUR GEAR", color: SplitlineTheme.volt)
+                Text("How will you time sessions?")
                     .font(.title2.weight(.bold))
                     .foregroundStyle(SplitlineTheme.chalk)
-                Text("Use your Apple Watch, Garmin watch, or just your iPhone with Live Stage Cues—you can change this anytime.")
-                    .font(.subheadline)
-                    .foregroundStyle(SplitlineTheme.slate)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
             VStack(spacing: 10) {
-                ecosystemTile(
+                gearTile(
                     pref: .iPhoneOnly,
-                    title: "iPhone Only (No Watch Needed)",
-                    subtitle: "Full screen Live Timer + Guided Form Cues",
-                    bullets: [
-                        "Hands-free voice coach announces stage transitions & target pace",
-                        "Instant post-workout debrief & beginner training streak tracking"
-                    ],
-                    badge: "GREAT FOR BEGINNERS"
+                    icon: "iphone",
+                    tint: SplitlineTheme.mint,
+                    title: "iPhone Only",
+                    tagline: "Hands-free voice timer & form guides on screen"
                 )
-
-                ecosystemTile(
-                    pref: .both,
-                    title: "Apple Watch + Garmin",
-                    subtitle: "Dual-watch training & race-day coverage",
-                    bullets: [
-                        "Push split targets to watchOS via WatchConnectivity",
-                        "Send compact JSON plan packets & parse Garmin .FIT laps"
-                    ],
-                    badge: "DUAL ECOSYSTEM"
-                )
-
-                ecosystemTile(
-                    pref: .garmin,
-                    title: "Garmin Connect IQ",
-                    subtitle: "Forerunner, Fenix, Epix & Venu AMOLED",
-                    bullets: [
-                        "Physical LAP button stage advances for sweaty/chalky hands",
-                        "Custom FIT fields for Roxzone Total & Compromised Drift"
-                    ],
-                    badge: "PHYSICAL BUTTONS"
-                )
-
-                ecosystemTile(
+                gearTile(
                     pref: .appleWatch,
+                    icon: "applewatch",
+                    tint: SplitlineTheme.cyan,
                     title: "Apple Watch / Ultra",
-                    subtitle: "Standalone watchOS 11 + Apple Health",
-                    bullets: [
-                        "Live HKWorkoutSession HR zones & Action-Button friendly HUD",
-                        "Automatic Apple Health HRV & 7-day concurrent load sync"
-                    ],
-                    badge: "WATCHOS 11"
+                    tagline: "Live heart-rate zones, haptics & Apple Health sync"
+                )
+                gearTile(
+                    pref: .garmin,
+                    icon: "figure.run.circle.fill",
+                    tint: SplitlineTheme.amber,
+                    title: "Garmin Connect IQ",
+                    tagline: "Physical LAP-button splits & .FIT telemetry import"
+                )
+                gearTile(
+                    pref: .both,
+                    icon: "applewatch.radiowaves.left.and.right",
+                    tint: SplitlineTheme.volt,
+                    title: "Apple Watch + Garmin",
+                    tagline: "Full dual-watch pacing sync & backup coverage"
                 )
             }
         }
+        .sensoryFeedback(.selection, trigger: appState.profile.watchEcosystem)
     }
 
-    private func ecosystemTile(
+    private func gearTile(
         pref: WatchEcosystemPreference,
+        icon: String,
+        tint: Color,
         title: String,
-        subtitle: String,
-        bullets: [String],
-        badge: String
+        tagline: String
     ) -> some View {
         let selected = appState.profile.watchEcosystem == pref
         return Button {
-            appState.profile.watchEcosystem = pref
+            withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) {
+                appState.profile.watchEcosystem = pref
+            }
         } label: {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack {
-                    Text(badge)
-                        .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                        .foregroundStyle(selected ? SplitlineTheme.volt : SplitlineTheme.cyan)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background((selected ? SplitlineTheme.volt : SplitlineTheme.cyan).opacity(0.14))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                    Spacer()
+            ChronoPanel(elevated: selected, padding: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: icon)
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(selected ? SplitlineTheme.obsidian : tint)
+                        .frame(width: 44, height: 44)
+                        .background(selected ? SplitlineTheme.volt : tint.opacity(0.15))
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                        Text(tagline)
+                            .font(.caption)
+                            .foregroundStyle(SplitlineTheme.slate)
+                            .lineLimit(2)
+                    }
+
+                    Spacer(minLength: 4)
+
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(selected ? SplitlineTheme.volt : SplitlineTheme.slateMuted)
                 }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(SplitlineTheme.chalk)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(SplitlineTheme.slate)
-                }
-
-                HairlineDivider()
-
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(bullets, id: \.self) { bullet in
-                        HStack(alignment: .top, spacing: 6) {
-                            Text("·")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(SplitlineTheme.volt)
-                            Text(bullet)
-                                .font(.caption)
-                                .foregroundStyle(SplitlineTheme.chalk.opacity(0.85))
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? SplitlineTheme.surfaceElevated : SplitlineTheme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(selected ? SplitlineTheme.volt : SplitlineTheme.hairline, lineWidth: selected ? 1.5 : 0.75)
+                RoundedRectangle(cornerRadius: SplitlineTheme.Radius.lg, style: .continuous)
+                    .strokeBorder(selected ? SplitlineTheme.volt : Color.clear, lineWidth: 1.5)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ChronoPressStyle())
     }
 
-    // MARK: - Step 04: Ready-to-Run Blueprint
+    // MARK: - Step 04: Celebratory Blueprint Reveal
 
     private var blueprintPreviewStep: some View {
         let plan = previewPlan
-        let isBeginner = appState.profile.experienceLevel == .firstTimer
+        let tutorials = BeginnerAcademyEngine.stationTutorials(
+            for: plan.division,
+            useMetric: appState.profile.useMetricUnits
+        )
 
-        return VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                MicroLabel("STEP 04 · READY TO TRAIN", color: SplitlineTheme.volt)
-                Text(isBeginner ? "Your first HYROX plan is ready." : "Your 24-stage blueprint is locked.")
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(SplitlineTheme.chalk)
-                Text("\(plan.division.displayName) · \(appState.profile.watchEcosystem.shortLabel)")
-                    .font(.subheadline)
-                    .foregroundStyle(SplitlineTheme.slate)
-            }
+        return ZStack {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    MicroLabel("STEP 04 · READY TO TRAIN", color: SplitlineTheme.mint)
+                    Text("Your blueprint is locked.")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(SplitlineTheme.chalk)
+                    Text("\(plan.division.displayName) · \(appState.profile.equipmentProfile.shortBadge) · \(appState.profile.watchEcosystem.shortLabel)")
+                        .font(.subheadline)
+                        .foregroundStyle(SplitlineTheme.slate)
+                }
 
-            ChronoPanel(elevated: true) {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            MicroLabel("TARGET FINISH")
-                            Text(SplitlineFormatters.formatClock(plan.goalSeconds, alwaysIncludeHours: true))
-                                .font(SplitlineTheme.heroDigits(40))
-                                .monospacedDigit()
-                                .foregroundStyle(SplitlineTheme.volt)
+                ChronoPanel(elevated: true) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 14) {
+                            AnimatedProgressRing(
+                                progress: 1.0,
+                                tint: SplitlineTheme.volt,
+                                size: 74,
+                                lineWidth: 7,
+                                centerText: "READY",
+                                centerSubtext: plan.division.shortCode
+                            )
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                MicroLabel("TARGET FINISH", color: SplitlineTheme.volt)
+                                Text(SplitlineFormatters.formatClock(plan.goalSeconds, alwaysIncludeHours: true))
+                                    .font(SplitlineTheme.heroDigits(36))
+                                    .monospacedDigit()
+                                    .foregroundStyle(SplitlineTheme.chalk)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.78)
+                                Text("Avg run \(SplitlineFormatters.formatPace(plan.averageRunPaceSecPerKm, useMetric: appState.profile.useMetricUnits))")
+                                    .font(SplitlineTheme.chronoDigits(11.5, weight: .bold))
+                                    .foregroundStyle(SplitlineTheme.cyan)
+                            }
+                            Spacer(minLength: 0)
                         }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
-                            MicroLabel("AVG 1 KM RUN")
-                            Text(SplitlineFormatters.formatPace(plan.averageRunPaceSecPerKm, useMetric: appState.profile.useMetricUnits))
-                                .font(SplitlineTheme.chronoDigits(18, weight: .bold))
-                                .foregroundStyle(SplitlineTheme.cyan)
+
+                        RaceAnatomyRibbon(plan: plan)
+
+                        HStack(spacing: 0) {
+                            budgetColumn("8× RUNS", SplitlineFormatters.formatClock(plan.totalRunTarget), SplitlineTheme.cyan)
+                            budgetColumn("8 STATIONS", SplitlineFormatters.formatClock(plan.totalStationTarget), SplitlineTheme.ember)
+                            budgetColumn("CHUTES", SplitlineFormatters.formatClock(plan.totalRoxzoneTarget), SplitlineTheme.amber)
                         }
                     }
+                }
 
-                    HairlineDivider()
-
-                    HStack(spacing: 0) {
-                        budgetColumn("8× RUNS", SplitlineFormatters.formatClock(plan.totalRunTarget), SplitlineTheme.cyan)
-                        budgetColumn("8 STATIONS", SplitlineFormatters.formatClock(plan.totalStationTarget), SplitlineTheme.ember)
-                        budgetColumn("TRANSITIONS", SplitlineFormatters.formatClock(plan.totalRoxzoneTarget), SplitlineTheme.amber)
+                VStack(alignment: .leading, spacing: 8) {
+                    MicroLabel("YOUR 8 STATIONS PREVIEW", color: SplitlineTheme.cyan)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(tutorials) { tutorial in
+                                let guide = StationVisualGuideEngine.guide(
+                                    for: tutorial.station,
+                                    division: plan.division,
+                                    useMetric: appState.profile.useMetricUnits
+                                )
+                                StationHeroBannerCard(
+                                    tutorial: tutorial,
+                                    guide: guide,
+                                    swap: nil,
+                                    isMastered: false,
+                                    compactCarousel: true
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            ChronoPanel {
-                VStack(alignment: .leading, spacing: 10) {
-                    MicroLabel("YOUR FIRST 3 STEPS IN SPLITLINE", color: SplitlineTheme.cyan)
-                    firstStepRow("01", "Learn all 8 station standards", "Open Coach → Tutorials for step-by-step form cues and judge rules.")
-                    firstStepRow("02", "Follow Week 1 of your 8-Week Plan", "Start with comfortable SkiErg + Zone 2 run bricks tailored to your pace.")
-                    firstStepRow("03", "Practice with Live Guided Cues", "Track any drill or sim on iPhone or watch with calm coaching prompts.")
-                }
-            }
+            CelebrationBurstView(trigger: revealCelebration)
         }
-    }
-
-    private func firstStepRow(_ code: String, _ title: String, _ detail: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(code)
-                .font(SplitlineTheme.chronoDigits(11, weight: .bold))
-                .foregroundStyle(SplitlineTheme.obsidian)
-                .frame(width: 26, height: 22)
-                .background(SplitlineTheme.volt)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(SplitlineTheme.chalk)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(SplitlineTheme.slate)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        .onAppear {
+            revealCelebration += 1
         }
+        .sensoryFeedback(.success, trigger: revealCelebration)
     }
 
     private func budgetColumn(_ label: String, _ value: String, _ tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             MicroLabel(label, color: tint)
             Text(value)
-                .font(SplitlineTheme.chronoDigits(16, weight: .bold))
+                .font(SplitlineTheme.chronoDigits(15, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(SplitlineTheme.chalk)
         }
@@ -699,12 +613,18 @@ struct OnboardingFlowView: View {
         HStack(spacing: 10) {
             if step > 0 {
                 HardwareGhostButton(title: "Back") {
-                    withAnimation(.snappy(duration: 0.2)) { step -= 1 }
+                    isMovingForward = false
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.85)) {
+                        step -= 1
+                    }
                 }
             }
-            HardwareVoltButton(title: step < 3 ? "Continue" : "Start My Journey") {
+            HardwareVoltButton(title: step < 3 ? "Continue" : "Let's Train", systemImage: step < 3 ? "arrow.right" : "bolt.fill") {
                 if step < 3 {
-                    withAnimation(.snappy(duration: 0.2)) { step += 1 }
+                    isMovingForward = true
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.85)) {
+                        step += 1
+                    }
                 } else {
                     if useSmartEstimator && appState.profile.experienceLevel.isBeginnerTier {
                         let est = currentEstimate

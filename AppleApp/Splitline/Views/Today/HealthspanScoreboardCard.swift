@@ -22,20 +22,24 @@ struct HealthspanScoreboardCard: View {
                 }
 
                 HStack(spacing: 16) {
-                    ringMetric(
-                        title: "CARDIO BASE",
-                        current: "\(health.weeklyAerobicMinutes)",
-                        goal: "/ \(health.aerobicGoalMinutes)m",
-                        fraction: Double(health.weeklyAerobicMinutes) / Double(max(1, health.aerobicGoalMinutes)),
-                        tint: SplitlineTheme.mint
+                    AnimatedProgressRing(
+                        progress: Double(health.weeklyAerobicMinutes) / Double(max(1, health.aerobicGoalMinutes)),
+                        tint: SplitlineTheme.mint,
+                        size: 68,
+                        lineWidth: 7,
+                        centerText: "\(health.weeklyAerobicMinutes)",
+                        centerSubtext: "/ \(health.aerobicGoalMinutes)m",
+                        caption: "CARDIO BASE"
                     )
 
-                    ringMetric(
-                        title: "STRENGTH",
-                        current: "\(health.weeklyStrengthSessions)",
-                        goal: "/ \(health.strengthGoalSessions) sess",
-                        fraction: Double(health.weeklyStrengthSessions) / Double(max(1, health.strengthGoalSessions)),
-                        tint: SplitlineTheme.ember
+                    AnimatedProgressRing(
+                        progress: Double(health.weeklyStrengthSessions) / Double(max(1, health.strengthGoalSessions)),
+                        tint: SplitlineTheme.ember,
+                        size: 68,
+                        lineWidth: 7,
+                        centerText: "\(health.weeklyStrengthSessions)",
+                        centerSubtext: "/ \(health.strengthGoalSessions) sess",
+                        caption: "STRENGTH"
                     )
 
                     VStack(alignment: .leading, spacing: 8) {
@@ -92,39 +96,6 @@ struct HealthspanScoreboardCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous))
                 }
             }
-        }
-    }
-
-    private func ringMetric(
-        title: String,
-        current: String,
-        goal: String,
-        fraction: Double,
-        tint: Color
-    ) -> some View {
-        let clamped = min(1.0, max(0.05, fraction))
-        return VStack(spacing: 6) {
-            ZStack {
-                Circle()
-                    .stroke(Color.white.opacity(0.08), lineWidth: 7)
-                    .frame(width: 68, height: 68)
-                Circle()
-                    .trim(from: 0, to: clamped)
-                    .stroke(tint, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 68, height: 68)
-                VStack(spacing: 0) {
-                    Text(current)
-                        .font(SplitlineTheme.chronoDigits(15, weight: .bold))
-                        .foregroundStyle(SplitlineTheme.chalk)
-                    Text(goal)
-                        .font(SplitlineTheme.chronoDigits(9, weight: .semibold))
-                        .foregroundStyle(SplitlineTheme.slate)
-                }
-            }
-            Text(title)
-                .font(SplitlineTheme.microHeader(9))
-                .foregroundStyle(tint)
         }
     }
 
