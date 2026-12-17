@@ -3,6 +3,7 @@ import SplitlineCore
 
 struct RootTabView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.locale) private var locale
 
     var body: some View {
         @Bindable var state = appState
@@ -11,31 +12,31 @@ struct RootTabView: View {
             TabView(selection: $state.selectedTab) {
                 TodayView()
                     .tabItem {
-                        Label(MainTab.today.title, systemImage: MainTab.today.systemImage)
+                        Label(MainTab.today.localizedTitle(locale: locale), systemImage: MainTab.today.systemImage)
                     }
                     .tag(MainTab.today)
 
                 CoachHubView()
                     .tabItem {
-                        Label(MainTab.coach.title, systemImage: MainTab.coach.systemImage)
+                        Label(MainTab.coach.localizedTitle(locale: locale), systemImage: MainTab.coach.systemImage)
                     }
                     .tag(MainTab.coach)
 
                 RacePlanView()
                     .tabItem {
-                        Label(MainTab.plan.title, systemImage: MainTab.plan.systemImage)
+                        Label(MainTab.plan.localizedTitle(locale: locale), systemImage: MainTab.plan.systemImage)
                     }
                     .tag(MainTab.plan)
 
                 LogsView()
                     .tabItem {
-                        Label(MainTab.splits.title, systemImage: MainTab.splits.systemImage)
+                        Label(MainTab.splits.localizedTitle(locale: locale), systemImage: MainTab.splits.systemImage)
                     }
                     .tag(MainTab.splits)
 
                 SyncAndSettingsView()
                     .tabItem {
-                        Label(MainTab.settings.title, systemImage: MainTab.settings.systemImage)
+                        Label(MainTab.settings.localizedTitle(locale: locale), systemImage: MainTab.settings.systemImage)
                     }
                     .tag(MainTab.settings)
             }
@@ -58,6 +59,7 @@ struct RootTabView: View {
                 .clipShape(Capsule())
                 .overlay(Capsule().strokeBorder(SplitlineTheme.volt.opacity(0.45), lineWidth: 0.75))
                 .shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+                .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -66,8 +68,13 @@ struct RootTabView: View {
         .fullScreenCover(item: $state.activeLivePlan, onDismiss: {
             appState.flushPendingPresentation()
         }) { plan in
-            LiveRaceSessionView(plan: plan, autoAdvanceIntervals: appState.activeLiveAutoAdvance)
-                .environment(appState)
+            LiveRaceSessionView(
+                plan: plan,
+                autoAdvanceIntervals: appState.activeLiveAutoAdvance,
+                forceVoiceCoach: appState.activeLiveForceVoice
+            )
+            .environment(appState)
+            .environment(\.locale, appState.effectiveLocale)
         }
         .sheet(item: $state.newlyCompletedSession, onDismiss: {
             appState.flushPendingPresentation()
@@ -76,7 +83,7 @@ struct RootTabView: View {
                 RaceDetailView(session: session)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") {
+                            Button(L10n.t("Done", locale: appState.effectiveLocale)) {
                                 appState.newlyCompletedSession = nil
                             }
                             .foregroundStyle(SplitlineTheme.volt)
@@ -84,6 +91,7 @@ struct RootTabView: View {
                     }
             }
             .environment(appState)
+            .environment(\.locale, appState.effectiveLocale)
             .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $state.showingPaywall, onDismiss: {
@@ -91,6 +99,7 @@ struct RootTabView: View {
         }) {
             PaywallView()
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $state.showingComparison, onDismiss: {
@@ -98,6 +107,7 @@ struct RootTabView: View {
         }) {
             RaceComparisonView()
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $state.showingPlaybook, onDismiss: {
@@ -105,6 +115,7 @@ struct RootTabView: View {
         }) {
             RacePlaybookView()
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $state.showingBenchmarks, onDismiss: {
@@ -112,6 +123,7 @@ struct RootTabView: View {
         }) {
             StationBenchmarksView()
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $state.showingLogRace, onDismiss: {
@@ -119,6 +131,7 @@ struct RootTabView: View {
         }) {
             LogRaceSheet()
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
         }
         .sheet(item: $state.selectedDetailSession, onDismiss: {
@@ -128,7 +141,7 @@ struct RootTabView: View {
                 RaceDetailView(session: session)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") {
+                            Button(L10n.t("Done", locale: appState.effectiveLocale)) {
                                 appState.selectedDetailSession = nil
                             }
                             .foregroundStyle(SplitlineTheme.volt)
@@ -136,20 +149,27 @@ struct RootTabView: View {
                     }
             }
             .environment(appState)
+            .environment(\.locale, appState.effectiveLocale)
             .preferredColorScheme(.dark)
         }
         .sheet(item: $state.selectedTutorial, onDismiss: {
+            appState.selectedTutorialEquipment = nil
             appState.flushPendingPresentation()
         }) { tutorial in
-            StationTutorialSheet(tutorial: tutorial)
-                .environment(appState)
-                .preferredColorScheme(.dark)
+            StationTutorialSheet(
+                tutorial: tutorial,
+                initialEquipment: appState.selectedTutorialEquipment
+            )
+            .environment(appState)
+            .environment(\.locale, appState.effectiveLocale)
+            .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $state.showingGlossary, onDismiss: {
             appState.flushPendingPresentation()
         }) {
             HyroxGlossarySheet()
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $state.showingVoiceLog, onDismiss: {
@@ -157,6 +177,7 @@ struct RootTabView: View {
         }) {
             VoiceQuickLogSheet()
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $state.showingBodyMetricsSheet, onDismiss: {
@@ -164,6 +185,7 @@ struct RootTabView: View {
         }) {
             BodyMetricsSheet()
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $state.showingDoublesStrategist, onDismiss: {
@@ -171,6 +193,7 @@ struct RootTabView: View {
         }) {
             DoublesStrategistSheet()
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $state.showingQuickWinSheet, onDismiss: {
@@ -178,6 +201,7 @@ struct RootTabView: View {
         }) {
             QuickWinWorkoutSheet()
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $state.showingEquipmentSheet, onDismiss: {
@@ -185,13 +209,33 @@ struct RootTabView: View {
         }) {
             EquipmentSetupSheet()
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $state.showingLongevityHub, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
+            LongevityHubSheet()
+                .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $state.showingVoiceStudio, onDismiss: {
+            appState.flushPendingPresentation()
+        }) {
+            NavigationStack {
+                VoiceStudioView(isModal: true)
+            }
+            .environment(appState)
+            .environment(\.locale, appState.effectiveLocale)
+            .preferredColorScheme(.dark)
         }
         .fullScreenCover(isPresented: $state.showingOnboarding, onDismiss: {
             appState.flushPendingPresentation()
         }) {
             OnboardingFlowView()
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
         }
     }

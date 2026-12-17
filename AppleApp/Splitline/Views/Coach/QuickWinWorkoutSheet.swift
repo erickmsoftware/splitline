@@ -4,6 +4,7 @@ import SplitlineCore
 struct QuickWinWorkoutSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let habitWorkouts = StarterOnRampEngine.habitSaverWorkouts(
@@ -52,7 +53,7 @@ struct QuickWinWorkoutSheet: View {
 
     private var introCard: some View {
         ChronoPanel(elevated: true) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 10) {
                 MicroLabel("STAY CONSISTENT EVEN ON BUSY DAYS", color: SplitlineTheme.mint)
                 Text("Short guided workouts beat skipped weeks.")
                     .font(.headline.weight(.bold))
@@ -61,6 +62,41 @@ struct QuickWinWorkoutSheet: View {
                     .font(.caption)
                     .foregroundStyle(SplitlineTheme.slate)
                     .fixedSize(horizontal: false, vertical: true)
+
+                HairlineDivider()
+
+                HStack(spacing: 6) {
+                    ForEach(CoachVoiceStyle.allCases) { style in
+                        let selected = appState.coachVoiceStyle == style
+                        Button {
+                            appState.coachVoiceStyle = style
+                            appState.persist()
+                        } label: {
+                            Text(style.badge)
+                                .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
+                                .foregroundStyle(selected ? SplitlineTheme.obsidian : SplitlineTheme.slate)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .background(selected ? SplitlineTheme.volt : SplitlineTheme.surfaceInset)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button {
+                        appState.previewCoachVoice()
+                    } label: {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                            .frame(width: 30, height: 28)
+                            .background(SplitlineTheme.cyan.opacity(0.14))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(ChronoPressStyle())
+                }
             }
         }
     }

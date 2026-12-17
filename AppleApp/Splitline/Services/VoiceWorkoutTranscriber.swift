@@ -64,7 +64,7 @@ final class VoiceWorkoutTranscriber {
             let recordingFormat = inputNode.outputFormat(forBus: 0)
             guard recordingFormat.channelCount > 0, recordingFormat.sampleRate > 0 else {
                 stopRecording(finalize: false)
-                statusLabel = "No active microphone input (Simulator)—type workout below"
+                statusLabel = "No active microphone input — type your workout below"
                 return
             }
 

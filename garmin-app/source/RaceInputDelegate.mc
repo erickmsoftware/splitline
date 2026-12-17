@@ -128,12 +128,29 @@ class RaceActionMenuDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :undo) {
             _model.undoLastSplit();
         } else if (id == :save) {
-            _model.finishAndSave();
-            WatchUi.switchToView(new RaceSummaryView(_model), new RaceSummaryDelegate(), WatchUi.SLIDE_LEFT);
+            var saveDialog = new WatchUi.Confirmation("Save & End Race?");
+            WatchUi.pushView(saveDialog, new SaveConfirmDelegate(_model), WatchUi.SLIDE_IMMEDIATE);
         } else if (id == :discard) {
             var dialog = new WatchUi.Confirmation("Discard Race?");
             WatchUi.pushView(dialog, new DiscardConfirmDelegate(_model), WatchUi.SLIDE_IMMEDIATE);
         }
+    }
+}
+
+class SaveConfirmDelegate extends WatchUi.ConfirmationDelegate {
+    private var _model as RaceModel;
+
+    function initialize(model as RaceModel) {
+        ConfirmationDelegate.initialize();
+        _model = model;
+    }
+
+    function onResponse(response as WatchUi.Confirm) as Boolean {
+        if (response == WatchUi.CONFIRM_YES) {
+            _model.finishAndSave();
+            WatchUi.switchToView(new RaceSummaryView(_model), new RaceSummaryDelegate(), WatchUi.SLIDE_LEFT);
+        }
+        return true;
     }
 }
 

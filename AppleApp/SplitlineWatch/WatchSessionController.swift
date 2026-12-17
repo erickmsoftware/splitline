@@ -45,6 +45,7 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
     var activeCoachAlertExpiry: Date?
 
     private var isFinishing: Bool = false
+    private var pendingSyncedPlan: (plan: RacePlan, format: RaceFormat, mode: String, label: String?, syncMessage: String)?
     private var firedHalfwayAlert: Bool = false
     private var firedRedlineAlert: Bool = false
     private var firedRoxAlert: Bool = false
@@ -278,8 +279,22 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             driftSecPerKm: currentDriftSecPerKm,
             roxAlertSeconds: roxAlertSeconds,
             useMetric: useMetricUnits,
-            redlineHRThreshold: redlineThresholdBPM
+            redlineHRThreshold: redlineThresholdBPM,
+            precedingStation: precedingStationForCurrentSegment
         )
+    }
+
+    var precedingStationForCurrentSegment: HybridStation? {
+        guard currentSegment.kind.isRun, currentIndex > 0, !syncedPlan.segments.isEmpty else { return nil }
+        let startBack = min(currentIndex - 1, syncedPlan.segments.count - 1)
+        guard startBack >= 0 else { return nil }
+        for back in stride(from: startBack, through: 0, by: -1) {
+            if case .station(let st) = syncedPlan.segments[back].kind {
+                return st
+            }
+            if syncedPlan.segments[back].kind.isRun { break }
+        }
+        return nil
     }
 
     func evaluateLiveCoaching(at now: Date) {
@@ -394,9 +409,23 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             speechSynthesizer.stopSpeaking(at: .immediate)
         }
         let utterance = AVSpeechUtterance(string: text)
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
-        utterance.volume = 0.9
+        utterance.voice = bestWatchVoice()
+        utterance.rate = 0.50
+        utterance.pitchMultiplier = 0.98
+        utterance.volume = 0.92
         speechSynthesizer.speak(utterance)
+    }
+
+    private func bestWatchVoice() -> AVSpeechSynthesisVoice? {
+        let novelty = ["albert", "bubbles", "cellos", "zarvox", "trinoids", "boing", "whisper", "wobble", "bad news", "good news"]
+        let voices = AVSpeechSynthesisVoice.speechVoices().filter { v in
+            v.language.lowercased().hasPrefix("en") &&
+            !novelty.contains(where: { v.name.lowercased().contains($0) })
+        }
+        if let neural = voices.first(where: { $0.quality == .premium }) ?? voices.first(where: { $0.quality == .enhanced }) ?? voices.first {
+            return neural
+        }
+        return AVSpeechSynthesisVoice(language: "en-US")
     }
 
     func segmentElapsed(at now: Date) -> TimeInterval {
@@ -561,6 +590,7 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         }
         endHealthKitWorkout()
         sendCompletedToPhone()
+        applyPendingSyncedPlanIfNeeded()
     }
 
     func discardSession() {
@@ -573,6 +603,17 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
         workoutSession?.end()
         workoutSession = nil
         workoutBuilder = nil
+        applyPendingSyncedPlanIfNeeded()
+    }
+
+    private func applyPendingSyncedPlanIfNeeded() {
+        guard let pending = pendingSyncedPlan else { return }
+        pendingSyncedPlan = nil
+        selectedFormat = pending.format
+        syncedMode = pending.mode
+        syncedLabel = pending.label
+        syncedPlan = pending.plan
+        lastSyncMessage = pending.syncMessage
     }
 
     private func playHaptic(for kind: SegmentKind) {
@@ -595,6 +636,7 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
             fmt: syncedPlan.format.rawValue,
             src: "appleWatch",
             goal: Int(syncedPlan.goalSeconds.rounded()),
+            cat: syncedPlan.category.rawValue,
             segs: wireSegs
         )
         if let data = try? WatchSyncCodec.encodeCompleted(payload) {
@@ -695,17 +737,23 @@ final class WatchSessionController: NSObject, WCSessionDelegate {
                 self.redlineThresholdBPM = syncedZ5
             }
             let effectiveMetric = self.useMetricUnits
-            self.selectedFormat = format
-            self.syncedMode = nextMode
-            self.syncedLabel = nextLabel
             let rebuilt = WatchSyncCodec.toRacePlan(from: decoded, fallbackMetric: effectiveMetric)
-            self.syncedPlan = rebuilt
-            if nextMode == "ghost" {
-                self.lastSyncMessage = "Ghost PR Ready · \(effectiveMetric ? "KM" : "MI")"
+            let syncMsg: String = if nextMode == "ghost" {
+                "Ghost PR Ready · \(effectiveMetric ? "KM" : "MI")"
             } else if nextMode == "workout" {
-                self.lastSyncMessage = "Workout Ready · \(effectiveMetric ? "KM" : "MI")"
+                "Workout Ready · \(effectiveMetric ? "KM" : "MI")"
             } else {
-                self.lastSyncMessage = "Synced · \(rebuilt.division.shortCode) · \(effectiveMetric ? "KM" : "MI")"
+                "Synced · \(rebuilt.division.shortCode) · \(effectiveMetric ? "KM" : "MI")"
+            }
+            if self.isRunning {
+                self.pendingSyncedPlan = (rebuilt, format, nextMode, nextLabel, syncMsg)
+                self.lastSyncMessage = "Plan queued until workout ends"
+            } else {
+                self.selectedFormat = format
+                self.syncedMode = nextMode
+                self.syncedLabel = nextLabel
+                self.syncedPlan = rebuilt
+                self.lastSyncMessage = syncMsg
             }
             WKInterfaceDevice.current().play(.notification)
         }

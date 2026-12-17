@@ -26,11 +26,14 @@ struct StationFormHeroCard: View {
         ChronoPanel(padding: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .topLeading) {
-                    Image(guide.assetName)
-                        .resizable()
-                        .scaledToFill()
+                    Color.clear
                         .frame(maxWidth: .infinity)
                         .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                        .overlay {
+                            Image(guide.assetName)
+                                .resizable()
+                                .scaledToFill()
+                        }
                         .clipped()
                         .background(SplitlineTheme.obsidian)
                         .overlay(
@@ -260,7 +263,7 @@ struct FormPassVsNoRepCard: View {
                     drawBackgroundGrid(ctx: &ctx, size: size)
                     drawStationSchematic(ctx: &ctx, size: size, station: guide.station, isNoRep: showNoRep)
                 }
-                .frame(height: 132)
+                .frame(height: 164)
                 .background(SplitlineTheme.obsidian)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(
@@ -336,192 +339,344 @@ struct FormPassVsNoRepCard: View {
 
         // Floor baseline
         var floor = Path()
-        floor.move(to: CGPoint(x: 16, y: floorY))
-        floor.addLine(to: CGPoint(x: w - 16, y: floorY))
+        floor.move(to: CGPoint(x: 14, y: floorY))
+        floor.addLine(to: CGPoint(x: w - 14, y: floorY))
         ctx.stroke(floor, with: .color(chalk.opacity(0.35)), lineWidth: 1.5)
 
+        func makeRenderer(
+            heightM: CGFloat = 1.95,
+            widthM: CGFloat = 2.60,
+            offsetX: CGFloat = 0.05,
+            muscles: Set<DummyMuscleZone>
+        ) -> SideProfileDummyRenderer {
+            SideProfileDummyRenderer(
+                size: size,
+                floorY: floorY,
+                stageHeightMeters: heightM,
+                stageWidthMeters: widthM,
+                stageOffsetX: offsetX,
+                facing: 1.0,
+                primaryMuscles: muscles,
+                secondaryMuscles: [],
+                accentTint: statusColor,
+                showMuscles: true,
+                isFaultFrame: isNoRep,
+                compactMode: false
+            )
+        }
+
         switch station {
-        case .skiErg, .row:
-            // Erg monitor + athlete mat boundary
-            let monRect = CGRect(x: w * 0.56, y: 24, width: 92, height: 48)
-            ctx.fill(Path(roundedRect: monRect, cornerRadius: 6), with: .color(SplitlineTheme.surfaceElevated))
-            ctx.stroke(Path(roundedRect: monRect, cornerRadius: 6), with: .color(statusColor), lineWidth: 1.5)
+        case .skiErg:
+            let renderer = makeRenderer(heightM: 2.15, widthM: 2.75, offsetX: 0.15, muscles: [.upperBack, .core])
+            let pose = DummyPose.solved(
+                from: isNoRep
+                    ? DummyKinematicState(
+                        hip: CGPoint(x: -0.58, y: 0.88),
+                        trunkAngleDeg: 10,
+                        nearAnkle: CGPoint(x: -0.50, y: 0.11),
+                        nearFootAngleDeg: 16,
+                        farAnkle: CGPoint(x: -0.66, y: 0.08),
+                        nearHand: CGPoint(x: -0.25, y: 1.18)
+                    )
+                    : DummyKinematicState(
+                        hip: CGPoint(x: -0.20, y: 0.76),
+                        trunkAngleDeg: 34,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.05, y: 0.08),
+                        nearHand: CGPoint(x: 0.10, y: 1.05)
+                    )
+            )
+            // Erg Mat Zone (-0.28m .. +0.32m)
+            let matLeft = renderer.point(CGPoint(x: -0.28, y: 0.0))
+            let matRight = renderer.point(CGPoint(x: 0.34, y: 0.0))
+            var matLine = Path()
+            matLine.move(to: matLeft)
+            matLine.addLine(to: matRight)
+            ctx.stroke(matLine, with: .color(volt.opacity(0.8)), lineWidth: 3)
 
-            let screenText = Text(isNoRep ? "0003 m" : "0000 m")
-                .font(.system(size: 16, weight: .bold, design: .monospaced))
-                .foregroundColor(statusColor)
-            ctx.draw(screenText, at: CGPoint(x: monRect.midX, y: monRect.midY))
+            ExerciseMotionLibrary.drawBackgroundProps(ctx: &ctx, pattern: .skiPull, propStyle: .skiErgTower, pose: pose, renderer: renderer, accent: statusColor, cycleProgress: 0.5, compact: false)
+            renderer.draw(ctx: &ctx, pose: pose, formGuides: [])
+            ExerciseMotionLibrary.drawForegroundProps(ctx: &ctx, pattern: .skiPull, propStyle: .skiErgTower, pose: pose, renderer: renderer, accent: statusColor, cycleProgress: 0.5, compact: false)
 
-            // Mat box & foot position
-            let mat = CGRect(x: w * 0.16, y: floorY - 6, width: w * 0.34, height: 6)
-            ctx.stroke(Path(mat), with: .color(volt.opacity(0.7)), lineWidth: 1.5)
-            let footX: CGFloat = isNoRep ? w * 0.10 : w * 0.31
-            let foot = CGRect(x: footX, y: floorY - 14, width: 18, height: 8)
-            ctx.fill(Path(roundedRect: foot, cornerRadius: 3), with: .color(statusColor))
-            let footLabel = Text(isNoRep ? "EXIT EARLY" : "STAY ON MAT")
-                .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .foregroundColor(statusColor)
-            ctx.draw(footLabel, at: CGPoint(x: foot.midX + (isNoRep ? 10 : 0), y: floorY - 26))
-
-        case .sledPush:
-            let turnX = w * 0.72
-            var turnLine = Path()
-            turnLine.move(to: CGPoint(x: turnX, y: 26))
-            turnLine.addLine(to: CGPoint(x: turnX, y: floorY + 8))
-            ctx.stroke(turnLine, with: .color(chalk), style: StrokeStyle(lineWidth: 2.5, dash: [5, 3]))
+            let monPt = renderer.point(CGPoint(x: 0.82, y: 1.55))
+            let monRect = CGRect(x: monPt.x - 36, y: monPt.y - 18, width: 72, height: 34)
+            ctx.fill(Path(roundedRect: monRect, cornerRadius: 5), with: .color(SplitlineTheme.surfaceElevated))
+            ctx.stroke(Path(roundedRect: monRect, cornerRadius: 5), with: .color(statusColor), lineWidth: 1.4)
             ctx.draw(
-                Text(useMetric ? "12.5m LINE" : "41ft LINE").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(chalk),
-                at: CGPoint(x: turnX, y: 18)
+                Text(isNoRep ? "0003 m" : "0000 m").font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
+                at: CGPoint(x: monRect.midX, y: monRect.midY)
+            )
+            ctx.draw(
+                Text(isNoRep ? "EXIT EARLY" : "STAY ON MAT").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
+                at: CGPoint(x: (matLeft.x + matRight.x) * 0.5 - (isNoRep ? 36 : 0), y: floorY + 12)
             )
 
-            // Sled runners + poles
-            let sledLeft: CGFloat = isNoRep ? turnX - 72 : turnX - 42
-            let sledRight = sledLeft + 62
-            var sled = Path()
-            sled.move(to: CGPoint(x: sledLeft, y: floorY - 4))
-            sled.addLine(to: CGPoint(x: sledRight, y: floorY - 4))
-            sled.move(to: CGPoint(x: sledLeft + 10, y: floorY - 4))
-            sled.addLine(to: CGPoint(x: sledLeft + 10, y: floorY - 52))
-            ctx.stroke(sled, with: .color(statusColor), lineWidth: 3)
+        case .row:
+            let renderer = makeRenderer(heightM: 1.60, widthM: 2.65, offsetX: 0.18, muscles: [.quads, .upperBack])
+            let pose = DummyPose.solved(
+                from: isNoRep
+                    ? DummyKinematicState(
+                        hip: CGPoint(x: -0.35, y: 0.72),
+                        trunkAngleDeg: 14,
+                        lumbarFlexionDeg: 18,
+                        nearAnkle: CGPoint(x: 0.15, y: 0.08),
+                        farAnkle: CGPoint(x: -0.15, y: 0.08),
+                        nearHand: CGPoint(x: -0.10, y: 0.90)
+                    )
+                    : DummyKinematicState(
+                        hip: CGPoint(x: -0.32, y: 0.36),
+                        trunkAngleDeg: -14,
+                        nearAnkle: CGPoint(x: 0.54, y: 0.24),
+                        nearFootAngleDeg: -52,
+                        nearHand: CGPoint(x: -0.16, y: 0.70)
+                    )
+            )
+            ExerciseMotionLibrary.drawBackgroundProps(ctx: &ctx, pattern: .ergRow, propStyle: .ergRower, pose: pose, renderer: renderer, accent: statusColor, cycleProgress: 0.5, compact: false)
+            renderer.draw(ctx: &ctx, pose: pose, formGuides: [])
+            ExerciseMotionLibrary.drawForegroundProps(ctx: &ctx, pattern: .ergRow, propStyle: .ergRower, pose: pose, renderer: renderer, accent: statusColor, cycleProgress: 0.5, compact: false)
 
-            // Front plate indicator
-            let marker = CGRect(x: sledRight - 4, y: floorY - 14, width: 8, height: 10)
-            ctx.fill(Path(marker), with: .color(statusColor))
+            let monPt = renderer.point(CGPoint(x: 0.98, y: 1.08))
+            let monRect = CGRect(x: monPt.x - 36, y: monPt.y - 17, width: 72, height: 32)
+            ctx.fill(Path(roundedRect: monRect, cornerRadius: 5), with: .color(SplitlineTheme.surfaceElevated))
+            ctx.stroke(Path(roundedRect: monRect, cornerRadius: 5), with: .color(statusColor), lineWidth: 1.4)
             ctx.draw(
-                Text(isNoRep ? "SHORT OF LINE" : "CLEARS LINE").font(.system(size: 9.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
-                at: CGPoint(x: w * 0.30, y: 50)
+                Text(isNoRep ? "0003 m" : "0000 m").font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
+                at: CGPoint(x: monRect.midX, y: monRect.midY)
+            )
+            ctx.draw(
+                Text(isNoRep ? "STOOD EARLY" : "FINISH ON SEAT").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
+                at: CGPoint(x: renderer.point(pose.hip).x, y: floorY + 12)
+            )
+
+        case .sledPush:
+            let renderer = makeRenderer(heightM: 1.80, widthM: 2.85, offsetX: isNoRep ? 0.10 : 0.25, muscles: [.quads, .glutes])
+            let sledShift: CGFloat = isNoRep ? -0.35 : 0.12
+            let pose = DummyPose.solved(
+                from: isNoRep
+                    ? DummyKinematicState(
+                        hip: CGPoint(x: -0.15 + sledShift, y: 0.85),
+                        trunkAngleDeg: 18,
+                        lumbarFlexionDeg: 22,
+                        nearAnkle: CGPoint(x: -0.30 + sledShift, y: 0.08),
+                        farAnkle: CGPoint(x: -0.08 + sledShift, y: 0.08),
+                        nearHand: CGPoint(x: 0.42 + sledShift, y: 1.15)
+                    )
+                    : DummyKinematicState(
+                        hip: CGPoint(x: -0.15 + sledShift, y: 0.78),
+                        trunkAngleDeg: 45,
+                        nearAnkle: CGPoint(x: -0.60 + sledShift, y: 0.14),
+                        nearFootAngleDeg: 38,
+                        farAnkle: CGPoint(x: -0.18 + sledShift, y: 0.15),
+                        nearHand: CGPoint(x: 0.46 + sledShift, y: 0.94)
+                    )
+            )
+
+            // Judge turn line at x = +0.76m
+            let lineTop = renderer.point(CGPoint(x: 0.76, y: 1.60))
+            let lineBot = renderer.point(CGPoint(x: 0.76, y: -0.05))
+            var turnLine = Path()
+            turnLine.move(to: lineTop)
+            turnLine.addLine(to: lineBot)
+            ctx.stroke(turnLine, with: .color(chalk), style: StrokeStyle(lineWidth: 2.2, dash: [5, 3]))
+
+            // Synchronized sled chassis at sledShift
+            let sledBack = renderer.point(CGPoint(x: 0.46 + sledShift, y: 0.02))
+            let sledFront = renderer.point(CGPoint(x: 0.92 + sledShift, y: 0.02))
+            var sled = Path()
+            sled.move(to: sledBack)
+            sled.addLine(to: sledFront)
+            sled.move(to: renderer.point(CGPoint(x: 0.50 + sledShift, y: 0.02)))
+            sled.addLine(to: renderer.point(pose.nearHand))
+            sled.addLine(to: renderer.point(CGPoint(x: pose.nearHand.x + 0.04, y: pose.nearHand.y + 0.22)))
+            ctx.stroke(sled, with: .color(statusColor), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+
+            renderer.draw(ctx: &ctx, pose: pose, formGuides: isNoRep ? [] : [.driveAngleArc(targetDeg: 45)])
+            ctx.draw(
+                Text(useMetric ? "12.5m LINE" : "41ft LINE").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(chalk),
+                at: CGPoint(x: lineTop.x, y: 14)
+            )
+            ctx.draw(
+                Text(isNoRep ? "SHORT OF LINE" : "CLEARS LINE").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
+                at: CGPoint(x: (sledBack.x + sledFront.x) * 0.5, y: floorY + 12)
             )
 
         case .sledPull:
-            // Athlete box rectangle on floor
-            let boxLeft = w * 0.44
-            let boxRight = w * 0.84
-            let boxLine = CGRect(x: boxLeft, y: floorY - 8, width: boxRight - boxLeft, height: 10)
-            ctx.stroke(Path(boxLine), with: .color(chalk), lineWidth: 2)
-            ctx.draw(
-                Text("BOX").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(chalk.opacity(0.7)),
-                at: CGPoint(x: boxLine.midX, y: floorY + 10)
+            let renderer = makeRenderer(heightM: 1.85, widthM: 2.65, offsetX: -0.05, muscles: [.upperBack, .armsGrip])
+            let pose = DummyPose.solved(
+                from: isNoRep
+                    ? DummyKinematicState(
+                        hip: CGPoint(x: -0.50, y: 0.86),
+                        trunkAngleDeg: 10,
+                        lumbarFlexionDeg: 22,
+                        nearAnkle: CGPoint(x: -0.68, y: 0.08),
+                        farAnkle: CGPoint(x: -0.32, y: 0.08),
+                        nearHand: CGPoint(x: -0.02, y: 1.12)
+                    )
+                    : DummyKinematicState(
+                        hip: CGPoint(x: -0.22, y: 0.74),
+                        trunkAngleDeg: -8,
+                        nearAnkle: CGPoint(x: -0.36, y: 0.08),
+                        farAnkle: CGPoint(x: 0.08, y: 0.08),
+                        nearHand: CGPoint(x: 0.28, y: 1.02)
+                    )
             )
 
-            // Rope line
-            var rope = Path()
-            rope.move(to: CGPoint(x: 28, y: floorY - 28))
-            rope.addLine(to: CGPoint(x: boxLeft + 46, y: floorY - 42))
-            ctx.stroke(rope, with: .color(volt), lineWidth: 2)
+            // Judge Athlete Box (-0.48m .. +0.34m)
+            let boxL = renderer.point(CGPoint(x: -0.48, y: 0.0)).x
+            let boxR = renderer.point(CGPoint(x: 0.34, y: 0.0)).x
+            var boxPath = Path()
+            boxPath.addRect(CGRect(x: boxL, y: floorY - 3, width: boxR - boxL, height: 6))
+            ctx.stroke(boxPath, with: .color(chalk.opacity(0.8)), lineWidth: 1.8)
 
-            // Athlete feet: inside vs stepping over white line
-            let frontFootX = isNoRep ? boxRight - 2 : boxRight - 28
-            let shoe = CGRect(x: frontFootX, y: floorY - 14, width: 20, height: 9)
-            ctx.fill(Path(roundedRect: shoe, cornerRadius: 3), with: .color(statusColor))
+            ExerciseMotionLibrary.drawBackgroundProps(ctx: &ctx, pattern: .sledRopePull, propStyle: .sledRope, pose: pose, renderer: renderer, accent: statusColor, cycleProgress: 0.5, compact: false)
+            renderer.draw(ctx: &ctx, pose: pose, formGuides: [])
+            ExerciseMotionLibrary.drawForegroundProps(ctx: &ctx, pattern: .sledRopePull, propStyle: .sledRope, pose: pose, renderer: renderer, accent: statusColor, cycleProgress: 0.5, compact: false)
+
             ctx.draw(
-                Text(isNoRep ? "HEEL OUT!" : "FEET INSIDE").font(.system(size: 9.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
-                at: CGPoint(x: boxLeft + 52, y: 38)
+                Text(isNoRep ? "HEEL OUTSIDE BOX" : "BOTH FEET INSIDE").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
+                at: CGPoint(x: (boxL + boxR) * 0.5, y: floorY + 12)
             )
 
         case .burpeeBroadJump:
-            let handLineX = w * 0.42
-            var handMark = Path()
-            handMark.move(to: CGPoint(x: handLineX, y: 32))
-            handMark.addLine(to: CGPoint(x: handLineX, y: floorY + 6))
-            ctx.stroke(handMark, with: .color(chalk), style: StrokeStyle(lineWidth: 1.8, dash: [4, 3]))
-            ctx.draw(
-                Text("HAND LINE").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(chalk),
-                at: CGPoint(x: handLineX, y: 20)
+            let renderer = makeRenderer(heightM: 1.85, widthM: 2.65, offsetX: 0.05, muscles: [.quads, .core])
+            let pose = DummyPose.solved(
+                from: isNoRep
+                    ? DummyKinematicState(
+                        hip: CGPoint(x: 0.08, y: 0.58),
+                        trunkAngleDeg: 40,
+                        lumbarFlexionDeg: 16,
+                        nearAnkle: CGPoint(x: 0.22, y: 0.08),
+                        farAnkle: CGPoint(x: 0.14, y: 0.08),
+                        nearHand: CGPoint(x: 0.36, y: 0.72)
+                    )
+                    : DummyKinematicState(
+                        hip: CGPoint(x: -0.26, y: 0.56),
+                        trunkAngleDeg: 44,
+                        nearAnkle: CGPoint(x: -0.14, y: 0.08),
+                        farAnkle: CGPoint(x: -0.18, y: 0.08),
+                        nearHand: CGPoint(x: 0.04, y: 0.80)
+                    )
             )
+            // Hand takeoff boundary line at x = +0.06m
+            let lineX = renderer.point(CGPoint(x: 0.06, y: 0)).x
+            var handLine = Path()
+            handLine.move(to: CGPoint(x: lineX, y: 22))
+            handLine.addLine(to: CGPoint(x: lineX, y: floorY + 6))
+            ctx.stroke(handLine, with: .color(chalk), style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
 
-            let shoeX = isNoRep ? handLineX + 12 : handLineX - 24
-            let shoe = CGRect(x: shoeX, y: floorY - 10, width: 20, height: 8)
-            ctx.fill(Path(roundedRect: shoe, cornerRadius: 3), with: .color(statusColor))
-
-            var jumpArc = Path()
-            jumpArc.move(to: CGPoint(x: shoeX + 10, y: floorY - 12))
-            jumpArc.addQuadCurve(to: CGPoint(x: w * 0.80, y: floorY - 6), control: CGPoint(x: w * 0.62, y: 26))
-            ctx.stroke(jumpArc, with: .color(isNoRep ? statusColor : volt), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+            renderer.draw(
+                ctx: &ctx,
+                pose: pose,
+                formGuides: isNoRep ? [] : [
+                    .trajectoryArc(startM: CGPoint(x: -0.12, y: 0.60), controlM: CGPoint(x: 0.32, y: 1.25), endM: CGPoint(x: 0.75, y: 0.45))
+                ]
+            )
             ctx.draw(
-                Text(isNoRep ? "FOOT PAST HANDS" : "2-FOOT TAKEOFF").font(.system(size: 9.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
-                at: CGPoint(x: w * 0.22, y: 54)
+                Text("HAND LINE").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(chalk),
+                at: CGPoint(x: lineX, y: 13)
+            )
+            ctx.draw(
+                Text(isNoRep ? "STEPPED PAST HAND LINE" : "FEET BEHIND LINE · 2-FOOT LEAP").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
+                at: CGPoint(x: w * 0.5, y: floorY + 12)
             )
 
         case .farmersCarry:
-            // Controlled upright vs forward dropped kettlebells
-            let midX = w * 0.46
-            var plumb = Path()
-            plumb.move(to: CGPoint(x: midX, y: 22))
-            plumb.addLine(to: CGPoint(x: midX, y: floorY))
-            ctx.stroke(plumb, with: .color(volt.opacity(0.65)), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+            let renderer = makeRenderer(heightM: 1.98, widthM: 2.50, offsetX: 0.10, muscles: [.armsGrip, .core])
+            let pose = DummyPose.solved(
+                from: isNoRep
+                    ? DummyKinematicState(
+                        hip: CGPoint(x: -0.08, y: 0.82),
+                        trunkAngleDeg: 26,
+                        lumbarFlexionDeg: 18,
+                        nearAnkle: CGPoint(x: 0.06, y: 0.08),
+                        farAnkle: CGPoint(x: -0.14, y: 0.08),
+                        nearHand: CGPoint(x: 0.36, y: 0.86)
+                    )
+                    : DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.74),
+                        trunkAngleDeg: 8,
+                        nearAnkle: CGPoint(x: 0.04, y: 0.08),
+                        farAnkle: CGPoint(x: -0.06, y: 0.08),
+                        nearHand: CGPoint(x: 0.06, y: 0.40)
+                    )
+            )
+            ExerciseMotionLibrary.drawBackgroundProps(ctx: &ctx, pattern: .farmersWalk, propStyle: .kettlebells, pose: pose, renderer: renderer, accent: statusColor, cycleProgress: 0.5, compact: false)
+            renderer.draw(ctx: &ctx, pose: pose, formGuides: [])
+            ExerciseMotionLibrary.drawForegroundProps(ctx: &ctx, pattern: .farmersWalk, propStyle: .kettlebells, pose: pose, renderer: renderer, accent: statusColor, cycleProgress: 0.5, compact: false)
 
-            let bellCenter = CGPoint(x: isNoRep ? midX + 52 : midX, y: isNoRep ? floorY - 24 : floorY - 12)
-            let bell = CGRect(x: bellCenter.x - 10, y: bellCenter.y - 10, width: 20, height: 20)
-            ctx.fill(Path(ellipseIn: bell), with: .color(statusColor))
             if isNoRep {
-                var tossArc = Path()
-                tossArc.move(to: CGPoint(x: midX, y: floorY - 38))
-                tossArc.addQuadCurve(to: bellCenter, control: CGPoint(x: midX + 34, y: floorY - 54))
-                ctx.stroke(tossArc, with: .color(statusColor), style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                let bellPt = renderer.point(CGPoint(x: 0.58, y: 0.14))
+                let arcStart = renderer.point(pose.nearHand)
+                var dropArc = Path()
+                dropArc.move(to: arcStart)
+                dropArc.addQuadCurve(to: bellPt, control: CGPoint(x: (arcStart.x + bellPt.x) * 0.5, y: arcStart.y - 14))
+                ctx.stroke(dropArc, with: .color(statusColor), style: StrokeStyle(lineWidth: 1.6, dash: [3, 3]))
             }
             ctx.draw(
-                Text(isNoRep ? "TOSS / DROP" : "TIDY SET-DOWN").font(.system(size: 9.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
-                at: CGPoint(x: w * 0.24, y: 44)
+                Text(isNoRep ? "TOSS / DROP PENALTY" : "CONTROLLED TIDY SET-DOWN").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
+                at: CGPoint(x: w * 0.5, y: floorY + 12)
             )
 
         case .sandbagLunges:
-            let kneeX = w * 0.46
-            let kneeY = isNoRep ? floorY - 16 : floorY - 4
-            // Vertical torso line
-            var torso = Path()
-            torso.move(to: CGPoint(x: kneeX, y: 24))
-            torso.addLine(to: CGPoint(x: kneeX, y: kneeY))
-            ctx.stroke(torso, with: .color(chalk), lineWidth: 2.5)
+            let renderer = makeRenderer(heightM: 1.85, widthM: 2.55, offsetX: 0.0, muscles: [.quads, .glutes])
+            let pose = DummyPose.solved(
+                from: isNoRep
+                    ? DummyKinematicState(
+                        hip: CGPoint(x: 0.02, y: 0.62),
+                        trunkAngleDeg: 26,
+                        lumbarFlexionDeg: 18,
+                        nearAnkle: CGPoint(x: 0.24, y: 0.08),
+                        farAnkle: CGPoint(x: -0.30, y: 0.16),
+                        farFootAngleDeg: 45,
+                        nearHand: CGPoint(x: 0.02, y: 1.06)
+                    )
+                    : DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.46),
+                        trunkAngleDeg: 5,
+                        nearAnkle: CGPoint(x: 0.30, y: 0.08),
+                        farAnkle: CGPoint(x: -0.44, y: 0.13),
+                        farFootAngleDeg: 62,
+                        nearHand: CGPoint(x: -0.02, y: 0.94)
+                    )
+            )
+            ExerciseMotionLibrary.drawBackgroundProps(ctx: &ctx, pattern: .walkingLunge, propStyle: .sandbag, pose: pose, renderer: renderer, accent: statusColor, cycleProgress: 0.5, compact: false)
+            renderer.draw(ctx: &ctx, pose: pose, formGuides: [.verticalShinPlumb], faultPointMetric: isNoRep ? pose.farKnee : nil)
+            ExerciseMotionLibrary.drawForegroundProps(ctx: &ctx, pattern: .walkingLunge, propStyle: .sandbag, pose: pose, renderer: renderer, accent: statusColor, cycleProgress: 0.5, compact: false)
 
-            // Knee circle & target
-            let kneeDot = CGRect(x: kneeX - 7, y: kneeY - 7, width: 14, height: 14)
-            ctx.fill(Path(ellipseIn: kneeDot), with: .color(statusColor))
-
-            if isNoRep {
-                let gapLabel = Text(useMetric ? "2cm GAP!" : "1in GAP!")
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .foregroundColor(statusColor)
-                ctx.draw(gapLabel, at: CGPoint(x: kneeX + 58, y: floorY - 14))
-            } else {
-                let ring = CGRect(x: kneeX - 14, y: floorY - 5, width: 28, height: 10)
-                ctx.stroke(Path(ellipseIn: ring), with: .color(volt), lineWidth: 1.5)
-                ctx.draw(
-                    Text("CLEAN TOUCH").font(.system(size: 9.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
-                    at: CGPoint(x: kneeX + 66, y: floorY - 18)
-                )
-            }
+            let backKneeScreen = renderer.point(pose.farKnee)
+            let ring = CGRect(x: backKneeScreen.x - 14, y: floorY - 5, width: 28, height: 10)
+            ctx.stroke(Path(ellipseIn: ring), with: .color(statusColor), lineWidth: 1.5)
+            ctx.draw(
+                Text(isNoRep ? (useMetric ? "2cm GAP · NO REP" : "1in GAP · NO REP") : "CLEAN KNEE TOUCH").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
+                at: CGPoint(x: w * 0.5, y: floorY + 12)
+            )
 
         case .wallBalls:
-            let parallelY = floorY - 38
-            // Knee top & hip crease depth line
-            var depthLine = Path()
-            depthLine.move(to: CGPoint(x: 24, y: parallelY))
-            depthLine.addLine(to: CGPoint(x: w * 0.60, y: parallelY))
-            ctx.stroke(depthLine, with: .color(volt.opacity(0.8)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
-            ctx.draw(
-                Text("KNEE TOP").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(volt),
-                at: CGPoint(x: 62, y: parallelY - 9)
+            let renderer = makeRenderer(heightM: 2.55, widthM: 2.50, offsetX: 0.14, muscles: [.quads, .shoulders])
+            let pose = DummyPose.solved(
+                from: isNoRep
+                    ? DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.66),
+                        trunkAngleDeg: 32,
+                        lumbarFlexionDeg: 18,
+                        nearAnkle: CGPoint(x: -0.02, y: 0.08),
+                        nearHand: CGPoint(x: 0.16, y: 0.94)
+                    )
+                    : DummyKinematicState(
+                        hip: CGPoint(x: -0.22, y: 0.43),
+                        trunkAngleDeg: 22,
+                        nearAnkle: CGPoint(x: -0.02, y: 0.08),
+                        nearHand: CGPoint(x: 0.10, y: 1.00)
+                    )
             )
+            ExerciseMotionLibrary.drawBackgroundProps(ctx: &ctx, pattern: .wallBallThruster, propStyle: .wallBallRig, pose: pose, renderer: renderer, accent: statusColor, cycleProgress: 0.5, compact: false)
+            renderer.draw(ctx: &ctx, pose: pose, formGuides: [.squatDepthLaser], faultPointMetric: isNoRep ? pose.hip : nil)
+            ExerciseMotionLibrary.drawForegroundProps(ctx: &ctx, pattern: .wallBallThruster, propStyle: .wallBallRig, pose: pose, renderer: renderer, accent: statusColor, cycleProgress: 0.5, compact: false)
 
-            let hipY = isNoRep ? parallelY - 16 : parallelY + 12
-            let hipDot = CGRect(x: w * 0.34 - 8, y: hipY - 8, width: 16, height: 16)
-            ctx.fill(Path(ellipseIn: hipDot), with: .color(statusColor))
             ctx.draw(
-                Text(isNoRep ? "SHALLOW HIP" : "HIP < KNEE").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
-                at: CGPoint(x: w * 0.34, y: hipY + (isNoRep ? -16 : 16))
+                Text(isNoRep ? "SHALLOW HIP · NO REP" : "HIP BELOW KNEE · VALID REP").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(statusColor),
+                at: CGPoint(x: w * 0.42, y: floorY + 12)
             )
-
-            // Target circle on rig right
-            let rigX = w * 0.80
-            var rig = Path()
-            rig.move(to: CGPoint(x: rigX, y: 14))
-            rig.addLine(to: CGPoint(x: rigX, y: floorY))
-            ctx.stroke(rig, with: .color(chalk.opacity(0.6)), lineWidth: 3)
-
-            let targetCenter = CGPoint(x: rigX - 10, y: 40)
-            ctx.stroke(Path(ellipseIn: CGRect(x: targetCenter.x - 14, y: targetCenter.y - 14, width: 28, height: 28)), with: .color(chalk), lineWidth: 1.5)
-            let hitY = isNoRep ? targetCenter.y + 22 : targetCenter.y
-            ctx.fill(Path(ellipseIn: CGRect(x: targetCenter.x - 7, y: hitY - 7, width: 14, height: 14)), with: .color(statusColor))
         }
     }
 }
@@ -557,18 +712,21 @@ struct HyroxCourseMapCard: View {
 
                 MicroLabel("TAP ANY STATION TO PREVIEW")
 
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.flexible(minimum: 0), spacing: 8), GridItem(.flexible(minimum: 0), spacing: 8)], spacing: 8) {
                     ForEach(HybridStation.allCases) { station in
                         let guide = StationVisualGuideEngine.guide(for: station, division: division, useMetric: useMetric)
                         Button {
                             onSelectStation(station)
                         } label: {
                             ZStack(alignment: .bottomLeading) {
-                                Image(guide.assetName)
-                                    .resizable()
-                                    .scaledToFill()
+                                Color.clear
                                     .frame(height: 76)
                                     .frame(maxWidth: .infinity)
+                                    .overlay {
+                                        Image(guide.assetName)
+                                            .resizable()
+                                            .scaledToFill()
+                                    }
                                     .clipped()
 
                                 LinearGradient(
@@ -593,14 +751,14 @@ struct HyroxCourseMapCard: View {
                                         .font(.caption.weight(.bold))
                                         .foregroundStyle(SplitlineTheme.chalk)
                                         .lineLimit(1)
-                                        .minimumScaleFactor(0.8)
+                                        .minimumScaleFactor(0.76)
 
                                     Spacer(minLength: 0)
                                 }
                                 .padding(8)
                             }
                             .frame(height: 76)
-                            .frame(maxWidth: .infinity)
+                            .frame(minWidth: 0, maxWidth: .infinity)
                             .background(SplitlineTheme.obsidian)
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .overlay(
@@ -624,10 +782,13 @@ struct StationThumbnailBadge: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            Image(guide.assetName)
-                .resizable()
-                .scaledToFill()
+            Color.clear
                 .frame(width: 78, height: 50)
+                .overlay {
+                    Image(guide.assetName)
+                        .resizable()
+                        .scaledToFill()
+                }
                 .clipped()
                 .background(SplitlineTheme.obsidian)
                 .overlay(

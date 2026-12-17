@@ -336,21 +336,24 @@ struct StationHeroBannerCard: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            Image(guide.assetName)
-                .resizable()
-                .scaledToFill()
+            Color.clear
                 .frame(
-                    width: compactCarousel ? 210 : nil,
-                    height: compactCarousel ? 138 : 156
+                    width: compactCarousel ? 204 : nil,
+                    height: compactCarousel ? 136 : 152
                 )
-                .frame(maxWidth: compactCarousel ? 210 : .infinity)
+                .frame(maxWidth: compactCarousel ? 204 : .infinity)
+                .overlay {
+                    Image(guide.assetName)
+                        .resizable()
+                        .scaledToFill()
+                }
                 .clipped()
 
             LinearGradient(
                 colors: [
-                    SplitlineTheme.obsidian.opacity(0.18),
-                    SplitlineTheme.obsidian.opacity(0.52),
-                    SplitlineTheme.obsidian.opacity(0.95)
+                    SplitlineTheme.obsidian.opacity(0.14),
+                    SplitlineTheme.obsidian.opacity(0.54),
+                    SplitlineTheme.obsidian.opacity(0.96)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -366,57 +369,68 @@ struct StationHeroBannerCard: View {
                         .background(SplitlineTheme.volt)
                         .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
 
-                    Spacer()
+                    Spacer(minLength: 4)
 
-                    if isMastered {
-                        Image(systemName: "checkmark.seal.fill")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(SplitlineTheme.mint)
-                            .padding(4)
-                            .background(SplitlineTheme.obsidian.opacity(0.75))
-                            .clipShape(Circle())
-                    } else if let swap {
-                        VariationMiniDiagramBadge(
-                            pattern: swap.movementPattern,
-                            isJointModified: swap.isJointModified
-                        )
-                        .scaleEffect(0.68, anchor: .topTrailing)
-                        .frame(width: 34, height: 34)
+                    HStack(spacing: 4) {
+                        if let swap {
+                            VariationMiniDiagramBadge(
+                                pattern: swap.movementPattern,
+                                propStyle: swap.propStyle,
+                                isJointModified: swap.isJointModified
+                            )
+                            .scaleEffect(0.64, anchor: .topTrailing)
+                            .frame(width: 30, height: 30)
+                        }
+
+                        if isMastered {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundStyle(SplitlineTheme.mint)
+                                .padding(4)
+                                .background(SplitlineTheme.obsidian.opacity(0.78))
+                                .clipShape(Circle())
+                        }
                     }
                 }
 
-                Spacer()
+                Spacer(minLength: 4)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(tutorial.station.shortName)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(SplitlineTheme.chalk)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+                        .minimumScaleFactor(0.78)
 
-                    HStack(spacing: 5) {
-                        Text(swap?.substituteTitle ?? tutorial.officialSpec)
-                            .font(SplitlineTheme.chronoDigits(10, weight: .bold))
-                            .foregroundStyle(swap != nil ? SplitlineTheme.mint : SplitlineTheme.amber)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.78)
-                    }
+                    Text(swap?.substituteTitle ?? tutorial.officialSpec)
+                        .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                        .foregroundStyle(swap != nil ? SplitlineTheme.mint : SplitlineTheme.amber)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.74)
                 }
             }
             .padding(11)
         }
         .frame(
-            width: compactCarousel ? 210 : nil,
-            height: compactCarousel ? 138 : 156
+            width: compactCarousel ? 204 : nil,
+            height: compactCarousel ? 136 : 152
         )
-        .frame(maxWidth: compactCarousel ? 210 : .infinity)
+        .frame(minWidth: 0, maxWidth: compactCarousel ? 204 : .infinity)
         .background(SplitlineTheme.surface)
         .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.lg, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.lg, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: SplitlineTheme.Radius.lg, style: .continuous)
                 .strokeBorder(
-                    isMastered ? SplitlineTheme.mint.opacity(0.55) : SplitlineTheme.hairlineStrong,
-                    lineWidth: isMastered ? 1.1 : 0.75
+                    LinearGradient(
+                        colors: [
+                            isMastered ? SplitlineTheme.mint.opacity(0.65) : Color.white.opacity(0.22),
+                            isMastered ? SplitlineTheme.mint.opacity(0.20) : Color.white.opacity(0.05)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: isMastered ? 1.1 : 0.85
                 )
         )
     }

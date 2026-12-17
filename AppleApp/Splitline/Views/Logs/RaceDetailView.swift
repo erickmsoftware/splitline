@@ -4,6 +4,7 @@ import SplitlineCore
 
 struct RaceDetailView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.locale) private var locale
     let session: RaceSession
 
     @State private var selectedRunCode: String?
@@ -14,6 +15,7 @@ struct RaceDetailView: View {
     @State private var notesDraft: String = ""
     @State private var rpeValue: Int = 8
     @State private var isEditingNotes = false
+    @State private var expandedSegmentID: String?
 
     private var drift: CompromisedDriftSummary {
         PacingEngine.analyzeDrift(session: session)
@@ -25,7 +27,7 @@ struct RaceDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 20) {
                 heroSummaryPanel
                 if !session.isDemoData {
                     PostWorkoutCheckInCard(session: session)
@@ -54,6 +56,7 @@ struct RaceDetailView: View {
                     Image(systemName: "arrow.down.doc")
                 }
                 .foregroundStyle(SplitlineTheme.chalk)
+                .accessibilityLabel("Export Garmin FIT")
 
                 Button {
                     showingShareSheet = true
@@ -61,6 +64,7 @@ struct RaceDetailView: View {
                     Image(systemName: "square.and.arrow.up")
                 }
                 .foregroundStyle(SplitlineTheme.volt)
+                .accessibilityLabel("Share Race Splits")
             }
         }
         .onAppear {
@@ -75,6 +79,7 @@ struct RaceDetailView: View {
         }
         .sheet(isPresented: $showingShareSheet) {
             ShareSplitCardView(session: session, drift: drift)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
         }
         .sheet(item: Binding(
@@ -114,16 +119,17 @@ struct RaceDetailView: View {
 
                 // 3-segment proportional time allocation bar
                 GeometryReader { geo in
+                    let usableWidth = max(0, geo.size.width - 4)
                     HStack(spacing: 2) {
                         RoundedRectangle(cornerRadius: 3)
                             .fill(SplitlineTheme.cyan)
-                            .frame(width: max(0, geo.size.width * runPct))
+                            .frame(width: max(0, usableWidth * runPct))
                         RoundedRectangle(cornerRadius: 3)
                             .fill(SplitlineTheme.ember)
-                            .frame(width: max(0, geo.size.width * stPct))
+                            .frame(width: max(0, usableWidth * stPct))
                         RoundedRectangle(cornerRadius: 3)
                             .fill(SplitlineTheme.amber)
-                            .frame(width: max(0, geo.size.width * roxPct))
+                            .frame(width: max(0, usableWidth * roxPct))
                     }
                 }
                 .frame(height: 8)
@@ -152,10 +158,14 @@ struct RaceDetailView: View {
     private func allocationMetric(label: String, value: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             MicroLabel(label, color: tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.70)
             Text(value)
                 .font(SplitlineTheme.chronoDigits(14, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(SplitlineTheme.chalk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -265,6 +275,10 @@ struct RaceDetailView: View {
                             .font(.caption)
                             .foregroundStyle(SplitlineTheme.slate)
                     }
+                } else {
+                    Text(L10n.t("Record at least 2 run segments in a workout to graph compromised pace drift.", locale: locale))
+                        .font(.caption)
+                        .foregroundStyle(SplitlineTheme.slate)
                 }
             }
         }
@@ -308,10 +322,16 @@ struct RaceDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 if decoupling.firstHalfEF > 0 {
-                    HStack(spacing: 14) {
-                        Text("1ST HALF EFFICIENCY \(String(format: "%.2f", decoupling.firstHalfEF))")
-                        Text("→")
-                        Text("2ND HALF EFFICIENCY \(String(format: "%.2f", decoupling.secondHalfEF))")
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) {
+                            Text("1ST HALF EF \(String(format: "%.2f", decoupling.firstHalfEF))")
+                            Text("→")
+                            Text("2ND HALF EF \(String(format: "%.2f", decoupling.secondHalfEF))")
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("1ST HALF EFFICIENCY \(String(format: "%.2f", decoupling.firstHalfEF))")
+                            Text("2ND HALF EFFICIENCY \(String(format: "%.2f", decoupling.secondHalfEF))")
+                        }
                     }
                     .font(SplitlineTheme.chronoDigits(10.5, weight: .semibold))
                     .foregroundStyle(SplitlineTheme.cyan)
@@ -466,7 +486,7 @@ struct RaceDetailView: View {
                 HairlineDivider()
 
                 HardwareGhostButton(
-                    title: "Set Next Goal 2% Faster",
+                    title: L10n.t("Set Next Goal 2% Faster", locale: locale),
                     systemImage: "slider.horizontal.3",
                     tint: SplitlineTheme.volt
                 ) {
@@ -476,72 +496,135 @@ struct RaceDetailView: View {
                     appState.selectedTab = .plan
                 }
 
-                HStack(spacing: 10) {
-                    let isSheet = appState.selectedDetailSession != nil || appState.newlyCompletedSession != nil
-                    HardwareGhostButton(
-                        title: "Pace vs. This Run (Watch)",
-                        systemImage: "applewatch",
-                        tint: SplitlineTheme.mint
-                    ) {
-                        if !appState.storeKit.effectiveProAccess && isSheet {
-                            appState.pushGhostPRToWatches(session: session, fromSheet: true)
+                let isSheet = appState.selectedDetailSession != nil || appState.newlyCompletedSession != nil
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        HardwareGhostButton(
+                            title: L10n.t("Pace vs. This Run (Watch)", locale: locale),
+                            systemImage: "applewatch",
+                            tint: SplitlineTheme.mint
+                        ) {
+                            if !appState.storeKit.effectiveProAccess && isSheet {
+                                appState.pushGhostPRToWatches(session: session, fromSheet: true)
+                                appState.selectedDetailSession = nil
+                                appState.newlyCompletedSession = nil
+                            } else {
+                                appState.pushGhostPRToWatches(session: session)
+                            }
+                        }
+
+                        HardwareGhostButton(
+                            title: L10n.t("Race vs. This Time", locale: locale),
+                            systemImage: "play.fill",
+                            tint: SplitlineTheme.cyan
+                        ) {
+                            appState.launchGhostPRSession(session: session, fromSheet: isSheet)
                             appState.selectedDetailSession = nil
                             appState.newlyCompletedSession = nil
-                        } else {
-                            appState.pushGhostPRToWatches(session: session)
                         }
                     }
 
-                    HardwareGhostButton(
-                        title: "Race vs. This Time",
-                        systemImage: "play.fill",
-                        tint: SplitlineTheme.cyan
-                    ) {
-                        appState.launchGhostPRSession(session: session, fromSheet: isSheet)
-                        appState.selectedDetailSession = nil
-                        appState.newlyCompletedSession = nil
+                    VStack(spacing: 8) {
+                        HardwareGhostButton(
+                            title: L10n.t("Pace vs. This Run (Watch)", locale: locale),
+                            systemImage: "applewatch",
+                            tint: SplitlineTheme.mint
+                        ) {
+                            if !appState.storeKit.effectiveProAccess && isSheet {
+                                appState.pushGhostPRToWatches(session: session, fromSheet: true)
+                                appState.selectedDetailSession = nil
+                                appState.newlyCompletedSession = nil
+                            } else {
+                                appState.pushGhostPRToWatches(session: session)
+                            }
+                        }
+
+                        HardwareGhostButton(
+                            title: L10n.t("Race vs. This Time", locale: locale),
+                            systemImage: "play.fill",
+                            tint: SplitlineTheme.cyan
+                        ) {
+                            appState.launchGhostPRSession(session: session, fromSheet: isSheet)
+                            appState.selectedDetailSession = nil
+                            appState.newlyCompletedSession = nil
+                        }
                     }
                 }
             }
         }
     }
 
+    private var cumulativeBySegmentID: [String: TimeInterval] {
+        var acc: TimeInterval = 0
+        var map: [String: TimeInterval] = [:]
+        for seg in session.segments {
+            acc += seg.actualDuration
+            map[seg.id] = acc
+        }
+        return map
+    }
+
     private var fullSegmentTable: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            MicroLabel("FULL SPLIT BREAKDOWN")
+        let cumulativeMap = cumulativeBySegmentID
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                MicroLabel("FULL SPLIT BREAKDOWN")
+                Spacer()
+                Text("Tap row for split insights")
+                    .font(.caption2)
+                    .foregroundStyle(SplitlineTheme.slate)
+            }
             ChronoPanel(padding: 0) {
                 VStack(spacing: 0) {
                     ForEach(Array(session.segments.enumerated()), id: \.element.id) { idx, seg in
-                        HStack(spacing: 10) {
-                            SegmentCodeBadge(kind: seg.kind)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(seg.title)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(SplitlineTheme.chalk)
-                                HStack(spacing: 8) {
-                                    Text("TGT \(SplitlineFormatters.formatClock(seg.targetDuration))")
-                                    if let hr = seg.averageHeartRate {
-                                        Text("·")
-                                        Text("\(hr) BPM")
-                                    }
+                        let isExpanded = expandedSegmentID == seg.id
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button {
+                                withAnimation(.snappy(duration: 0.22)) {
+                                    expandedSegmentID = isExpanded ? nil : seg.id
                                 }
-                                .font(SplitlineTheme.chronoDigits(10.5))
-                                .foregroundStyle(SplitlineTheme.slate)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    SegmentCodeBadge(kind: seg.kind)
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(seg.title)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(SplitlineTheme.chalk)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
+                                        HStack(spacing: 8) {
+                                            Text("TGT \(SplitlineFormatters.formatClock(seg.targetDuration))")
+                                            if let hr = seg.averageHeartRate {
+                                                Text("·")
+                                                Text("\(hr) BPM")
+                                            }
+                                        }
+                                        .font(SplitlineTheme.chronoDigits(10.5))
+                                        .foregroundStyle(SplitlineTheme.slate)
+                                    }
+
+                                    Spacer()
+
+                                    DeltaPill(seconds: seg.delta)
+
+                                    Text(SplitlineFormatters.formatClock(seg.actualDuration))
+                                        .font(SplitlineTheme.chronoDigits(15, weight: .bold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(SplitlineTheme.chalk)
+                                        .frame(width: 56, alignment: .trailing)
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
 
-                            Spacer()
-
-                            DeltaPill(seconds: seg.delta)
-
-                            Text(SplitlineFormatters.formatClock(seg.actualDuration))
-                                .font(SplitlineTheme.chronoDigits(15, weight: .bold))
-                                .monospacedDigit()
-                                .foregroundStyle(SplitlineTheme.chalk)
-                                .frame(width: 56, alignment: .trailing)
+                            if isExpanded {
+                                splitDiagnosticDrawer(seg: seg, cumulativeActual: cumulativeMap[seg.id])
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                            }
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
 
                         if idx < session.segments.count - 1 {
                             HairlineDivider().padding(.leading, 62)
@@ -550,6 +633,48 @@ struct RaceDetailView: View {
                 }
             }
         }
+    }
+
+    private func splitDiagnosticDrawer(seg: RecordedSegment, cumulativeActual: TimeInterval?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                if let cum = cumulativeActual {
+                    VStack(alignment: .leading, spacing: 2) {
+                        MicroLabel("CUMULATIVE CLOCK")
+                        Text(SplitlineFormatters.formatClock(cum, alwaysIncludeHours: cum >= 3600))
+                            .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                    }
+                }
+                Spacer()
+                if let pace = seg.paceSecPerKm {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        MicroLabel("AVG PACE")
+                        Text(SplitlineFormatters.formatPace(pace, useMetric: appState.profile.useMetricUnits))
+                            .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                    }
+                } else {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        MicroLabel("DELTA VS TARGET")
+                        Text(SplitlineFormatters.formatDelta(seg.delta))
+                            .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                            .foregroundStyle(seg.delta <= 0 ? SplitlineTheme.mint : SplitlineTheme.ember)
+                    }
+                }
+            }
+
+            if !seg.specLabel.isEmpty {
+                Text(seg.specLabel)
+                    .font(.caption2)
+                    .foregroundStyle(SplitlineTheme.slate)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 12)
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SplitlineTheme.surfaceElevated)
     }
 }
 

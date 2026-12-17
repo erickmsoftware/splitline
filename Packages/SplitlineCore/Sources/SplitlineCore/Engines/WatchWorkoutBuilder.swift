@@ -90,42 +90,129 @@ public enum WatchWorkoutBuilder: Sendable {
             )
         }
 
-        let rounds = 4
+        let tag = item.focusTag.uppercased()
+        let lowerTitle = item.title.lowercased()
+        let lowerRx = item.prescription.lowercased()
+        let pureAerobicTags: Set<String> = ["ENGINE", "AEROBIC", "RUN PACE", "SPEED END", "RECOVERY", "ZONE 2", "TAPER", "FUELING", "RACE PREP"]
+        if pureAerobicTags.contains(tag) || tag.contains("RUN") || lowerRx.contains("race playbook checklist") {
+            let totalSec = max(900, TimeInterval(item.estimatedMinutes * 60))
+            let joints = Set(profile.activeJointFlags.filter { $0 != .allGood })
+            let lowImpact = joints.contains(.knees) || joints.contains(.calvesAchilles)
+            let runSpec = lowImpact
+                ? (profile.useMetricUnits ? "Walk / Bike · easy" : "Walk / Bike · easy")
+                : (profile.useMetricUnits ? "1,000 m" : "0.62 mi")
+
+            if tag == "RECOVERY" || tag == "FUELING" || tag == "RACE PREP" {
+                let warmSec = (totalSec * 0.25).rounded()
+                let mainSec = (totalSec * 0.50).rounded()
+                let coolSec = max(180, totalSec - warmSec - mainSec)
+                let segs = [
+                    RaceSegmentPlan(id: "wk-\(item.id)-wu", order: 1, kind: .run(1), title: lowImpact ? "Easy Mobility Spin" : "Easy Warm-Up Flush", specLabel: SplitlineFormatters.formatClock(warmSec), distanceMeters: lowImpact ? 0 : 1200, targetDuration: warmSec),
+                    RaceSegmentPlan(id: "wk-\(item.id)-main", order: 2, kind: .recovery(1), title: item.title, specLabel: item.prescription, distanceMeters: 0, targetDuration: mainSec),
+                    RaceSegmentPlan(id: "wk-\(item.id)-cd", order: 3, kind: .recovery(2), title: "Mobility & Breath Reset", specLabel: SplitlineFormatters.formatClock(coolSec), distanceMeters: 0, targetDuration: coolSec)
+                ]
+                return RacePlan(
+                    name: item.title,
+                    division: profile.division,
+                    format: .compromisedIntervals,
+                    archetype: profile.archetype,
+                    goalSeconds: segs.reduce(0) { $0 + $1.targetDuration },
+                    segments: segs,
+                    category: .trainingBrick
+                )
+            }
+
+            // Threshold / Tempo / Taper / Easy Base Run intervals
+            let intervalCount = (tag == "ENGINE" || tag == "ZONE 2") ? 1 : 4
+            if intervalCount == 1 {
+                let mainDur = max(600, totalSec - 360)
+                let segs = [
+                    RaceSegmentPlan(id: "wk-\(item.id)-wu", order: 1, kind: .run(1), title: "Easy Warm-Up", specLabel: "6:00 Z1–Z2", distanceMeters: 1000, targetDuration: 360),
+                    RaceSegmentPlan(id: "wk-\(item.id)-main", order: 2, kind: .run(2), title: item.title, specLabel: item.prescription, distanceMeters: lowImpact ? 0 : 5000, targetDuration: mainDur)
+                ]
+                return RacePlan(
+                    name: item.title,
+                    division: profile.division,
+                    format: .compromisedIntervals,
+                    archetype: profile.archetype,
+                    goalSeconds: segs.reduce(0) { $0 + $1.targetDuration },
+                    segments: segs,
+                    category: .trainingBrick
+                )
+            } else {
+                let segRunTarget = max(165, (profile.threshold10kPaceSecPerKm + (tag == "TAPER" ? 0 : 8)).rounded())
+                var segs: [RaceSegmentPlan] = [
+                    RaceSegmentPlan(id: "wk-\(item.id)-wu", order: 1, kind: .run(1), title: "Warm-Up Jog", specLabel: "6:00 easy", distanceMeters: 1000, targetDuration: 360)
+                ]
+                var ord = 2
+                for i in 1...intervalCount {
+                    segs.append(
+                        RaceSegmentPlan(id: "wk-\(item.id)-rep-\(i)", order: ord, kind: .run(i + 1), title: lowImpact ? "Tempo Effort \(i)" : "Run Interval \(i)", specLabel: runSpec, distanceMeters: lowImpact ? 0 : 1000, targetDuration: segRunTarget)
+                    )
+                    ord += 1
+                    segs.append(
+                        RaceSegmentPlan(id: "wk-\(item.id)-rec-\(i)", order: ord, kind: .recovery(i), title: "Easy Float Rest \(i)", specLabel: "90s", distanceMeters: 0, targetDuration: 90)
+                    )
+                    ord += 1
+                }
+                let plan = RacePlan(
+                    name: item.title,
+                    division: profile.division,
+                    format: .compromisedIntervals,
+                    archetype: profile.archetype,
+                    goalSeconds: segs.reduce(0) { $0 + $1.targetDuration },
+                    segments: segs,
+                    category: .trainingBrick
+                )
+                return EquipmentSwapEngine.adaptPlan(plan, equipment: profile.equipmentProfile, activeJoints: profile.activeJointFlags, useMetric: profile.useMetricUnits)
+            }
+        }
+
+        // Named multi-station workouts without a single drillStation
+        let stationCycle: [HybridStation] = {
+            if lowerTitle.contains("erg") { return [.skiErg, .row, .skiErg, .row] }
+            if lowerTitle.contains("back-half") { return [.row, .farmersCarry, .sandbagLunges, .wallBalls] }
+            if lowerTitle.contains("flush + carry") || lowerTitle.contains("carry") { return [.farmersCarry] }
+            if lowerTitle.contains("primer") || lowerTitle.contains("activation") { return [.skiErg, .sledPush, .wallBalls] }
+            return [.skiErg, .row, .burpeeBroadJump, .wallBalls]
+        }()
+        let rounds = stationCycle.count
         let runTarget = max(180, (profile.threshold10kPaceSecPerKm + 10).rounded())
         let recoveryTarget: TimeInterval = 45
-        let stationCycle: [HybridStation] = [.skiErg, .row, .burpeeBroadJump, .wallBalls]
         var segments: [RaceSegmentPlan] = []
         var order = 1
 
         for idx in 0..<rounds {
             let runSpec = profile.useMetricUnits ? "1,000 m" : "0.62 mi"
-            segments.append(
-                RaceSegmentPlan(
-                    id: "wk-\(item.id)-r-\(idx + 1)",
-                    order: order,
-                    kind: .run(idx + 1),
-                    title: "Run \(idx + 1)",
-                    specLabel: runSpec,
-                    distanceMeters: 1000,
-                    targetDuration: runTarget
+            if !lowerTitle.contains("erg") {
+                segments.append(
+                    RaceSegmentPlan(
+                        id: "wk-\(item.id)-r-\(idx + 1)",
+                        order: order,
+                        kind: .run(idx + 1),
+                        title: "Run \(idx + 1)",
+                        specLabel: runSpec,
+                        distanceMeters: 1000,
+                        targetDuration: runTarget
+                    )
                 )
-            )
-            order += 1
+                order += 1
 
-            segments.append(
-                RaceSegmentPlan(
-                    id: "wk-\(item.id)-tz-\(idx + 1)",
-                    order: order,
-                    kind: .roxzone(idx + 1),
-                    title: "Transition",
-                    specLabel: "45s Reset",
-                    distanceMeters: 0,
-                    targetDuration: recoveryTarget
+                segments.append(
+                    RaceSegmentPlan(
+                        id: "wk-\(item.id)-tz-\(idx + 1)",
+                        order: order,
+                        kind: .roxzone(idx + 1),
+                        title: "Transition",
+                        specLabel: "45s Reset",
+                        distanceMeters: 0,
+                        targetDuration: recoveryTarget
+                    )
                 )
-            )
-            order += 1
+                order += 1
+            }
 
-            let st = stationCycle[idx % stationCycle.count]
+            let st = stationCycle[idx]
             segments.append(
                 RaceSegmentPlan(
                     id: "wk-\(item.id)-st-\(idx + 1)",
@@ -169,6 +256,12 @@ public enum WatchWorkoutBuilder: Sendable {
             for (idx, block) in workout.blocks.enumerated() {
                 let blockDur = max(60, block.durationSeconds ?? 180)
                 guard let kind = block.kind else { continue }
+                let includesFollowedRun = kind.isStation && (
+                    block.title.localizedCaseInsensitiveContains("1 km")
+                    || block.title.localizedCaseInsensitiveContains("0.62 mi")
+                    || block.prescription.contains("→ 1 km")
+                    || block.prescription.contains("→ 0.62 mi")
+                )
 
                 if workout.launchFormat == .halfSim, let st = kind.stationValue {
                     segments.append(
@@ -220,6 +313,20 @@ public enum WatchWorkoutBuilder: Sendable {
                         )
                     )
                     order += 1
+                    if includesFollowedRun {
+                        segments.append(
+                            RaceSegmentPlan(
+                                id: "rx-\(idx + 1)-run",
+                                order: order,
+                                kind: .run(idx + 1),
+                                title: "Run \(idx + 1)",
+                                specLabel: runSpec,
+                                distanceMeters: 1000,
+                                targetDuration: fallbackRun
+                            )
+                        )
+                        order += 1
+                    }
                 }
             }
 

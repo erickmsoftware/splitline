@@ -5,9 +5,9 @@ import Testing
 @Suite("v2.1 Variation Visuals, Hardening & Backward Compatibility Tests")
 struct V21HardeningAndVisualTests {
 
-    @Test("All 16 MovementVisualArchetypes have tags and complete 3-phase variation guides across every station, gym & joint shield")
+    @Test("All 22 MovementVisualArchetypes have tags, propStyle, checklists, and complete 3-phase variation guides across every station, gym & joint shield")
     func variationVisualMetadataCompleteAcrossMatrix() {
-        #expect(MovementVisualArchetype.allCases.count == 16)
+        #expect(MovementVisualArchetype.allCases.count == 22)
         for pattern in MovementVisualArchetype.allCases {
             #expect(!pattern.shortTag.isEmpty)
         }
@@ -17,9 +17,11 @@ struct V21HardeningAndVisualTests {
             [.knees],
             [.lowerBack],
             [.shoulders],
-            [.calvesAchilles]
+            [.calvesAchilles],
+            [.knees, .shoulders, .lowerBack]
         ]
         var seenPatterns: Set<MovementVisualArchetype> = []
+        var seenPropStyles: Set<VariationPropStyle> = []
 
         for useMetric in [true, false] {
             for gym in GymEquipmentProfile.allCases {
@@ -34,6 +36,7 @@ struct V21HardeningAndVisualTests {
                             activeJoints: joints
                         )
                         seenPatterns.insert(swap.movementPattern)
+                        seenPropStyles.insert(swap.propStyle)
                         #expect(ids.insert(swap.id).inserted)
                         #expect(swap.phases.count == 3)
                         for (idx, phase) in swap.phases.enumerated() {
@@ -46,12 +49,15 @@ struct V21HardeningAndVisualTests {
                         #expect(!swap.focusMuscles.isEmpty)
                         #expect(!swap.tempoLabel.isEmpty)
                         #expect(!swap.breathingCue.isEmpty)
+                        #expect(!swap.breathingShortLabel.isEmpty)
+                        #expect(!swap.setupChecklist.isEmpty)
+                        #expect(!swap.scalingTip.isEmpty)
                         #expect(!swap.commonMistake.isEmpty)
                         #expect(!swap.fixCue.isEmpty)
                         #expect(swap.durationMultiplier > 0)
 
                         if joints.contains(.knees) && station == .burpeeBroadJump {
-                            #expect(swap.movementPattern == .stepBackBurpee)
+                            #expect(swap.movementPattern == .stepBackBurpee || swap.movementPattern == .inclineBurpeeStep)
                         }
                         if gym == .bodyweightPark && joints.contains(.lowerBack) {
                             #expect(!swap.substituteTitle.localizedCaseInsensitiveContains("barbell"))
@@ -61,7 +67,16 @@ struct V21HardeningAndVisualTests {
                 }
             }
         }
-        #expect(seenPatterns.count >= 14)
+        #expect(seenPatterns.count >= 20)
+        #expect(seenPropStyles.count >= 12)
+
+        for station in HybridStation.allCases {
+            let catalog = EquipmentSwapEngine.variationCatalog(for: station, division: .openWomen, useMetric: true)
+            #expect(catalog.count >= 4)
+            #expect(Set(catalog.map(\.id)).count == catalog.count)
+            #expect(Set(catalog.map(\.equipment)).count == GymEquipmentProfile.allCases.count)
+            #expect(catalog.contains(where: { !$0.jointFlags.isEmpty }))
+        }
 
         let proWomenMetric = StationVisualGuideEngine.guide(for: .wallBalls, division: .proWomen, useMetric: true)
         #expect(proWomenMetric.standardComparison.ruleBadge.contains("2.70"))
@@ -267,5 +282,97 @@ struct V21HardeningAndVisualTests {
             recentHealthStrengthMinutes7d: 10
         )
         #expect(load.state == .strengthDeficit)
+    }
+
+    @Test("WatchWorkoutBuilder, StarterOnRampEngine & CoachingAndRetentionEngine stay accurate across run/recovery/swapped sessions")
+    func sessionBuildingAndSwapConsistency() {
+        var profile = DemoDataFactory.defaultProfile()
+        profile.experienceLevel = .startingFresh
+        profile.equipmentProfile = .bodyweightPark
+
+        let eightWeek = CoachingAndRetentionEngine.generateEightWeekPlan(profile: profile)
+        let adaptedSessions = eightWeek.flatMap(\.sessions).filter { $0.drillStation != nil }
+        #expect(!adaptedSessions.isEmpty)
+        for item in adaptedSessions {
+            if item.drillStation == .sledPush {
+                #expect(!item.prescription.localizedCaseInsensitiveContains("102 kg"))
+                #expect(!item.title.localizedCaseInsensitiveContains("Heavy Sled Push"))
+            }
+            if item.drillStation == .skiErg {
+                #expect(!item.title.localizedCaseInsensitiveContains("SkiErg"))
+            }
+        }
+
+        let twelveWeek = StarterOnRampEngine.generateTwelveWeekOnRamp(profile: profile)
+        let w5RunWalk = twelveWeek.first(where: { $0.weekNumber == 5 })?.sessions.first(where: { $0.focusTag == "RUN-WALK" })
+        let w6RunWalk = twelveWeek.first(where: { $0.weekNumber == 6 })?.sessions.first(where: { $0.focusTag == "RUN-WALK" })
+        #expect(w5RunWalk != nil && w6RunWalk != nil)
+        if let w5 = w5RunWalk {
+            let plan5 = StarterOnRampEngine.buildPlan(for: w5, profile: profile)
+            #expect(plan5.segments.filter { $0.kind.isRecovery }.count == 6)
+            #expect(plan5.segments.filter { $0.kind.isRun }.count == 8)
+        }
+        if let w6 = w6RunWalk {
+            let plan6 = StarterOnRampEngine.buildPlan(for: w6, profile: profile)
+            #expect(plan6.segments.filter { $0.kind.isRecovery }.count == 6)
+            #expect(plan6.segments.filter { $0.kind.isRun }.count == 8)
+        }
+        let week8PlusSessions = twelveWeek.filter { $0.weekNumber >= 8 }.flatMap(\.sessions)
+        #expect(week8PlusSessions.contains(where: { $0.launchFormat != nil }))
+
+        profile.equipmentProfile = .officialHyrox
+        let habitLiving = StarterOnRampEngine.habitSaverWorkouts(useMetric: profile.useMetricUnits, activeJoints: profile.activeJointFlags).first(where: { $0.id == "habit-living-room" })!
+        let habitLivingPlan = StarterOnRampEngine.buildHabitSaverPlan(habitLiving, profile: profile)
+        #expect(!habitLivingPlan.segments.contains(where: { $0.title.localizedCaseInsensitiveContains("Sled") }))
+
+        let pureRunItem = CoachSessionItem(
+            id: "w1-run",
+            weekNumber: 1,
+            dayLabel: "DAY 1",
+            title: "Aerobic Base Run",
+            focusTag: "AEROBIC",
+            estimatedMinutes: 40,
+            prescription: "40 min Zone 2 run",
+            coachingNote: "Keep HR conversational.",
+            launchFormat: nil,
+            drillStation: nil
+        )
+        let pureRunPlan = WatchWorkoutBuilder.buildStructuredWorkoutPlan(from: pureRunItem, profile: profile)
+        #expect(!pureRunPlan.segments.contains(where: { $0.kind.isStation }))
+        #expect(pureRunPlan.segments.contains(where: { $0.kind.isRun }))
+
+        let namedStationItem = CoachSessionItem(
+            id: "w3-combo",
+            weekNumber: 3,
+            dayLabel: "DAY 3",
+            title: "Race Primer Brick",
+            focusTag: "STRENGTH",
+            estimatedMinutes: 25,
+            prescription: "SkiErg, Sled Push, Wall Balls crisp sharp effort",
+            coachingNote: "Smooth cadence.",
+            launchFormat: nil,
+            drillStation: nil
+        )
+        let namedPlan = WatchWorkoutBuilder.buildStructuredWorkoutPlan(from: namedStationItem, profile: profile)
+        let builtStations = Set(namedPlan.segments.compactMap { $0.kind.stationValue })
+        #expect(builtStations == Set<HybridStation>([.skiErg, .sledPush, .wallBalls]))
+
+        let runDeficitWorkout = PrescribedWorkout(
+            title: "Compromised Run Focus",
+            subtitle: "Sled into 1 km",
+            estimatedMinutes: 30,
+            launchFormat: .compromisedIntervals,
+            blocks: [
+                WorkoutBlock(code: "S2", title: "Sled Push + 1 km Run", prescription: "50m Sled Push → 1 km run", targetZone: "Z4", kind: .station(.sledPush), durationSeconds: 210),
+                WorkoutBlock(code: "WB", title: "Wall Balls", prescription: "60 Wall Balls", targetZone: "Z4", kind: .station(.wallBalls), durationSeconds: 180)
+            ]
+        )
+        let prescribedPlan = WatchWorkoutBuilder.buildPrescribedWorkoutPlan(from: runDeficitWorkout, profile: profile)
+        #expect(prescribedPlan.segments.contains(where: { $0.kind.isRun }))
+
+        let jointSafeRun = RaceSegmentPlan(id: "js-r", order: 1, kind: .run(1), title: "Low-Impact Cardio", specLabel: "Walk / Bike · easy", distanceMeters: 1000, targetDuration: 300)
+        let jointSafePlan = RacePlan(name: "Joint Safe", division: .openMen, format: .compromisedIntervals, archetype: .balancedHybrid, goalSeconds: 300, segments: [jointSafeRun], category: .adaptedGym)
+        let strategy = PacingEngine.compromisedRunStrategy(for: jointSafeRun, in: jointSafePlan, useMetricUnits: true)
+        #expect(strategy?.shockHeadline == "Easy Start · Joint-Safe")
     }
 }

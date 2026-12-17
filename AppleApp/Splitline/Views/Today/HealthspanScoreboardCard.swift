@@ -3,6 +3,8 @@ import SplitlineCore
 
 struct HealthspanScoreboardCard: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.locale) private var locale
+    var showHubButton: Bool = true
 
     var body: some View {
         let health = appState.healthspanSnapshot
@@ -11,22 +13,24 @@ struct HealthspanScoreboardCard: View {
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
                         MicroLabel("WEEKLY HEALTH & LONGEVITY TARGET", color: SplitlineTheme.mint)
-                        Text("Longevity Sweet Spot · \(health.longevitySweetSpotPercent)%")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        Text("\(L10n.t("Longevity Sweet Spot", locale: locale)) · \(health.longevitySweetSpotPercent)%")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                            .minimumScaleFactor(0.78)
                     }
-                    Spacer()
+                    Spacer(minLength: 4)
                     StatusBadge(text: "\(health.monthlyActiveMinutes)M · 30D", tint: SplitlineTheme.mint, filled: true)
                 }
 
-                HStack(spacing: 16) {
+                HStack(spacing: 12) {
                     AnimatedProgressRing(
                         progress: Double(health.weeklyAerobicMinutes) / Double(max(1, health.aerobicGoalMinutes)),
                         tint: SplitlineTheme.mint,
-                        size: 68,
-                        lineWidth: 7,
+                        size: 60,
+                        lineWidth: 6.5,
                         centerText: "\(health.weeklyAerobicMinutes)",
                         centerSubtext: "/ \(health.aerobicGoalMinutes)m",
                         caption: "CARDIO BASE"
@@ -35,8 +39,8 @@ struct HealthspanScoreboardCard: View {
                     AnimatedProgressRing(
                         progress: Double(health.weeklyStrengthSessions) / Double(max(1, health.strengthGoalSessions)),
                         tint: SplitlineTheme.ember,
-                        size: 68,
-                        lineWidth: 7,
+                        size: 60,
+                        lineWidth: 6.5,
                         centerText: "\(health.weeklyStrengthSessions)",
                         centerSubtext: "/ \(health.strengthGoalSessions) sess",
                         caption: "STRENGTH"
@@ -47,10 +51,10 @@ struct HealthspanScoreboardCard: View {
                             MicroLabel("RESTING HR")
                             HStack(spacing: 4) {
                                 Text("\(health.restingHRCurrent) bpm")
-                                    .font(SplitlineTheme.chronoDigits(13.5, weight: .bold))
+                                    .font(SplitlineTheme.chronoDigits(13, weight: .bold))
                                     .foregroundStyle(SplitlineTheme.chalk)
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
+                                    .minimumScaleFactor(0.75)
                                 if let delta = health.restingHRDelta, delta != 0 {
                                     Text(delta < 0 ? "(\(delta))" : "(+\(delta))")
                                         .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
@@ -65,7 +69,7 @@ struct HealthspanScoreboardCard: View {
                                 .font(SplitlineTheme.chronoDigits(11.5, weight: .bold))
                                 .foregroundStyle(SplitlineTheme.cyan)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+                                .minimumScaleFactor(0.75)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -94,6 +98,27 @@ struct HealthspanScoreboardCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(SplitlineTheme.surfaceInset)
                     .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous))
+                }
+
+                if showHubButton {
+                    Button {
+                        appState.showingLongevityHub = true
+                    } label: {
+                        HStack {
+                            Text(L10n.t("Open Longevity Hub →", locale: locale))
+                                .font(SplitlineTheme.chronoDigits(11, weight: .bold))
+                                .foregroundStyle(SplitlineTheme.mint)
+                            Spacer()
+                            Text(L10n.t("Cardio Age & Grip", locale: locale))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(SplitlineTheme.slate)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(SplitlineTheme.mint.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous))
+                    }
+                    .buttonStyle(ChronoPressStyle())
                 }
             }
         }

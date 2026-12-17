@@ -41,7 +41,17 @@ final class GarminCompanionBridge: NSObject {
     }()
     var statusText: String = "Connect IQ Ready · .FIT & Packet Bridge"
 
-    var onSessionReceived: ((WatchCompletedSessionPayload) -> Void)?
+    var onSessionReceived: ((WatchCompletedSessionPayload) -> Void)? {
+        didSet {
+            guard let handler = onSessionReceived, !pendingPayloads.isEmpty else { return }
+            let queued = pendingPayloads
+            pendingPayloads.removeAll()
+            for payload in queued {
+                handler(payload)
+            }
+        }
+    }
+    @ObservationIgnored private var pendingPayloads: [WatchCompletedSessionPayload] = []
 
     #if canImport(ConnectIQ)
     private var pairedDevice: IQDevice?
@@ -50,6 +60,7 @@ final class GarminCompanionBridge: NSObject {
     @ObservationIgnored private var activePushCandidates: [IQApp] = []
     @ObservationIgnored private var activePushPayload: [String: Any] = [:]
     @ObservationIgnored private var activePushToken: Int = 0
+    @ObservationIgnored private var activePushTimeoutTask: Task<Void, Never>?
     #endif
 
     override init() {
@@ -127,6 +138,9 @@ final class GarminCompanionBridge: NSObject {
 
     func disconnectDevice() {
         #if canImport(ConnectIQ)
+        activePushToken += 1
+        activePushTimeoutTask?.cancel()
+        activePushTimeoutTask = nil
         ConnectIQ.sharedInstance().unregister(forAllDeviceEvents: self)
         ConnectIQ.sharedInstance().unregister(forAllAppMessages: self)
         pairedDevice = nil
@@ -134,6 +148,7 @@ final class GarminCompanionBridge: NSObject {
         activePushCandidates = []
         activePushPayload = [:]
         #endif
+        isPushing = false
         pairedDeviceName = nil
         isDeviceReadyForMessaging = false
         UserDefaults.standard.removeObject(forKey: Self.savedDeviceKey)
@@ -270,6 +285,15 @@ final class GarminCompanionBridge: NSObject {
         activePushPayload = payload
         isPushing = true
         statusText = "Pushing \(segmentCount) stages to \(deviceLabel)..."
+        activePushTimeoutTask?.cancel()
+        activePushTimeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            guard let self, !Task.isCancelled, self.activePushToken == currentToken, self.isPushing else { return }
+            self.isPushing = false
+            self.activePushCandidates = []
+            self.activePushPayload = [:]
+            self.statusText = "Garmin BLE timed out — open Splitline on \(deviceLabel) & retry"
+        }
         sendToCandidateApps(
             index: 0,
             segmentCount: segmentCount,
@@ -300,6 +324,8 @@ final class GarminCompanionBridge: NSObject {
             Task { @MainActor [weak self] in
                 guard let self, token == self.activePushToken else { return }
                 if isSuccess {
+                    self.activePushTimeoutTask?.cancel()
+                    self.activePushTimeoutTask = nil
                     self.isPushing = false
                     self.lastPushSucceededAt = Date()
                     self.resolvedInstalledAppUUID = targetUUID
@@ -314,6 +340,8 @@ final class GarminCompanionBridge: NSObject {
                         token: token
                     )
                 } else {
+                    self.activePushTimeoutTask?.cancel()
+                    self.activePushTimeoutTask = nil
                     self.isPushing = false
                     self.activePushCandidates = []
                     self.activePushPayload = [:]
@@ -362,6 +390,7 @@ final class GarminCompanionBridge: NSObject {
             "coach": coachEnabled,
             "segs": segDicts
         ]
+        if let cat = payload.cat { dict["cat"] = cat }
         if let mode { dict["mode"] = mode }
         if let label { dict["label"] = label }
         if let z5 = payload.z5 { dict["z5"] = z5 }
@@ -372,9 +401,10 @@ final class GarminCompanionBridge: NSObject {
         for plan: RacePlan,
         useMetric: Bool = true,
         roxAlertSeconds: Int = 25,
-        coachEnabled: Bool = true
+        coachEnabled: Bool = true,
+        z5Bpm: Int? = nil
     ) -> URL? {
-        prepareSyncPayload(for: plan, useMetric: useMetric, roxAlertSeconds: roxAlertSeconds, coachEnabled: coachEnabled)
+        prepareSyncPayload(for: plan, useMetric: useMetric, roxAlertSeconds: roxAlertSeconds, coachEnabled: coachEnabled, z5Bpm: z5Bpm)
         let filename = "splitline_plan_\(plan.format.shortLabel.lowercased()).json"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
         do {
@@ -479,7 +509,12 @@ extension GarminCompanionBridge: IQDeviceEventDelegate, IQAppMessageDelegate, IQ
             return
         }
         Task { @MainActor [weak self] in
-            self?.onSessionReceived?(decoded)
+            guard let self else { return }
+            if let handler = self.onSessionReceived {
+                handler(decoded)
+            } else {
+                self.pendingPayloads.append(decoded)
+            }
         }
     }
 

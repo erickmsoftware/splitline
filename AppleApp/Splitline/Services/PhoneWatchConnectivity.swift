@@ -17,8 +17,18 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
         return "Synced \(lastSyncDate.formatted(date: .omitted, time: .shortened))"
     }
 
-    var onSessionReceived: ((WatchCompletedSessionPayload) -> Void)?
+    var onSessionReceived: ((WatchCompletedSessionPayload) -> Void)? {
+        didSet {
+            guard let handler = onSessionReceived, !pendingPayloads.isEmpty else { return }
+            let queued = pendingPayloads
+            pendingPayloads.removeAll()
+            for payload in queued {
+                handler(payload)
+            }
+        }
+    }
     var onWatchBecameReady: (() -> Void)?
+    @ObservationIgnored private var pendingPayloads: [WatchCompletedSessionPayload] = []
 
     override init() {
         super.init()
@@ -76,6 +86,8 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
         let paired = session.isPaired
         let installed = session.isWatchAppInstalled
         let reachable = session.isReachable
+        let completedData = session.receivedApplicationContext["splitline_completed_v1"] as? Data
+        let coldDecoded = completedData.flatMap { try? WatchSyncCodec.decodeCompleted(from: $0) }
         Task { @MainActor in
             self.isPaired = paired
             self.isWatchAppInstalled = installed
@@ -89,6 +101,9 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
                 self.statusMessage = "Install Watch App on Watch"
             } else {
                 self.statusMessage = "No Apple Watch Paired"
+            }
+            if let coldDecoded {
+                self.deliverOrBuffer(coldDecoded)
             }
         }
     }
@@ -138,14 +153,22 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
             return
         }
         Task { @MainActor in
-            self.onSessionReceived?(decoded)
+            self.deliverOrBuffer(decoded)
         }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessageData messageData: Data) {
         guard let decoded = try? WatchSyncCodec.decodeCompleted(from: messageData) else { return }
         Task { @MainActor in
-            self.onSessionReceived?(decoded)
+            self.deliverOrBuffer(decoded)
+        }
+    }
+
+    private func deliverOrBuffer(_ payload: WatchCompletedSessionPayload) {
+        if let onSessionReceived {
+            onSessionReceived(payload)
+        } else {
+            pendingPayloads.append(payload)
         }
     }
 }

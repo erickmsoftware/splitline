@@ -927,6 +927,67 @@ public enum TrainingMode: String, Codable, CaseIterable, Identifiable, Sendable 
     }
 }
 
+public enum BiologicalSexReference: String, Codable, CaseIterable, Identifiable, Sendable {
+    case male
+    case female
+    case unspecified
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .male: "Male"
+        case .female: "Female"
+        case .unspecified: "Prefer Not to Say"
+        }
+    }
+
+    public static func inferred(from division: RaceDivision) -> BiologicalSexReference {
+        switch division {
+        case .openWomen, .proWomen, .doublesWomen:
+            return .female
+        case .openMen, .proMen, .doublesMen:
+            return .male
+        case .doublesMixed, .relay:
+            return .unspecified
+        }
+    }
+}
+
+public struct StructuralResilienceEntry: Identifiable, Codable, Hashable, Sendable {
+    public let id: UUID
+    public var date: Date
+    public var deadHangSeconds: Int?
+    public var farmersHoldSeconds: Int?
+    public var farmersHoldLoadKgPerHand: Double?
+    public var gripDynamometerKg: Double?
+    public var squatToBodyweightRatio: Double?
+    public var hingeToBodyweightRatio: Double?
+    public var note: String?
+
+    public init(
+        id: UUID = UUID(),
+        date: Date = Date(),
+        deadHangSeconds: Int? = nil,
+        farmersHoldSeconds: Int? = nil,
+        farmersHoldLoadKgPerHand: Double? = nil,
+        gripDynamometerKg: Double? = nil,
+        squatToBodyweightRatio: Double? = nil,
+        hingeToBodyweightRatio: Double? = nil,
+        note: String? = nil
+    ) {
+        self.id = id
+        self.date = date
+        self.deadHangSeconds = deadHangSeconds
+        self.farmersHoldSeconds = farmersHoldSeconds
+        self.farmersHoldLoadKgPerHand = farmersHoldLoadKgPerHand
+        self.gripDynamometerKg = gripDynamometerKg
+        self.squatToBodyweightRatio = squatToBodyweightRatio
+        self.hingeToBodyweightRatio = hingeToBodyweightRatio
+        self.note = note
+    }
+}
+
 public struct BodyMetricEntry: Identifiable, Codable, Hashable, Sendable {
     public let id: UUID
     public var date: Date
@@ -1001,6 +1062,7 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
     public var equipmentProfile: GymEquipmentProfile
     public var activeJointFlags: [JointCheckArea]
     public var adaptiveDifficultyScale: Double
+    public var biologicalSex: BiologicalSexReference
 
     public init(
         athleteName: String = "Athlete",
@@ -1026,7 +1088,8 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         trainingMode: TrainingMode = .racePrep,
         equipmentProfile: GymEquipmentProfile = .officialHyrox,
         activeJointFlags: [JointCheckArea] = [],
-        adaptiveDifficultyScale: Double = 1.0
+        adaptiveDifficultyScale: Double = 1.0,
+        biologicalSex: BiologicalSexReference = .unspecified
     ) {
         self.athleteName = athleteName
         self.targetRaceName = targetRaceName
@@ -1052,6 +1115,7 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         self.equipmentProfile = equipmentProfile
         self.activeJointFlags = activeJointFlags
         self.adaptiveDifficultyScale = adaptiveDifficultyScale
+        self.biologicalSex = biologicalSex
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1081,6 +1145,7 @@ public struct AthleteProfile: Codable, Hashable, Sendable {
         equipmentProfile = try container.decodeIfPresent(GymEquipmentProfile.self, forKey: .equipmentProfile) ?? .officialHyrox
         activeJointFlags = try container.decodeIfPresent([JointCheckArea].self, forKey: .activeJointFlags) ?? []
         adaptiveDifficultyScale = try container.decodeIfPresent(Double.self, forKey: .adaptiveDifficultyScale) ?? 1.0
+        biologicalSex = try container.decodeIfPresent(BiologicalSexReference.self, forKey: .biologicalSex) ?? .unspecified
     }
 
     public var daysToRace: Int {

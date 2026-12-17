@@ -129,10 +129,12 @@ class RaceHudView extends WatchUi.View {
         var deltaStr = (_model.isGhostMode() ? "PR " : "") + WatchLayout.formatDelta(delta);
         var deltaColor = delta <= 0 ? 0x2EE59D : 0xFF5722;
 
+        var maxSideW = (chordTot / 2) - 4;
+        if (maxSideW < 40) { maxSideW = 40; }
         dc.setColor(0x8A93A4, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(leftX, yTot, Graphics.FONT_XTINY, totalStr, Graphics.TEXT_JUSTIFY_LEFT);
+        WatchLayout.drawFittedText(dc, leftX, yTot, Graphics.FONT_XTINY, Graphics.FONT_XTINY, totalStr, Graphics.TEXT_JUSTIFY_LEFT, maxSideW);
         dc.setColor(deltaColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(rightX, yTot, Graphics.FONT_XTINY, deltaStr, Graphics.TEXT_JUSTIFY_RIGHT);
+        WatchLayout.drawFittedText(dc, rightX, yTot, Graphics.FONT_XTINY, Graphics.FONT_XTINY, deltaStr, Graphics.TEXT_JUSTIFY_RIGHT, maxSideW);
 
         // Lower curve slot: Active Coach Alert Banner OR HR + LAP -> NEXT cue
         if (_model.hasActiveCoachBanner()) {
@@ -303,6 +305,7 @@ class RaceHudView extends WatchUi.View {
     private function categoryColor(cat as Number) as Number {
         if (cat == CAT_RUN) { return 0x38BDF8; }
         if (cat == CAT_ROXZONE) { return 0xF5B700; }
+        if (cat == CAT_RECOVERY) { return 0x6366F1; }
         return 0xFF5722;
     }
 

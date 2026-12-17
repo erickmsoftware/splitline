@@ -205,7 +205,8 @@ public enum WatchSyncCodec {
     }
 
     public static func toRacePlan(from payload: WatchPlanPayload, fallbackMetric: Bool = true) -> RacePlan {
-        let division = RaceDivision.allCases.first { $0.shortCode == payload.div } ?? .openMen
+        let division: RaceDivision = RaceDivision.allCases.first { $0.shortCode == payload.div }
+            ?? (payload.div.uppercased() == "DOUBLES" ? .doublesMixed : .openMen)
         let format = RaceFormat(rawValue: payload.fmt) ?? .fullRace
         let effectiveMetric = payload.metric ?? fallbackMetric
         let resolvedCategory = payload.cat.flatMap(SessionCategory.init(rawValue:))
@@ -259,7 +260,8 @@ public enum WatchSyncCodec {
     }
 
     public static func toRaceSession(_ payload: WatchCompletedSessionPayload, referencePlan: RacePlan?) -> RaceSession {
-        let division = RaceDivision.allCases.first { $0.shortCode == payload.div } ?? .openMen
+        let division: RaceDivision = RaceDivision.allCases.first { $0.shortCode == payload.div }
+            ?? (payload.div.uppercased() == "DOUBLES" ? .doublesMixed : .openMen)
         let format = RaceFormat(rawValue: payload.fmt) ?? .fullRace
         let source: SessionSource = payload.src == "garmin" ? .garminConnectIQ : .appleWatch
         let resolvedCategory = payload.cat.flatMap(SessionCategory.init(rawValue:))

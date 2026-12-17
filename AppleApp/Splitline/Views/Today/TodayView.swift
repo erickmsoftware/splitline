@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct TodayView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
 
     @State private var showingFITImporter = false
     @State private var selectedRecentSession: RaceSession?
@@ -15,13 +16,16 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 20) {
                     brandTopBar
 
                     heroDashboardCard
                         .staggeredAppear(index: 0)
 
                     nextWorkoutHeroCard
+                        .staggeredAppear(index: 1)
+
+                    longevityTeaserCard
                         .staggeredAppear(index: 1)
 
                     if appState.guidedModeEnabled && !appState.dismissedStarterCard {
@@ -62,16 +66,17 @@ struct TodayView: View {
                             .padding(16)
                     }
                     .background(SplitlineTheme.obsidian.ignoresSafeArea())
-                    .navigationTitle("Body Readiness")
+                    .navigationTitle(L10n.t("Body Readiness", locale: locale))
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { showingBodyReadinessSheet = false }
+                            Button(L10n.t("Done", locale: locale)) { showingBodyReadinessSheet = false }
                                 .foregroundStyle(SplitlineTheme.volt)
                         }
                     }
                 }
                 .environment(appState)
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
             }
         }
@@ -92,6 +97,33 @@ struct TodayView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
+            Button {
+                appState.showingVoiceStudio = true
+            } label: {
+                let packReady = appState.voiceCoach.neuralService.isAnyNeuralPackReady(
+                    for: appState.appLanguage.speechLanguageCode,
+                    preference: appState.neuralVoiceBackend
+                )
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(packReady ? SplitlineTheme.cyan : SplitlineTheme.slateMuted)
+                        .frame(width: 6, height: 6)
+                    Image(systemName: "waveform")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(packReady ? SplitlineTheme.cyan : SplitlineTheme.slate)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 26)
+                .background(SplitlineTheme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: SplitlineTheme.Radius.sm, style: .continuous)
+                        .strokeBorder((packReady ? SplitlineTheme.cyan.opacity(0.45) : SplitlineTheme.hairline), lineWidth: 0.75)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.t("Voice Studio", locale: locale))
+
             Button {
                 appState.showingEquipmentSheet = true
             } label: {
@@ -114,6 +146,7 @@ struct TodayView: View {
                 )
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Gym Equipment & Joint Shield")
 
             Button {
                 appState.showingGlossary = true
@@ -153,6 +186,7 @@ struct TodayView: View {
                     )
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(appState.storeKit.effectiveProAccess ? "Splitline Pro Active" : "Upgrade to Splitline Pro")
         }
     }
 
@@ -201,37 +235,71 @@ struct TodayView: View {
                         AnimatedProgressRing(
                             progress: Double(snap.readinessScore) / 100.0,
                             tint: SplitlineTheme.readinessColor(for: snap.readinessScore),
-                            size: 68,
-                            lineWidth: 6.5,
+                            size: 58,
+                            lineWidth: 6,
                             centerText: "\(snap.readinessScore)",
                             centerSubtext: "RDY",
-                            caption: "READINESS ↗"
+                            caption: L10n.t("READINESS ↗", locale: locale)
+                        )
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity)
+                        .background(SplitlineTheme.surfaceInset)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(SplitlineTheme.hairline, lineWidth: 0.6)
                         )
                     }
                     .buttonStyle(ChronoPressStyle())
-                    .frame(maxWidth: .infinity)
 
-                    AnimatedProgressRing(
-                        progress: Double(health.weeklyAerobicMinutes) / Double(max(1, health.aerobicGoalMinutes)),
-                        tint: SplitlineTheme.mint,
-                        size: 68,
-                        lineWidth: 6.5,
-                        centerText: "\(health.weeklyAerobicMinutes)",
-                        centerSubtext: "/ \(health.aerobicGoalMinutes)m",
-                        caption: "CARDIO"
-                    )
-                    .frame(maxWidth: .infinity)
+                    Button {
+                        appState.showingLongevityHub = true
+                    } label: {
+                        AnimatedProgressRing(
+                            progress: Double(health.weeklyAerobicMinutes) / Double(max(1, health.aerobicGoalMinutes)),
+                            tint: SplitlineTheme.mint,
+                            size: 58,
+                            lineWidth: 6,
+                            centerText: "\(health.weeklyAerobicMinutes)",
+                            centerSubtext: "/ \(health.aerobicGoalMinutes)m",
+                            caption: L10n.t("CARDIO", locale: locale)
+                        )
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity)
+                        .background(SplitlineTheme.surfaceInset)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(SplitlineTheme.hairline, lineWidth: 0.6)
+                        )
+                    }
+                    .buttonStyle(ChronoPressStyle())
 
-                    AnimatedProgressRing(
-                        progress: Double(health.weeklyStrengthSessions) / Double(max(1, health.strengthGoalSessions)),
-                        tint: SplitlineTheme.ember,
-                        size: 68,
-                        lineWidth: 6.5,
-                        centerText: "\(health.weeklyStrengthSessions)",
-                        centerSubtext: "/ \(health.strengthGoalSessions)",
-                        caption: "STRENGTH"
-                    )
-                    .frame(maxWidth: .infinity)
+                    Button {
+                        appState.showingLongevityHub = true
+                    } label: {
+                        AnimatedProgressRing(
+                            progress: Double(health.weeklyStrengthSessions) / Double(max(1, health.strengthGoalSessions)),
+                            tint: SplitlineTheme.ember,
+                            size: 58,
+                            lineWidth: 6,
+                            centerText: "\(health.weeklyStrengthSessions)",
+                            centerSubtext: "/ \(health.strengthGoalSessions)",
+                            caption: L10n.t("STRENGTH", locale: locale)
+                        )
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity)
+                        .background(SplitlineTheme.surfaceInset)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(SplitlineTheme.hairline, lineWidth: 0.6)
+                        )
+                    }
+                    .buttonStyle(ChronoPressStyle())
                 }
 
                 HairlineDivider()
@@ -251,7 +319,7 @@ struct TodayView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "bolt.heart.fill")
                                 .font(.system(size: 10, weight: .bold))
-                            Text("10-Min Win")
+                            Text(L10n.t("10-Min Win", locale: locale))
                                 .font(SplitlineTheme.chronoDigits(10, weight: .bold))
                                 .lineLimit(1)
                         }
@@ -289,16 +357,19 @@ struct TodayView: View {
             useMetric: appState.profile.useMetricUnits
         )
         let adaptiveSwap = appState.loadSnapshot.adaptiveSwap
-        let displayBlocks = Array(workout.blocks.prefix(3))
+        let displayBlocks = Array(workout.blocks.prefix(4))
 
         return ChronoPanel(elevated: true, padding: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 ZStack(alignment: .bottomLeading) {
-                    Image(guide.assetName)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(height: 126)
+                    Color.clear
+                        .frame(height: 132)
                         .frame(maxWidth: .infinity)
+                        .overlay {
+                            Image(guide.assetName)
+                                .resizable()
+                                .scaledToFill()
+                        }
                         .clipped()
 
                     LinearGradient(
@@ -318,9 +389,11 @@ struct TodayView: View {
                                     tint: appState.acceptedAdaptiveSwapToday ? SplitlineTheme.mint : SplitlineTheme.volt,
                                     size: 7
                                 )
-                                Text(appState.acceptedAdaptiveSwapToday ? "RECOVERY" : "UP NEXT")
+                                Text(L10n.t(appState.acceptedAdaptiveSwapToday ? "RECOVERY" : "UP NEXT", locale: locale))
                                     .font(SplitlineTheme.chronoDigits(10, weight: .bold))
                                     .foregroundStyle(appState.acceptedAdaptiveSwapToday ? SplitlineTheme.mint : SplitlineTheme.volt)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
@@ -329,38 +402,10 @@ struct TodayView: View {
 
                             Spacer(minLength: 4)
 
-                            if adaptiveSwap != nil {
-                                Button {
-                                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
-                                        if appState.acceptedAdaptiveSwapToday {
-                                            appState.revertAdaptiveWorkoutSwap()
-                                        } else {
-                                            appState.applyAdaptiveWorkoutSwap()
-                                        }
-                                    }
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: appState.acceptedAdaptiveSwapToday ? "arrow.uturn.backward" : "leaf.fill")
-                                            .font(.system(size: 9.5, weight: .bold))
-                                        Text(appState.acceptedAdaptiveSwapToday ? "Revert Swap" : "Recovery Swap")
-                                            .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                                    }
-                                    .foregroundStyle(appState.acceptedAdaptiveSwapToday ? SplitlineTheme.amber : SplitlineTheme.mint)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(SplitlineTheme.obsidian.opacity(0.84))
-                                    .clipShape(Capsule())
-                                    .overlay(
-                                        Capsule()
-                                            .strokeBorder((appState.acceptedAdaptiveSwapToday ? SplitlineTheme.amber : SplitlineTheme.mint).opacity(0.45), lineWidth: 0.75)
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                            }
-
                             Text("\(workout.estimatedMinutes) MIN")
                                 .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
                                 .foregroundStyle(SplitlineTheme.chalk)
+                                .lineLimit(1)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
                                 .background(SplitlineTheme.obsidian.opacity(0.84))
@@ -374,22 +419,25 @@ struct TodayView: View {
                                 .font(.title3.weight(.bold))
                                 .foregroundStyle(SplitlineTheme.chalk)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.85)
+                                .minimumScaleFactor(0.80)
                             Text(workout.subtitle)
                                 .font(.caption)
                                 .foregroundStyle(SplitlineTheme.chalk.opacity(0.78))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.82)
                         }
                     }
                     .padding(14)
                 }
-                .frame(height: 126)
+                .frame(height: 132)
+                .frame(maxWidth: .infinity)
 
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(spacing: 8) {
                         ForEach(displayBlocks) { block in
                             let tint = block.kind.map { SplitlineTheme.accent(for: $0) } ?? SplitlineTheme.volt
-                            HStack(spacing: 9) {
+                            let station = block.kind?.stationValue
+                            let rowContent = HStack(spacing: 9) {
                                 Text(block.code)
                                     .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
                                     .foregroundStyle(tint)
@@ -408,6 +456,28 @@ struct TodayView: View {
                                     .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
                                     .foregroundStyle(SplitlineTheme.cyan)
                                     .lineLimit(1)
+
+                                if station != nil {
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundStyle(SplitlineTheme.slateMuted)
+                                }
+                            }
+
+                            if let station {
+                                Button {
+                                    appState.selectedTutorialEquipment = appState.profile.equipmentProfile
+                                    appState.selectedTutorial = BeginnerAcademyEngine.stationTutorials(
+                                        for: appState.profile.division,
+                                        useMetric: appState.profile.useMetricUnits
+                                    ).first(where: { $0.station == station })
+                                } label: {
+                                    rowContent
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                rowContent
                             }
                         }
                     }
@@ -439,10 +509,85 @@ struct TodayView: View {
                         }
                         .buttonStyle(ChronoPressStyle())
                     }
+
+                    if adaptiveSwap != nil {
+                        Button {
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+                                if appState.acceptedAdaptiveSwapToday {
+                                    appState.revertAdaptiveWorkoutSwap()
+                                } else {
+                                    appState.applyAdaptiveWorkoutSwap()
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: appState.acceptedAdaptiveSwapToday ? "arrow.uturn.backward" : "leaf.fill")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                Text(L10n.t(appState.acceptedAdaptiveSwapToday ? "Revert to Planned Session" : "Swap to Low-Fatigue Recovery", locale: locale))
+                                    .font(.caption.weight(.semibold))
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(appState.acceptedAdaptiveSwapToday ? SplitlineTheme.amber : SplitlineTheme.mint)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background((appState.acceptedAdaptiveSwapToday ? SplitlineTheme.amber : SplitlineTheme.mint).opacity(0.10))
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding(14)
             }
         }
+    }
+
+    // MARK: - Zone 2B: Longevity & Cardio Age Teaser
+
+    private var longevityTeaserCard: some View {
+        let cardio = appState.cardioAgeReport
+        let resilience = appState.structuralResilienceReport
+        let deltaBadge: String = {
+            if cardio.ageDeltaYears < 0 { return "\(cardio.ageDeltaYears)Y" }
+            if cardio.ageDeltaYears > 0 { return "+\(cardio.ageDeltaYears)Y" }
+            return "EVEN"
+        }()
+
+        return Button {
+            appState.showingLongevityHub = true
+        } label: {
+            ChronoPanel(elevated: true, padding: 13) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        MicroLabel("LONGEVITY & STRUCTURAL RESERVE", color: SplitlineTheme.mint)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        Spacer(minLength: 4)
+                        StatusBadge(text: "TOP \(cardio.topPercent)%", tint: SplitlineTheme.cyan)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(SplitlineTheme.slate)
+                    }
+
+                    HStack(spacing: 8) {
+                        MetricWell(
+                            label: "CARDIO AGE",
+                            value: "\(cardio.cardioAge) yrs",
+                            detail: "\(deltaBadge) · VO2 \(String(format: "%.1f", cardio.vo2Max))",
+                            accent: cardio.ageDeltaYears <= 0 ? SplitlineTheme.mint : SplitlineTheme.amber
+                        )
+                        MetricWell(
+                            label: "GRIP & RESILIENCE",
+                            value: "\(resilience.overallScore)/100",
+                            detail: resilience.tierLabel,
+                            accent: SplitlineTheme.volt
+                        )
+                    }
+                }
+            }
+        }
+        .buttonStyle(ChronoPressStyle())
     }
 
     // MARK: - Zone 3: Friendly Quick Start & 8-Station Visual Carousel
@@ -563,9 +708,9 @@ struct TodayView: View {
         let runLabel = appState.profile.useMetricUnits ? "1 km" : "0.62 mi"
         return VStack(alignment: .leading, spacing: 8) {
             MicroLabel("QUICK ACTIONS")
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                iconActionTile(title: "10-Min Win", sub: "Audio Run-Walk", icon: "headphones", tint: SplitlineTheme.volt) {
-                    appState.showingQuickWinSheet = true
+            LazyVGrid(columns: [GridItem(.flexible(minimum: 0), spacing: 10), GridItem(.flexible(minimum: 0), spacing: 10)], spacing: 10) {
+                iconActionTile(title: "Eyes-Up Audio", sub: "\(appState.coachVoiceStyle.badge) Coach", icon: "headphones", tint: SplitlineTheme.volt) {
+                    appState.launchEyesUpAudioSession()
                 }
                 iconActionTile(title: "Voice Log", sub: "Speak Workout", icon: "mic.fill", tint: SplitlineTheme.cyan) {
                     if appState.canLogAdditionalSession {
@@ -577,8 +722,8 @@ struct TodayView: View {
                 iconActionTile(title: "Station Drill", sub: "4× Station + \(runLabel)", icon: "flame.fill", tint: SplitlineTheme.ember) {
                     appState.launchLiveSession(format: .compromisedIntervals)
                 }
-                iconActionTile(title: "Race Prep", sub: "Fuel & Checklist", icon: "checklist", tint: SplitlineTheme.mint) {
-                    appState.showingPlaybook = true
+                iconActionTile(title: "Longevity Hub", sub: "Cardio Age & Grip", icon: "heart.text.clipboard.fill", tint: SplitlineTheme.mint) {
+                    appState.showingLongevityHub = true
                 }
             }
         }
@@ -595,14 +740,16 @@ struct TodayView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
+                    Text(L10n.t(title, locale: locale))
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(SplitlineTheme.chalk)
                         .lineLimit(1)
-                    Text(sub)
+                        .minimumScaleFactor(0.76)
+                    Text(L10n.t(sub, locale: locale))
                         .font(.caption2)
                         .foregroundStyle(SplitlineTheme.slate)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.78)
                 }
                 Spacer(minLength: 0)
             }
@@ -675,15 +822,20 @@ struct TodayView: View {
                                     Image(systemName: health.hasUsedRestPassThisWeek ? "checkmark.shield.fill" : "shield.lefthalf.filled")
                                         .foregroundStyle(health.hasUsedRestPassThisWeek ? SplitlineTheme.mint : SplitlineTheme.cyan)
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(health.hasUsedRestPassThisWeek ? "Pass Active" : "Recovery Pass")
+                                        Text(L10n.t(health.hasUsedRestPassThisWeek ? "Pass Active" : "Recovery Pass", locale: locale))
                                             .font(.caption.weight(.bold))
                                             .foregroundStyle(SplitlineTheme.chalk)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.78)
                                         Text("\(health.restPassesRemainingThisMonth) left this mo")
                                             .font(.caption2)
                                             .foregroundStyle(SplitlineTheme.slate)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.78)
                                     }
                                 }
                             }
+                            .frame(maxHeight: .infinity, alignment: .top)
                         }
                         .buttonStyle(ChronoPressStyle())
 
@@ -695,18 +847,24 @@ struct TodayView: View {
                                     Image(systemName: "trophy.fill")
                                         .foregroundStyle(SplitlineTheme.volt)
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text("Station PRs")
+                                        Text(L10n.t("Station PRs", locale: locale))
                                             .font(.caption.weight(.bold))
                                             .foregroundStyle(SplitlineTheme.chalk)
-                                        Text("Goals & Tiers")
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.78)
+                                        Text(L10n.t("Goals & Tiers", locale: locale))
                                             .font(.caption2)
                                             .foregroundStyle(SplitlineTheme.slate)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.78)
                                     }
                                 }
                             }
+                            .frame(maxHeight: .infinity, alignment: .top)
                         }
                         .buttonStyle(ChronoPressStyle())
                     }
+                    .fixedSize(horizontal: false, vertical: true)
 
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                         iconActionTile(title: "Full Race", sub: "24-Stage Live HUD", icon: "stopwatch.fill", tint: SplitlineTheme.volt) {
@@ -851,10 +1009,16 @@ struct TodayView: View {
 
                 HStack(spacing: 8) {
                     metricChip(label: "LOAD RATIO", value: String(format: "%.2f", snap.acwr), tint: snap.acwr > 1.35 ? SplitlineTheme.ember : SplitlineTheme.mint)
-                    metricChip(label: "LEG FRESHNESS", value: "\(snap.eccentricRecoveryScore)%", tint: snap.eccentricRecoveryScore < 55 ? SplitlineTheme.amber : SplitlineTheme.cyan)
+                        .frame(maxWidth: .infinity)
+                    metricChip(label: "LEG FRESH", value: "\(snap.eccentricRecoveryScore)%", tint: snap.eccentricRecoveryScore < 55 ? SplitlineTheme.amber : SplitlineTheme.cyan)
+                        .frame(maxWidth: .infinity)
                     metricChip(label: "EASY PACE", value: "\(snap.zoneLowPct)%", tint: snap.zoneLowPct >= 70 ? SplitlineTheme.volt : SplitlineTheme.amber)
+                        .frame(maxWidth: .infinity)
+                }
+
+                HStack {
                     Spacer()
-                    Button("Body & HR") {
+                    Button("Edit Body & HR →") {
                         appState.showingBodyMetricsSheet = true
                     }
                     .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
@@ -866,26 +1030,34 @@ struct TodayView: View {
 
     private var hybridLongevityCard: some View {
         let long = appState.longevitySnapshot
-        return ChronoPanel {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    MicroLabel("FITNESS & LONGEVITY", color: SplitlineTheme.mint)
-                    Spacer()
-                    Text(long.polarizedGrade)
-                        .font(SplitlineTheme.chronoDigits(10, weight: .bold))
-                        .foregroundStyle(SplitlineTheme.cyan)
+        return Button {
+            appState.showingLongevityHub = true
+        } label: {
+            ChronoPanel {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        MicroLabel("FITNESS & LONGEVITY", color: SplitlineTheme.mint)
+                        Spacer()
+                        Text(long.polarizedGrade)
+                            .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    LazyVGrid(columns: [GridItem(.flexible(minimum: 0), spacing: 8), GridItem(.flexible(minimum: 0), spacing: 8)], spacing: 8) {
+                        metricChip(label: "CARDIO FITNESS", value: long.vo2TierLabel, tint: SplitlineTheme.mint)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        metricChip(label: "EFFICIENCY", value: long.aerobicEfficiencyLabel, tint: SplitlineTheme.cyan)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Text(long.topRecommendation)
+                        .font(.caption)
+                        .foregroundStyle(SplitlineTheme.slate)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: 12) {
-                    metricChip(label: "CARDIO FITNESS", value: long.vo2TierLabel, tint: SplitlineTheme.mint)
-                    metricChip(label: "EFFICIENCY", value: long.aerobicEfficiencyLabel, tint: SplitlineTheme.cyan)
-                    metricChip(label: "SLED / WEIGHT", value: String(format: "%.2f×", long.sledToBodyweightRatio), tint: SplitlineTheme.ember)
-                }
-                Text(long.topRecommendation)
-                    .font(.caption)
-                    .foregroundStyle(SplitlineTheme.slate)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .buttonStyle(ChronoPressStyle())
     }
 
     private func metricChip(label: String, value: String, tint: Color) -> some View {

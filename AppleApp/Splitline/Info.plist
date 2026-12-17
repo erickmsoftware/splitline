@@ -16,7 +16,6 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.garmin.fit</string>
-				<string>public.data</string>
 			</array>
 		</dict>
 	</array>
@@ -61,6 +60,10 @@
 	<string>Splitline converts spoken workout splits, stations, and RPE into structured logs privately on device.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>

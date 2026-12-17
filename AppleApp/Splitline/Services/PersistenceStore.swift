@@ -31,6 +31,15 @@ struct PersistedState: Codable, Sendable {
     var updatedAt: Date
     var deletedSessionIDs: Set<UUID>
     var hasClearedDemoData: Bool
+    var voiceCoachEnabledDefault: Bool
+    var coachVoiceStyle: CoachVoiceStyle
+    var coachVoiceTimbre: CoachVoiceTimbre
+    var selectedVoiceIdentifier: String?
+    var cadenceMetronomeEnabled: Bool
+    var compromised300mCuesEnabled: Bool
+    var structuralResilienceHistory: [StructuralResilienceEntry]
+    var neuralVoiceBackend: NeuralVoiceBackendPreference
+    var selectedNeuralPersonaID: String
 
     init(
         profile: AthleteProfile,
@@ -58,7 +67,16 @@ struct PersistedState: Codable, Sendable {
         doublesPartnerBName: String = "Partner",
         updatedAt: Date = Date(),
         deletedSessionIDs: Set<UUID> = [],
-        hasClearedDemoData: Bool = false
+        hasClearedDemoData: Bool = false,
+        voiceCoachEnabledDefault: Bool = true,
+        coachVoiceStyle: CoachVoiceStyle = .calmStrategist,
+        coachVoiceTimbre: CoachVoiceTimbre = .auto,
+        selectedVoiceIdentifier: String? = nil,
+        cadenceMetronomeEnabled: Bool = false,
+        compromised300mCuesEnabled: Bool = true,
+        structuralResilienceHistory: [StructuralResilienceEntry] = [],
+        neuralVoiceBackend: NeuralVoiceBackendPreference = .autoRecommended,
+        selectedNeuralPersonaID: String = NeuralVoicePersona.defaultPersona.id
     ) {
         self.profile = profile
         self.sessions = sessions
@@ -86,6 +104,15 @@ struct PersistedState: Codable, Sendable {
         self.updatedAt = updatedAt
         self.deletedSessionIDs = deletedSessionIDs
         self.hasClearedDemoData = hasClearedDemoData
+        self.voiceCoachEnabledDefault = voiceCoachEnabledDefault
+        self.coachVoiceStyle = coachVoiceStyle
+        self.coachVoiceTimbre = coachVoiceTimbre
+        self.selectedVoiceIdentifier = selectedVoiceIdentifier
+        self.cadenceMetronomeEnabled = cadenceMetronomeEnabled
+        self.compromised300mCuesEnabled = compromised300mCuesEnabled
+        self.structuralResilienceHistory = structuralResilienceHistory
+        self.neuralVoiceBackend = neuralVoiceBackend
+        self.selectedNeuralPersonaID = selectedNeuralPersonaID
     }
 
     init(from decoder: any Decoder) throws {
@@ -116,6 +143,15 @@ struct PersistedState: Codable, Sendable {
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date.distantPast
         deletedSessionIDs = try container.decodeIfPresent(Set<UUID>.self, forKey: .deletedSessionIDs) ?? []
         hasClearedDemoData = try container.decodeIfPresent(Bool.self, forKey: .hasClearedDemoData) ?? false
+        voiceCoachEnabledDefault = try container.decodeIfPresent(Bool.self, forKey: .voiceCoachEnabledDefault) ?? true
+        coachVoiceStyle = try container.decodeIfPresent(CoachVoiceStyle.self, forKey: .coachVoiceStyle) ?? .calmStrategist
+        coachVoiceTimbre = try container.decodeIfPresent(CoachVoiceTimbre.self, forKey: .coachVoiceTimbre) ?? .auto
+        selectedVoiceIdentifier = try container.decodeIfPresent(String.self, forKey: .selectedVoiceIdentifier)
+        cadenceMetronomeEnabled = try container.decodeIfPresent(Bool.self, forKey: .cadenceMetronomeEnabled) ?? false
+        compromised300mCuesEnabled = try container.decodeIfPresent(Bool.self, forKey: .compromised300mCuesEnabled) ?? true
+        structuralResilienceHistory = try container.decodeIfPresent([StructuralResilienceEntry].self, forKey: .structuralResilienceHistory) ?? []
+        neuralVoiceBackend = try container.decodeIfPresent(NeuralVoiceBackendPreference.self, forKey: .neuralVoiceBackend) ?? .autoRecommended
+        selectedNeuralPersonaID = try container.decodeIfPresent(String.self, forKey: .selectedNeuralPersonaID) ?? NeuralVoicePersona.defaultPersona.id
     }
 }
 
@@ -144,7 +180,16 @@ enum PersistenceStore {
 
     static func load() -> PersistedState? {
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
-        return try? JSONDecoder().decode(PersistedState.self, from: data)
+        do {
+            return try JSONDecoder().decode(PersistedState.self, from: data)
+        } catch {
+            let timestamp = Int(Date().timeIntervalSince1970)
+            let quarantineURL = fileURL
+                .deletingLastPathComponent()
+                .appendingPathComponent("splitline_state_corrupt_\(timestamp).json")
+            try? FileManager.default.copyItem(at: fileURL, to: quarantineURL)
+            return nil
+        }
     }
 
     static func save(_ state: PersistedState) {

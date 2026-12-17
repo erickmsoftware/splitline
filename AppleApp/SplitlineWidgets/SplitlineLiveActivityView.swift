@@ -128,7 +128,7 @@ struct SplitlineLiveActivity: Widget {
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(volt)
-                        .frame(minWidth: 50, alignment: .trailing)
+                        .frame(width: 52, alignment: .trailing)
                 }
             } minimal: {
                 Text(context.state.stageCode)

@@ -1,6 +1,7 @@
 name: Splitline
 options:
   bundleIdPrefix: com.erickmurillo
+  developmentLanguage: en
   deploymentTarget:
     iOS: "18.0"
     watchOS: "11.0"
@@ -11,6 +12,9 @@ packages:
     path: Packages/SplitlineCore
   ConnectIQ:
     path: Vendor/ConnectIQ-iOS
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio.git
+    from: "0.18.7"
 
 targets:
   Splitline:
@@ -22,6 +26,8 @@ targets:
     dependencies:
       - package: SplitlineCore
       - package: ConnectIQ
+      - package: FluidAudio
+        product: FluidAudio
       - target: SplitlineWatch
         embed: true
       - target: SplitlineWidgets
@@ -32,7 +38,7 @@ targets:
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "2.1"
+        MARKETING_VERSION: "2.2"
         CURRENT_PROJECT_VERSION: "4"
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline
@@ -59,6 +65,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSSupportsLiveActivities: true
+        UIBackgroundModes:
+          - audio
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: "Splitline uses Bluetooth to connect to your Garmin watch, push 24-stage hybrid race plans, and receive completed split telemetry."
         NSBluetoothPeripheralUsageDescription: "Splitline uses Bluetooth to communicate with your paired Garmin Connect IQ watch."
@@ -75,7 +83,6 @@ targets:
             LSHandlerRank: Alternate
             LSItemContentTypes:
               - com.garmin.fit
-              - public.data
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.garmin.fit
             UTTypeDescription: Garmin FIT Activity File
@@ -110,7 +117,7 @@ targets:
         SUPPORTED_PLATFORMS: "watchos watchsimulator"
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "2.1"
+        MARKETING_VERSION: "2.2"
         CURRENT_PROJECT_VERSION: "4"
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline.watchkitapp
         INFOPLIST_KEY_CFBundleDisplayName: Splitline
@@ -121,6 +128,13 @@ targets:
         SWIFT_VERSION: "6.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SKIP_INSTALL: true
+    info:
+      path: AppleApp/SplitlineWatch/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKBackgroundModes:
+          - workout-processing
     entitlements:
       path: AppleApp/SplitlineWatch/SplitlineWatch.entitlements
       properties:
@@ -140,7 +154,7 @@ targets:
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         DEVELOPMENT_TEAM: QA54PKWZ5Z
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: "2.1"
+        MARKETING_VERSION: "2.2"
         CURRENT_PROJECT_VERSION: "4"
         PRODUCT_BUNDLE_IDENTIFIER: com.erickmurillo.splitline.widgets
         INFOPLIST_FILE: AppleApp/SplitlineWidgets/Info.plist

@@ -34,7 +34,13 @@ enum MainTab: Int, CaseIterable, Identifiable {
 }
 
 enum PendingPresentation: Sendable {
-    case liveSession(RacePlan, autoAdvance: Bool)
+    case liveSession(
+        RacePlan,
+        autoAdvance: Bool,
+        forceVoice: Bool = false,
+        equipmentOverride: GymEquipmentProfile? = nil,
+        jointsOverride: [JointCheckArea]? = nil
+    )
     case paywall
     case onboarding
     case bodyMetrics
@@ -42,12 +48,30 @@ enum PendingPresentation: Sendable {
     case doublesStrategist
     case quickWin
     case equipmentSetup
+    case longevityHub
 }
 
 @MainActor
 @Observable
 final class AppState {
     var selectedTab: MainTab = .today
+    var appLanguage: SplitlineLanguage = {
+        if let raw = UserDefaults.standard.string(forKey: "splitline_app_language"),
+           let lang = SplitlineLanguage(rawValue: raw) {
+            return lang
+        }
+        return .system
+    }()
+
+    var effectiveLocale: Locale {
+        appLanguage.locale
+    }
+
+    func setAppLanguage(_ language: SplitlineLanguage) {
+        appLanguage = language
+        UserDefaults.standard.set(language.rawValue, forKey: "splitline_app_language")
+    }
+
     var profile: AthleteProfile
     var sessions: [RaceSession]
     var customOverrides: [String: TimeInterval]
@@ -71,6 +95,15 @@ final class AppState {
     var bodyMetricHistory: [BodyMetricEntry]
     var postWorkoutCheckIns: [PostWorkoutCheckIn]
     var restPassDates: [Date]
+    var voiceCoachEnabledDefault: Bool
+    var coachVoiceStyle: CoachVoiceStyle
+    var coachVoiceTimbre: CoachVoiceTimbre
+    var selectedVoiceIdentifier: String?
+    var cadenceMetronomeEnabled: Bool
+    var compromised300mCuesEnabled: Bool
+    var structuralResilienceHistory: [StructuralResilienceEntry]
+    var neuralVoiceBackend: NeuralVoiceBackendPreference
+    var selectedNeuralPersonaID: String
     var doublesPartnerAName: String
     var doublesPartnerBName: String
     var coachSelectedSectionIndex: Int = 0
@@ -78,12 +111,16 @@ final class AppState {
     var isRefreshingBriefing: Bool = false
     var acceptedAdaptiveSwapToday: Bool = false
     var activeLiveAutoAdvance: Bool = false
+    var activeLiveForceVoice: Bool = false
+    var activeLiveEquipmentOverride: GymEquipmentProfile? = nil
+    var activeLiveJointsOverride: [JointCheckArea]? = nil
 
     // Modal & navigation presentations
     var activeLivePlan: RacePlan?
     var newlyCompletedSession: RaceSession?
     var selectedDetailSession: RaceSession?
     var selectedTutorial: StationTutorial?
+    var selectedTutorialEquipment: GymEquipmentProfile? = nil
     var showingPaywall: Bool = false
     var showingOnboarding: Bool = false
     var showingComparison: Bool = false
@@ -96,6 +133,8 @@ final class AppState {
     var showingDoublesStrategist: Bool = false
     var showingQuickWinSheet: Bool = false
     var showingEquipmentSheet: Bool = false
+    var showingLongevityHub: Bool = false
+    var showingVoiceStudio: Bool = false
     var hasCompletedOnboarding: Bool = false
     var toastBanner: String?
     var deletedSessionIDs: Set<UUID> = []
@@ -116,13 +155,14 @@ final class AppState {
     let reminderManager = TrainingReminderManager()
     let cloudSync = CloudSyncManager()
     let onDeviceAI = OnDeviceAICoach()
+    let voiceCoach = NaturalVoiceCoachEngine()
     @ObservationIgnored private var briefingTask: Task<Void, Never>?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var reminderTask: Task<Void, Never>?
 
     init() {
         let localLoaded = PersistenceStore.load()
-        let cloudSeed: PersistedState? = (localLoaded == nil) ? cloudSync.pullState() : nil
+        let cloudSeed: PersistedState? = cloudSync.pullState()
         let loaded = localLoaded ?? cloudSeed
 
         let initialProfile = loaded?.profile ?? DemoDataFactory.defaultProfile()
@@ -156,6 +196,15 @@ final class AppState {
         self.bodyMetricHistory = (loaded?.bodyMetricHistory ?? []).sorted { $0.date > $1.date }
         self.postWorkoutCheckIns = (loaded?.postWorkoutCheckIns ?? []).sorted { $0.date > $1.date }
         self.restPassDates = (loaded?.restPassDates ?? []).sorted(by: >)
+        self.voiceCoachEnabledDefault = loaded?.voiceCoachEnabledDefault ?? true
+        self.coachVoiceStyle = loaded?.coachVoiceStyle ?? .calmStrategist
+        self.coachVoiceTimbre = loaded?.coachVoiceTimbre ?? .auto
+        self.selectedVoiceIdentifier = loaded?.selectedVoiceIdentifier
+        self.cadenceMetronomeEnabled = loaded?.cadenceMetronomeEnabled ?? false
+        self.compromised300mCuesEnabled = loaded?.compromised300mCuesEnabled ?? true
+        self.structuralResilienceHistory = (loaded?.structuralResilienceHistory ?? []).sorted { $0.date > $1.date }
+        self.neuralVoiceBackend = loaded?.neuralVoiceBackend ?? .autoRecommended
+        self.selectedNeuralPersonaID = loaded?.selectedNeuralPersonaID ?? NeuralVoicePersona.defaultPersona.id
         self.doublesPartnerAName = loaded?.doublesPartnerAName ?? "You"
         self.doublesPartnerBName = loaded?.doublesPartnerBName ?? "Partner"
         self.deletedSessionIDs = initialDeleted
@@ -205,6 +254,9 @@ final class AppState {
             self?.mergeCloudState(cloudState)
         }
         cloudSync.start()
+        if localLoaded != nil, let cloudSeed {
+            mergeCloudState(cloudSeed)
+        }
 
         garminBridge.prepareSyncPayload(
             for: adaptedActivePlan,
@@ -234,8 +286,11 @@ final class AppState {
         guard let next = pendingPresentation else { return }
         pendingPresentation = nil
         switch next {
-        case .liveSession(let plan, let autoAdvance):
+        case .liveSession(let plan, let autoAdvance, let forceVoice, let eqOverride, let jointsOverride):
             activeLiveAutoAdvance = autoAdvance
+            activeLiveForceVoice = forceVoice
+            activeLiveEquipmentOverride = eqOverride
+            activeLiveJointsOverride = jointsOverride
             activeLivePlan = plan
         case .paywall:
             showingPaywall = true
@@ -251,6 +306,8 @@ final class AppState {
             showingQuickWinSheet = true
         case .equipmentSetup:
             showingEquipmentSheet = true
+        case .longevityHub:
+            showingLongevityHub = true
         }
     }
 
@@ -261,6 +318,10 @@ final class AppState {
             activeJoints: profile.activeJointFlags,
             useMetric: profile.useMetricUnits
         )
+    }
+
+    var activeNeuralPersona: NeuralVoicePersona {
+        NeuralVoicePersona.persona(for: selectedNeuralPersonaID)
     }
 
     var watchZ5ThresholdBPM: Int {
@@ -425,13 +486,17 @@ final class AppState {
         let snapshotLoad = loadSnapshot
         let snapshotLongevity = longevitySnapshot
         let snapshotSessions = Array(sessions.prefix(5))
+        let workoutTitle = activePrescribedWorkout.title
+        let languageLabel = appLanguage.displayName
         isRefreshingBriefing = true
         briefingTask = Task {
             let summary = await onDeviceAI.generateMorningBriefing(
                 profile: snapshotProfile,
                 load: snapshotLoad,
                 longevity: snapshotLongevity,
-                recentSessions: snapshotSessions
+                recentSessions: snapshotSessions,
+                activeWorkoutTitle: workoutTitle,
+                preferredLanguage: languageLabel
             )
             guard !Task.isCancelled else { return }
             self.morningBriefingText = summary
@@ -487,6 +552,10 @@ final class AppState {
         }
         if let sleep = healthKit.latestSleepHours, sleep >= 3, sleep <= 13 {
             profile.sleepHoursBaseline = (sleep * 10.0).rounded() / 10.0
+            updated = true
+        }
+        if profile.biologicalSex == .unspecified, let hkSex = healthKit.biologicalSex, hkSex != .unspecified {
+            profile.biologicalSex = hkSex
             updated = true
         }
         if updated {
@@ -658,11 +727,29 @@ final class AppState {
         rebuildPlanAndLoad()
     }
 
-    private func presentLivePlan(_ plan: RacePlan, autoAdvance: Bool, fromSheet: Bool) {
+    private func presentLivePlan(
+        _ plan: RacePlan,
+        autoAdvance: Bool,
+        forceVoice: Bool = false,
+        equipmentOverride: GymEquipmentProfile? = nil,
+        jointsOverride: [JointCheckArea]? = nil,
+        fromSheet: Bool
+    ) {
         if fromSheet {
-            enqueuePresentation(.liveSession(plan, autoAdvance: autoAdvance))
+            enqueuePresentation(
+                .liveSession(
+                    plan,
+                    autoAdvance: autoAdvance,
+                    forceVoice: forceVoice,
+                    equipmentOverride: equipmentOverride,
+                    jointsOverride: jointsOverride
+                )
+            )
         } else {
             activeLiveAutoAdvance = autoAdvance
+            activeLiveForceVoice = forceVoice
+            activeLiveEquipmentOverride = equipmentOverride
+            activeLiveJointsOverride = jointsOverride
             activeLivePlan = plan
         }
     }
@@ -731,10 +818,12 @@ final class AppState {
             flaggedJoints: filteredJoints,
             note: note
         )
+        let previousDelta = postWorkoutCheckIns.first(where: { $0.sessionID == sessionID })?.effort.scaleDelta ?? 0.0
         postWorkoutCheckIns.removeAll { $0.sessionID == sessionID }
         postWorkoutCheckIns.insert(entry, at: 0)
 
-        profile.adaptiveDifficultyScale = max(0.75, min(1.20, profile.adaptiveDifficultyScale + effort.scaleDelta))
+        let netDelta = effort.scaleDelta - previousDelta
+        profile.adaptiveDifficultyScale = max(0.75, min(1.20, profile.adaptiveDifficultyScale + netDelta))
         let targetSession = sessions.first { $0.id == sessionID }
         let latestRealSessionID = sessions.first(where: { !$0.isDemoData })?.id ?? sessions.first?.id
         let isRecentSession = targetSession.map { abs(Date().timeIntervalSince($0.date)) <= 48 * 3600 } ?? true
@@ -782,7 +871,7 @@ final class AppState {
     func completeLiveSession(_ session: RaceSession) {
         insertSessionSorted(session)
         recomputeLoadSnapshot()
-        persist()
+        persist(immediateCloud: true)
         enqueuePresentation(.completedSession(session))
         activeLivePlan = nil
         Task {
@@ -920,8 +1009,17 @@ final class AppState {
             sessions.filter { !deletedSessionIDs.contains($0.id) }.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        for item in incoming.sessions where !deletedSessionIDs.contains(item.id) && existingByID[item.id] == nil {
-            existingByID[item.id] = item
+        for item in incoming.sessions where !deletedSessionIDs.contains(item.id) {
+            if let existing = existingByID[item.id] {
+                if incoming.updatedAt > stateUpdatedAt {
+                    var merged = existing
+                    if let notes = item.notes, !notes.isEmpty { merged.notes = notes }
+                    if let rpe = item.rpe { merged.rpe = rpe }
+                    existingByID[item.id] = merged
+                }
+            } else {
+                existingByID[item.id] = item
+            }
         }
         sessions = Array(existingByID.values).sorted { $0.date > $1.date }
         checklistCompletedIDs.formUnion(incoming.checklistCompletedIDs)
@@ -940,6 +1038,11 @@ final class AppState {
             bodyByID[entry.id] = entry
         }
         bodyMetricHistory = Array(bodyByID.values).sorted { $0.date > $1.date }
+        var resilienceByID = Dictionary(structuralResilienceHistory.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for entry in incoming.structuralResilienceHistory where resilienceByID[entry.id] == nil {
+            resilienceByID[entry.id] = entry
+        }
+        structuralResilienceHistory = Array(resilienceByID.values).sorted { $0.date > $1.date }
         var checkInByID = Dictionary(
             postWorkoutCheckIns.filter { !deletedSessionIDs.contains($0.sessionID) }.map { ($0.sessionID, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -965,6 +1068,14 @@ final class AppState {
             trainingReminderHour = incoming.trainingReminderHour
             guidedModeEnabled = incoming.guidedModeEnabled
             dismissedStarterCard = incoming.dismissedStarterCard
+            voiceCoachEnabledDefault = incoming.voiceCoachEnabledDefault
+            coachVoiceStyle = incoming.coachVoiceStyle
+            coachVoiceTimbre = incoming.coachVoiceTimbre
+            selectedVoiceIdentifier = incoming.selectedVoiceIdentifier
+            cadenceMetronomeEnabled = incoming.cadenceMetronomeEnabled
+            compromised300mCuesEnabled = incoming.compromised300mCuesEnabled
+            neuralVoiceBackend = incoming.neuralVoiceBackend
+            selectedNeuralPersonaID = incoming.selectedNeuralPersonaID
             doublesPartnerAName = incoming.doublesPartnerAName
             doublesPartnerBName = incoming.doublesPartnerBName
             hasClearedDemoData = incoming.hasClearedDemoData
@@ -1002,7 +1113,16 @@ final class AppState {
             doublesPartnerBName: doublesPartnerBName,
             updatedAt: updatedAt,
             deletedSessionIDs: deletedSessionIDs,
-            hasClearedDemoData: hasClearedDemoData
+            hasClearedDemoData: hasClearedDemoData,
+            voiceCoachEnabledDefault: voiceCoachEnabledDefault,
+            coachVoiceStyle: coachVoiceStyle,
+            coachVoiceTimbre: coachVoiceTimbre,
+            selectedVoiceIdentifier: selectedVoiceIdentifier,
+            cadenceMetronomeEnabled: cadenceMetronomeEnabled,
+            compromised300mCuesEnabled: compromised300mCuesEnabled,
+            structuralResilienceHistory: structuralResilienceHistory,
+            neuralVoiceBackend: neuralVoiceBackend,
+            selectedNeuralPersonaID: selectedNeuralPersonaID
         )
     }
 
@@ -1122,9 +1242,12 @@ final class AppState {
     func launchStationDrill(
         station: HybridStation,
         equipmentOverride: GymEquipmentProfile? = nil,
+        jointFlagsOverride: [JointCheckArea]? = nil,
         includeCompromisedRun: Bool,
         fromSheet: Bool = false
     ) {
+        let effectiveEquipment = equipmentOverride ?? profile.equipmentProfile
+        let effectiveJoints = jointFlagsOverride ?? profile.activeJointFlags
         let fullPlan = PacingEngine.generatePlan(
             name: profile.targetRaceName,
             goalSeconds: profile.goalFinishSeconds,
@@ -1189,11 +1312,17 @@ final class AppState {
         )
         let adaptedDrill = EquipmentSwapEngine.adaptPlan(
             drillPlan,
-            equipment: equipmentOverride ?? profile.equipmentProfile,
-            activeJoints: profile.activeJointFlags,
+            equipment: effectiveEquipment,
+            activeJoints: effectiveJoints,
             useMetric: profile.useMetricUnits
         )
-        presentLivePlan(adaptedDrill, autoAdvance: false, fromSheet: fromSheet)
+        presentLivePlan(
+            adaptedDrill,
+            autoAdvance: false,
+            equipmentOverride: effectiveEquipment,
+            jointsOverride: effectiveJoints,
+            fromSheet: fromSheet
+        )
     }
 
     // MARK: - Coaching Academy, Starter On-Ramp & Healthspan
@@ -1220,6 +1349,93 @@ final class AppState {
             recentHealthRunMinutes28d: healthKit.recentRunMinutes28d,
             recentHealthStrengthMinutes28d: healthKit.recentStrengthMinutes28d
         )
+    }
+
+    var cardioAgeReport: CardioAgeReport {
+        LongevityEngine.evaluateCardioAge(
+            profile: profile,
+            latestHealthKitVO2: healthKit.latestVO2Max,
+            latestHealthKitRHR: healthKit.latestRHR
+        )
+    }
+
+    var structuralResilienceReport: StructuralResilienceReport {
+        LongevityEngine.evaluateStructuralResilience(
+            profile: profile,
+            entries: structuralResilienceHistory,
+            sessions: sessions,
+            healthspan: healthspanSnapshot
+        )
+    }
+
+    func recordStructuralResilience(_ entry: StructuralResilienceEntry) {
+        structuralResilienceHistory.insert(entry, at: 0)
+        structuralResilienceHistory.sort { $0.date > $1.date }
+        persist()
+        showToast("Saved grip & structural resilience benchmark")
+    }
+
+    func speakCoachingCue(_ text: String) {
+        let langCode = appLanguage.speechLanguageCode
+        voiceCoach.speak(
+            text,
+            languageCode: langCode,
+            style: coachVoiceStyle,
+            timbre: coachVoiceTimbre,
+            preferredVoiceID: selectedVoiceIdentifier,
+            persona: activeNeuralPersona,
+            backendPreference: neuralVoiceBackend,
+            playEarcon: true
+        )
+    }
+
+    func speakVariationWalkthrough(_ swap: StationEquipmentSwap) {
+        let line = AudioCoachScriptBuilder.variationWalkthroughPhrase(
+            swap: swap,
+            languageCode: appLanguage.speechLanguageCode
+        )
+        speakCoachingCue(line)
+    }
+
+    func stopCoachingCue() {
+        voiceCoach.stopSpeaking()
+    }
+
+    func previewCoachVoice(style: CoachVoiceStyle? = nil) {
+        let activeStyle = style ?? coachVoiceStyle
+        let langCode = appLanguage.speechLanguageCode
+        let line = AudioCoachScriptBuilder.previewPhrase(style: activeStyle, languageCode: langCode)
+        voiceCoach.speak(
+            line,
+            languageCode: langCode,
+            style: activeStyle,
+            timbre: coachVoiceTimbre,
+            preferredVoiceID: selectedVoiceIdentifier,
+            persona: activeNeuralPersona,
+            backendPreference: neuralVoiceBackend,
+            playEarcon: true
+        )
+    }
+
+    func previewNeuralPersona(_ persona: NeuralVoicePersona, style: CoachVoiceStyle? = nil) {
+        let activeStyle = style ?? persona.recommendedStyle
+        let langCode = appLanguage.speechLanguageCode
+        let line = AudioCoachScriptBuilder.previewPhrase(style: activeStyle, languageCode: langCode)
+        voiceCoach.speak(
+            line,
+            languageCode: langCode,
+            style: activeStyle,
+            timbre: persona.timbreHint,
+            preferredVoiceID: selectedVoiceIdentifier,
+            persona: persona,
+            backendPreference: neuralVoiceBackend,
+            playEarcon: true
+        )
+    }
+
+    func launchEyesUpAudioSession(fromSheet: Bool = false) {
+        let rxPlan = WatchWorkoutBuilder.buildPrescribedWorkoutPlan(from: activePrescribedWorkout, profile: profile)
+        presentLivePlan(rxPlan, autoAdvance: false, forceVoice: true, fromSheet: fromSheet)
     }
 
     var retentionSnapshot: RetentionSnapshot {
@@ -1366,13 +1582,23 @@ final class AppState {
         showingOnboarding = true
     }
 
-    func persist() {
+    func persist(immediateCloud: Bool = false) {
         let now = Date()
         stateUpdatedAt = now
         let snapshot = makePersistedSnapshot(updatedAt: now)
         PersistenceStore.save(snapshot)
-        cloudSync.pushState(snapshot)
+        if immediateCloud {
+            cloudSync.pushStateImmediately(snapshot)
+        } else {
+            cloudSync.pushState(snapshot)
+        }
         publishWidgetSnapshot()
+    }
+
+    func flushCloudSyncIfNeeded() {
+        let snapshot = makePersistedSnapshot(updatedAt: stateUpdatedAt)
+        PersistenceStore.save(snapshot)
+        cloudSync.pushStateImmediately(snapshot)
     }
 
     private func publishWidgetSnapshot() {

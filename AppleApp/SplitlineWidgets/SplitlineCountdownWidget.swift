@@ -20,8 +20,15 @@ struct SplitlineCountdownProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SplitlineCountdownEntry>) -> Void) {
-        let entry = SplitlineCountdownEntry(date: Date(), snapshot: loadSnapshot())
-        let nextRefresh = Calendar.current.date(byAdding: .hour, value: 4, to: Date()) ?? Date()
+        let now = Date()
+        let entry = SplitlineCountdownEntry(date: now, snapshot: loadSnapshot())
+        let fourHours = Calendar.current.date(byAdding: .hour, value: 4, to: now) ?? now
+        let midnight = Calendar.current.nextDate(
+            after: now,
+            matching: DateComponents(hour: 0, minute: 0, second: 5),
+            matchingPolicy: .nextTime
+        ) ?? fourHours
+        let nextRefresh = min(fourHours, midnight)
         completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
     }
 
@@ -135,7 +142,7 @@ struct SplitlineCountdownWidgetEntryView: View {
                     .foregroundStyle(slate)
                     .lineLimit(1)
 
-                Text("GOAL \(SplitlineFormatters.formatClock(entry.snapshot.goalSeconds, alwaysIncludeHours: true))")
+                Text("GOAL \(SplitlineFormatters.formatClock(entry.snapshot.goalSeconds, alwaysIncludeHours: entry.snapshot.goalSeconds >= 3600))")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundStyle(volt)
             }

@@ -7,9 +7,9 @@ struct WatchCoachGuideView: View {
     var initialStation: HybridStation? = nil
     @Environment(\.dismiss) private var dismiss
 
-    private let volt = Color(red: 0.831, green: 1.0, blue: 0.0)
+    private let volt = Color(red: 0.839, green: 1.000, blue: 0.165)
     private let cyan = Color(red: 0.220, green: 0.741, blue: 0.973)
-    private let ember = Color(red: 1.0, green: 0.341, blue: 0.133)
+    private let ember = Color(red: 1.000, green: 0.420, blue: 0.290)
 
     private var tutorials: [StationTutorial] {
         BeginnerAcademyEngine.stationTutorials(for: division, useMetric: useMetric)

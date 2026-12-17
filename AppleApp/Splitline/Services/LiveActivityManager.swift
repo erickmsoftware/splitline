@@ -26,26 +26,25 @@ final class LiveActivityManager {
             pausedElapsedSec: 0
         )
 
-        do {
-            // End any orphaned activities before starting a fresh one
-            let existingIDs = Activity<SplitlineLiveAttributes>.activities.map(\.id)
-            if !existingIDs.isEmpty {
-                let prev = lastLifecycleTask
-                lastLifecycleTask = Task.detached {
-                    await prev?.value
-                    for staleID in existingIDs {
-                        await Self.performEnd(id: staleID)
-                    }
-                }
+        currentActivityID = nil
+        let existingIDs = Activity<SplitlineLiveAttributes>.activities.map(\.id)
+        let prev = lastLifecycleTask
+        lastLifecycleTask = Task { @MainActor [weak self] in
+            await prev?.value
+            for staleID in existingIDs {
+                await Self.performEnd(id: staleID)
             }
-            let activity = try Activity.request(
-                attributes: attributes,
-                content: .init(state: state, staleDate: nil),
-                pushType: nil
-            )
-            currentActivityID = activity.id
-        } catch {
-            // Live Activities unavailable or denied
+            guard let self, !Task.isCancelled else { return }
+            do {
+                let activity = try Activity.request(
+                    attributes: attributes,
+                    content: .init(state: state, staleDate: nil),
+                    pushType: nil
+                )
+                self.currentActivityID = activity.id
+            } catch {
+                self.currentActivityID = nil
+            }
         }
     }
 
@@ -111,7 +110,8 @@ final class LiveActivityManager {
     ) -> SplitlineLiveAttributes.ContentState {
         let cat: String = switch segment.kind {
         case .run: "run"
-        case .roxzone, .recovery: "roxzone"
+        case .roxzone: "roxzone"
+        case .recovery: "recovery"
         case .station: "station"
         }
         return SplitlineLiveAttributes.ContentState(

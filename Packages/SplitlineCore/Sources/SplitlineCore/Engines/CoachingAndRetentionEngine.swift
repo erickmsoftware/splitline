@@ -617,7 +617,23 @@ public enum CoachingAndRetentionEngine: Sendable {
                         useMetric: profile.useMetricUnits,
                         activeJoints: profile.activeJointFlags
                     )
-                    s.prescription = "\(adapted.substituteTitle) (\(adapted.substituteSpec)) · \(s.prescription)"
+                    let jointSet = Set(profile.activeJointFlags.filter { $0 != .allGood })
+                    let lowImpact = jointSet.contains(.knees) || jointSet.contains(.calvesAchilles)
+                    let hasRunComponent = s.prescription.localizedCaseInsensitiveContains("run")
+                        || s.prescription.localizedCaseInsensitiveContains("jog")
+                        || s.prescription.contains("1 km")
+                        || s.prescription.contains("0.62 mi")
+                    if hasRunComponent {
+                        let cardioTag = lowImpact
+                            ? "low-impact bike / brisk walk intervals"
+                            : (profile.useMetricUnits ? "steady 400–1,000 m aerobic intervals" : "steady 0.25–0.62 mi aerobic intervals")
+                        s.prescription = "\(adapted.substituteTitle) (\(adapted.substituteSpec)) + \(cardioTag)"
+                    } else {
+                        s.prescription = "\(adapted.substituteTitle) · \(adapted.substituteSpec) (\(adapted.targetDurationLabel))"
+                    }
+                    if s.title.localizedCaseInsensitiveContains(station.shortName) || s.title.localizedCaseInsensitiveContains(station.displayName) {
+                        s.title = "\(adapted.substituteTitle) Block"
+                    }
                     s.coachingNote = adapted.jointNote ?? adapted.coachingCue
                 }
                 return s

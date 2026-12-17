@@ -18,7 +18,8 @@ import Toybox.WatchUi;
 enum SegmentCategory {
     CAT_RUN = 0,
     CAT_ROXZONE = 1,
-    CAT_STATION = 2
+    CAT_STATION = 2,
+    CAT_RECOVERY = 3
 }
 
 class StagePlanItem {
@@ -67,8 +68,11 @@ class RaceModel {
     public var goalSeconds as Number = 4380;
     public var roxAlertSeconds as Number = 25;
     public var hasSyncedPlan as Boolean = false;
+    public var syncedDivisionCode as String = "";
+    public var syncedCategory as String = "";
     public var syncMode as String = "race"; // "race", "workout", "ghost"
     public var syncLabel as String = "";
+    private var _pendingSyncedRaw as Object? = null;
     public var coachEnabled as Boolean = true;
     public var useMetric as Boolean = true;
 
@@ -143,9 +147,40 @@ class RaceModel {
         Storage.setValue(KEY_USE_METRIC, useMetric);
         if (!hasSyncedPlan) {
             rebuildDefaultStages();
+        } else {
+            refreshSyncedStageSpecs();
         }
         vibrateClick();
         WatchUi.requestUpdate();
+    }
+
+    private function refreshSyncedStageSpecs() as Void {
+        for (var i = 0; i < stages.size(); i++) {
+            var st = stages[i];
+            if (st.category == CAT_RUN) {
+                if (st.spec.equals("1000m") || st.spec.equals("0.62mi")) {
+                    st.spec = useMetric ? "1000m" : "0.62mi";
+                }
+            } else if (st.code.equals("SK") || st.code.equals("RW")) {
+                if (st.spec.equals("1000m") || st.spec.equals("0.62mi")) {
+                    st.spec = useMetric ? "1000m" : "0.62mi";
+                }
+            } else if (st.code.equals("BJ")) {
+                if (st.spec.equals("80m") || st.spec.equals("87yd")) {
+                    st.spec = useMetric ? "80m" : "87yd";
+                }
+            } else if (st.code.equals("SP")) {
+                st.spec = getSledPushSpec();
+            } else if (st.code.equals("SL")) {
+                st.spec = getSledPullSpec();
+            } else if (st.code.equals("FC")) {
+                st.spec = getFarmersSpec();
+            } else if (st.code.equals("SB")) {
+                st.spec = getLungesSpec();
+            } else if (st.code.equals("WB")) {
+                st.spec = getWallBallsSpec();
+            }
+        }
     }
 
     public function notifySyncReceived() as Void {
@@ -216,6 +251,11 @@ class RaceModel {
         }
         var dict = raw as Dictionary<Application.Storage.KeyType, Application.Storage.ValueType>;
         Storage.setValue(KEY_SYNCED_PLAN, dict);
+        if (isRunning) {
+            _pendingSyncedRaw = raw;
+            return;
+        }
+        _pendingSyncedRaw = null;
         var goalVal = dict["goal"];
         if (goalVal instanceof Number) {
             goalSeconds = goalVal as Number;
@@ -240,12 +280,15 @@ class RaceModel {
         var divVal = dict["div"];
         if (divVal instanceof String) {
             var ds = divVal as String;
+            syncedDivisionCode = ds;
             if (ds.equals("OPEN M")) { divisionIndex = 0; }
             else if (ds.equals("OPEN W")) { divisionIndex = 1; }
             else if (ds.equals("PRO M")) { divisionIndex = 2; }
             else if (ds.equals("PRO W")) { divisionIndex = 3; }
-            else if (ds.find("DBL") == 0 || ds.equals("RELAY")) { divisionIndex = 4; }
+            else if (ds.find("DBL") == 0 || ds.equals("RELAY") || ds.equals("DOUBLES")) { divisionIndex = 4; }
         }
+        var catVal = dict["cat"];
+        syncedCategory = (catVal instanceof String) ? (catVal as String) : "";
         var fmtVal = dict["fmt"];
         if (fmtVal instanceof String) {
             var fs = fmtVal as String;
@@ -278,7 +321,9 @@ class RaceModel {
                     var cat = CAT_STATION;
                     if (c.find("R") == 0 && !c.equals("RW") && c.find("RC") != 0) {
                         cat = CAT_RUN;
-                    } else if (c.find("TZ") == 0 || c.find("RC") == 0) {
+                    } else if (c.find("RC") == 0) {
+                        cat = CAT_RECOVERY;
+                    } else if (c.find("TZ") == 0) {
                         cat = CAT_ROXZONE;
                     }
                     parsed.add(new StagePlanItem(c, n, s, cat, t));
@@ -376,23 +421,35 @@ class RaceModel {
     }
 
     public function getDivisionLabel() as String {
+        if (hasSyncedPlan && syncedDivisionCode.length() > 0) {
+            return syncedDivisionCode;
+        }
         if (divisionIndex == 1) { return "OPEN W"; }
         if (divisionIndex == 2) { return "PRO M"; }
         if (divisionIndex == 3) { return "PRO W"; }
-        if (divisionIndex == 4) { return "DOUBLES"; }
+        if (divisionIndex == 4) { return "DBL MX"; }
         return "OPEN M";
+    }
+
+    public function getEffectiveGoalSeconds() as Number {
+        if (hasSyncedPlan) {
+            return goalSeconds;
+        }
+        if (formatIndex == 1) {
+            return (goalSeconds * 0.50).toNumber();
+        } else if (formatIndex == 2) {
+            return (goalSeconds * 0.91).toNumber();
+        } else if (formatIndex == 3) {
+            return (goalSeconds * 0.43).toNumber();
+        }
+        return goalSeconds;
     }
 
     public function rebuildDefaultStages() as Void {
         stages = [];
-        var effectiveGoal = goalSeconds;
-        if (formatIndex == 1) {
-            effectiveGoal = (goalSeconds * 0.50).toNumber();
-        } else if (formatIndex == 2) {
-            effectiveGoal = (goalSeconds * 0.91).toNumber();
-        } else if (formatIndex == 3) {
-            effectiveGoal = (goalSeconds * 0.43).toNumber();
-        }
+        syncedDivisionCode = "";
+        syncedCategory = "";
+        var effectiveGoal = getEffectiveGoalSeconds();
 
         var stationNames = [
             "SkiErg", "Sled Push", "Sled Pull", "Burpee BJ",
@@ -570,7 +627,7 @@ class RaceModel {
             _stageHrRedlineFired = true;
             vibrateAlert();
             showCoachBanner("HR REDLINE Z5", useMetric ? "Exhale, ease 5s/km" : "Exhale, ease 8s/mi", 0xFF5722, 5000);
-        } else if (coachEnabled && !_stageHalfAlertFired && cur.category != CAT_ROXZONE && cur.targetSec >= 60 && curSec >= (cur.targetSec / 2)) {
+        } else if (coachEnabled && !_stageHalfAlertFired && cur.category != CAT_ROXZONE && cur.category != CAT_RECOVERY && cur.targetSec >= 60 && curSec >= (cur.targetSec / 2)) {
             _stageHalfAlertFired = true;
             vibrateClick();
             var delta = getCumulativeDeltaSeconds();
@@ -581,7 +638,7 @@ class RaceModel {
             } else {
                 showCoachBanner("HALFWAY · ON PACE", "Steady controlled effort", 0x38BDF8, 4500);
             }
-        } else if (cur.category != CAT_ROXZONE && !_stageOverTargetAlertFired && cur.targetSec > 0 && curSec >= cur.targetSec) {
+        } else if (cur.category != CAT_ROXZONE && cur.category != CAT_RECOVERY && !_stageOverTargetAlertFired && cur.targetSec > 0 && curSec >= cur.targetSec) {
             _stageOverTargetAlertFired = true;
             vibrateClick();
             showCoachBanner("OVER TARGET", "Keep moving, no stall", 0xFF5722, 4500);
@@ -664,14 +721,17 @@ class RaceModel {
     }
 
     public function getProjectedFinishSeconds() as Number {
-        var proj = goalSeconds + getCumulativeDeltaSeconds();
+        var proj = getEffectiveGoalSeconds() + getCumulativeDeltaSeconds();
         return proj < 60 ? 60 : proj;
     }
 
     public function getStageCoachCue(stage as StagePlanItem) as Array<String> {
+        if (stage.category == CAT_RECOVERY) {
+            return ["Easy walk recovery:", "breathe nasal & reset"];
+        }
         if (stage.category == CAT_RUN) {
             if (stage.code.equals("R1")) {
-                return ["Calm first 400m:", "10s slower than 5K"];
+                return useMetric ? ["Calm first 400m:", "10s slower than 5K"] : ["Calm first quarter mi:", "10s slower than 5K"];
             }
             return ["Quick light stride,", "settle breath first"];
         }
@@ -756,6 +816,7 @@ class RaceModel {
     }
 
     public function getStageNoRepTrap(stage as StagePlanItem) as String {
+        if (stage.category == CAT_RECOVERY) { return "REC: Walk easy and reset HR"; }
         if (stage.category == CAT_RUN) { return "RUN: Count laps carefully"; }
         if (stage.category == CAT_ROXZONE) { return "ROX: Clock never stops"; }
         if (stage.code.equals("SK")) { return "SK: Wait 0m before drop"; }
@@ -858,6 +919,9 @@ class RaceModel {
     }
 
     public function getCurrentHrZone() as Number {
+        if (syncedZ5Bpm > 0 && liveHeartRate >= syncedZ5Bpm) {
+            return 5;
+        }
         for (var i = 0; i < hrZones.size(); i++) {
             if (liveHeartRate < hrZones[i]) {
                 return i == 0 ? 1 : i;
@@ -953,6 +1017,18 @@ class RaceModel {
             totalRoxzoneSeconds -= last.actualSec;
             if (totalRoxzoneSeconds < 0) { totalRoxzoneSeconds = 0; }
         }
+        run1PaceSecPerKm = 0;
+        latestDriftSecPerKm = 0;
+        for (var k = 0; k < splits.size(); k++) {
+            var sRec = splits[k];
+            if (sRec.category == CAT_RUN) {
+                if (run1PaceSecPerKm == 0) {
+                    run1PaceSecPerKm = sRec.actualSec;
+                } else {
+                    latestDriftSecPerKm = sRec.actualSec - run1PaceSecPerKm;
+                }
+            }
+        }
         var restoredMs = last.actualSec * 1000;
         totalBeforeStageMs -= restoredMs;
         if (totalBeforeStageMs < 0) { totalBeforeStageMs = 0; }
@@ -999,6 +1075,11 @@ class RaceModel {
         }
         transmitSessionToPhone();
         vibrateForCategory(CAT_RUN);
+        if (_pendingSyncedRaw != null) {
+            var pending = _pendingSyncedRaw as Object;
+            _pendingSyncedRaw = null;
+            applySyncedPlan(pending);
+        }
     }
 
     private function computeFinishSummary() as Void {
@@ -1045,6 +1126,11 @@ class RaceModel {
             (_session as ActivityRecording.Session).discard();
             _session = null;
         }
+        if (_pendingSyncedRaw != null) {
+            var pending = _pendingSyncedRaw as Object;
+            _pendingSyncedRaw = null;
+            applySyncedPlan(pending);
+        }
     }
 
     private function transmitSessionToPhone() as Void {
@@ -1068,10 +1154,13 @@ class RaceModel {
             "div" => getDivisionLabel(),
             "fmt" => fmtWire,
             "src" => "garmin",
-            "goal" => goalSeconds,
+            "goal" => getEffectiveGoalSeconds(),
             "endedAtEpoch" => nowEpoch,
             "segs" => wireSegs
         } as Dictionary<Communications.TransmitKeyType, Communications.TransmitType>;
+        if (syncedCategory.length() > 0) {
+            payload["cat"] = syncedCategory;
+        }
         Communications.transmit(payload, null, new SplitlineTransmitListener());
     }
 

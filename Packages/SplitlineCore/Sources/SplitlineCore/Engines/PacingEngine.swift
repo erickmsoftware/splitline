@@ -33,6 +33,49 @@ public struct CompromisedDriftSummary: Codable, Hashable, Sendable {
     }
 }
 
+public struct CompromisedRunSplitStrategy: Codable, Hashable, Sendable {
+    public let runNumber: Int
+    public let precedingStation: HybridStation?
+    public let shockPhaseMeters: Int
+    public let cruisePhaseMeters: Int
+    public let shockPhaseTargetSeconds: TimeInterval
+    public let cruisePhaseTargetSeconds: TimeInterval
+    public let shockPaceSecPerKm: Double
+    public let cruisePaceSecPerKm: Double
+    public let shockPenaltySecPerKm: Double
+    public let shockHeadline: String
+    public let shockCue: String
+    public let settleCue: String
+
+    public init(
+        runNumber: Int,
+        precedingStation: HybridStation?,
+        shockPhaseMeters: Int,
+        cruisePhaseMeters: Int,
+        shockPhaseTargetSeconds: TimeInterval,
+        cruisePhaseTargetSeconds: TimeInterval,
+        shockPaceSecPerKm: Double,
+        cruisePaceSecPerKm: Double,
+        shockPenaltySecPerKm: Double,
+        shockHeadline: String,
+        shockCue: String,
+        settleCue: String
+    ) {
+        self.runNumber = runNumber
+        self.precedingStation = precedingStation
+        self.shockPhaseMeters = shockPhaseMeters
+        self.cruisePhaseMeters = cruisePhaseMeters
+        self.shockPhaseTargetSeconds = shockPhaseTargetSeconds
+        self.cruisePhaseTargetSeconds = cruisePhaseTargetSeconds
+        self.shockPaceSecPerKm = shockPaceSecPerKm
+        self.cruisePaceSecPerKm = cruisePaceSecPerKm
+        self.shockPenaltySecPerKm = shockPenaltySecPerKm
+        self.shockHeadline = shockHeadline
+        self.shockCue = shockCue
+        self.settleCue = settleCue
+    }
+}
+
 public enum PacingEngine {
     public static func generatePlan(
         name: String = "Target Race Plan",
@@ -228,6 +271,164 @@ public enum PacingEngine {
             biggestTimeLeakLabel: biggestLeak,
             estimatedSavableSeconds: savable.rounded()
         )
+    }
+
+    /// Computes a two-phase pacing strategy for a run leg: the initial 300m "physiological shock absorber"
+    /// after heavy functional stations, followed by a steady cruise settle phase.
+    public static func compromisedRunStrategy(
+        for segment: RaceSegmentPlan,
+        in plan: RacePlan,
+        useMetricUnits: Bool = true
+    ) -> CompromisedRunSplitStrategy? {
+        guard case .run(let runNum) = segment.kind,
+              segment.distanceMeters >= 500,
+              segment.targetDuration >= 60 else {
+            return nil
+        }
+
+        var precedingStation: HybridStation?
+        if let idx = plan.segments.firstIndex(where: { $0.id == segment.id }), idx > 0 {
+            for back in stride(from: idx - 1, through: 0, by: -1) {
+                if case .station(let st) = plan.segments[back].kind {
+                    precedingStation = st
+                    break
+                }
+                if plan.segments[back].kind.isRun { break }
+            }
+        }
+
+        let shockMeters = min(300, Int((Double(segment.distanceMeters) * 0.30).rounded()))
+        let cruiseMeters = max(100, segment.distanceMeters - shockMeters)
+        let shockFraction = Double(shockMeters) / Double(segment.distanceMeters)
+
+        let isLowImpactAdapted = segment.title.localizedCaseInsensitiveContains("Low-Impact")
+            || segment.specLabel.localizedCaseInsensitiveContains("Walk / Bike")
+        if isLowImpactAdapted {
+            let shockSeconds = min(max(20, (segment.targetDuration * 0.30).rounded()), max(20, segment.targetDuration - 20))
+            let cruiseSeconds = max(20, segment.targetDuration - shockSeconds)
+            let shockPace = shockSeconds / (Double(shockMeters) / 1000.0)
+            let cruisePace = cruiseSeconds / (Double(cruiseMeters) / 1000.0)
+            return CompromisedRunSplitStrategy(
+                runNumber: runNum,
+                precedingStation: precedingStation,
+                shockPhaseMeters: shockMeters,
+                cruisePhaseMeters: cruiseMeters,
+                shockPhaseTargetSeconds: shockSeconds,
+                cruisePhaseTargetSeconds: cruiseSeconds,
+                shockPaceSecPerKm: shockPace,
+                cruisePaceSecPerKm: cruisePace,
+                shockPenaltySecPerKm: 0,
+                shockHeadline: "Easy Start · Joint-Safe",
+                shockCue: "Keep cadence light and pain-free on bike or brisk walk — protect knees and tendons.",
+                settleCue: "Warm and loose — settle into smooth Zone 2–3 aerobic rhythm."
+            )
+        }
+
+        if let station = precedingStation {
+            let totalPenalty = max(4.0, segment.compromisedPenaltySecPerKm ?? (station.compromisedRunPenaltyWeight * 9.0))
+            let baseShock = segment.targetDuration * shockFraction
+            let extraShockSec = min(segment.targetDuration * 0.12, max(2.0, (totalPenalty * 0.30 * 0.65).rounded()))
+            let shockSeconds = min(segment.targetDuration - 25, max(20, (baseShock + extraShockSec).rounded()))
+            let cruiseSeconds = max(20, segment.targetDuration - shockSeconds)
+            let shockPace = shockSeconds / (Double(shockMeters) / 1000.0)
+            let cruisePace = cruiseSeconds / (Double(cruiseMeters) / 1000.0)
+            let shockPenalty = max(0, shockPace - cruisePace)
+
+            let copy = shockCopy(for: station, shockMeters: shockMeters, useMetricUnits: useMetricUnits)
+            return CompromisedRunSplitStrategy(
+                runNumber: runNum,
+                precedingStation: station,
+                shockPhaseMeters: shockMeters,
+                cruisePhaseMeters: cruiseMeters,
+                shockPhaseTargetSeconds: shockSeconds,
+                cruisePhaseTargetSeconds: cruiseSeconds,
+                shockPaceSecPerKm: shockPace,
+                cruisePaceSecPerKm: cruisePace,
+                shockPenaltySecPerKm: shockPenalty,
+                shockHeadline: copy.headline,
+                shockCue: copy.shockCue,
+                settleCue: copy.settleCue
+            )
+        } else {
+            let rawShock = (segment.targetDuration * shockFraction + 2).rounded()
+            let shockSeconds = min(max(15, rawShock), max(15, segment.targetDuration - 20))
+            let cruiseSeconds = max(15, segment.targetDuration - shockSeconds)
+            let shockPace = shockSeconds / (Double(shockMeters) / 1000.0)
+            let cruisePace = cruiseSeconds / (Double(cruiseMeters) / 1000.0)
+            let distLabel = useMetricUnits ? "\(shockMeters)m" : "0.19 mi"
+            return CompromisedRunSplitStrategy(
+                runNumber: runNum,
+                precedingStation: nil,
+                shockPhaseMeters: shockMeters,
+                cruisePhaseMeters: cruiseMeters,
+                shockPhaseTargetSeconds: shockSeconds,
+                cruisePhaseTargetSeconds: cruiseSeconds,
+                shockPaceSecPerKm: shockPace,
+                cruisePaceSecPerKm: cruisePace,
+                shockPenaltySecPerKm: 0,
+                shockHeadline: "Opening \(distLabel) Control",
+                shockCue: "Smooth, tall posture — hold back 3s early so Runs 5–8 stay fast.",
+                settleCue: "Settled into clean cruise rhythm — breathe 2-in, 2-out."
+            )
+        }
+    }
+
+    private static func shockCopy(
+        for station: HybridStation,
+        shockMeters: Int,
+        useMetricUnits: Bool
+    ) -> (headline: String, shockCue: String, settleCue: String) {
+        let distTag = useMetricUnits ? "\(shockMeters)m" : "0.19 mi"
+        switch station {
+        case .sledPush:
+            return (
+                "Post-Sled \(distTag) Reset",
+                "Short quick steps out of the exit chute — let quad lactate clear before opening stride.",
+                "Quads flushed — lengthen smoothly into target cruise pace."
+            )
+        case .sandbagLunges:
+            return (
+                "Post-Lunge \(distTag) Reset",
+                "Keep cadence quick and upright; avoid over-striding on heavy glutes and quads.",
+                "Stride elasticity is back — lock your race cruise rhythm."
+            )
+        case .burpeeBroadJump:
+            return (
+                "Post-Burpee \(distTag) Reset",
+                "Relax shoulders and take two deep nasal inhales to drop HR after floor jumps.",
+                "Heart rate settling — roll smoothly into target lap pace."
+            )
+        case .sledPull:
+            return (
+                "Post-Pull \(distTag) Reset",
+                "Shake out forearms and open your chest for full diaphragm expansion.",
+                "Grip and breathing reset — hold even rhythm down the track."
+            )
+        case .farmersCarry:
+            return (
+                "Post-Carry \(distTag) Reset",
+                "Relax traps and swing arms loosely to unload upper back tension.",
+                "Posture tall — lock target cruise pace to the finish chute."
+            )
+        case .row:
+            return (
+                "Post-Row \(distTag) Reset",
+                "Stand tall early after seated rowing to open hip flexors smoothly.",
+                "Hips open — hold steady turnover for the remaining run."
+            )
+        case .skiErg:
+            return (
+                "Post-Ski \(distTag) Reset",
+                "Soft rhythm for the first minute — keep core braced, arms loose.",
+                "Rhythm locked — settle on target run splits."
+            )
+        case .wallBalls:
+            return (
+                "Final \(distTag) Flush",
+                "Smooth light cadence — flush late-stage leg fatigue cleanly.",
+                "Lock steady form all the way home."
+            )
+        }
     }
 
     // MARK: - Private Helpers

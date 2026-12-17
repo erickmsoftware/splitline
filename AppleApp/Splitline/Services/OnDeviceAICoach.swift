@@ -28,7 +28,9 @@ final class OnDeviceAICoach {
         profile: AthleteProfile,
         load: ConcurrentLoadSnapshot,
         longevity: HybridLongevitySnapshot,
-        recentSessions: [RaceSession]
+        recentSessions: [RaceSession],
+        activeWorkoutTitle: String? = nil,
+        preferredLanguage: String = "English"
     ) async -> String {
         let deterministic = deterministicMorningBriefing(profile: profile, load: load, longevity: longevity)
 
@@ -39,14 +41,18 @@ final class OnDeviceAICoach {
             let latestSessionSummary = recentSessions.first.map {
                 "\($0.title): \(SplitlineFormatters.formatClock($0.totalDuration))"
             } ?? "no recent logged race"
+            let plannedTitle = activeWorkoutTitle ?? load.prescribedWorkout.title
+            let gearInstruction = profile.equipmentProfile == .officialHyrox
+                ? "Official HYROX equipment"
+                : "\(profile.equipmentProfile.displayName) adapted equipment swaps (never suggest unavailable sleds or SkiErg)"
 
             let prompt = """
-            Athlete: \(profile.athleteName), \(profile.formattedHeight), \(profile.formattedWeight), Age \(profile.ageYears), Level: \(profile.experienceLevel.displayName), Gym: \(profile.equipmentProfile.displayName), Goal: \(profile.trainingMode.displayName), Division: \(profile.division.displayName)
+            Athlete: \(profile.athleteName), \(profile.formattedHeight), \(profile.formattedWeight), Age \(profile.ageYears), Level: \(profile.experienceLevel.displayName), Equipment: \(gearInstruction), Goal: \(profile.trainingMode.displayName), Division: \(profile.division.displayName)
             Readiness: \(load.readinessScore)/100, Recovery vs Normal HRV: \(String(format: "%.1f", load.hrvZScore)), Resting HR: \(load.latestRHR ?? profile.restingHeartRate) bpm, Sleep: \(sleepString)
             Weekly Load Ratio: \(String(format: "%.2f", load.acwr)), Leg Freshness: \(load.eccentricRecoveryScore)%, Weekly Effort Mix Easy/Moderate/Hard: \(load.zoneLowPct)%/\(load.zoneMidPct)%/\(load.zoneHighPct)%
             Cardio Fitness VO2max: \(vo2String), Sled vs Bodyweight: \(String(format: "%.2f", profile.sledPushToBodyweightRatio))x, Latest Workout: \(latestSessionSummary)
-            Joint Shield: \(profile.activeJointFlags.isEmpty ? "None" : profile.activeJointFlags.map(\.displayName).joined(separator: ", ")). Planned today: \(load.prescribedWorkout.title). Recovery swap suggested: \(load.adaptiveSwap?.adaptedWorkout.title ?? "None").
-            Write exactly 2 clear, encouraging sentences (max 42 words total) in everyday athletic English with zero lab jargon explaining today's readiness and focus.
+            Joint Shield: \(profile.activeJointFlags.isEmpty ? "None" : profile.activeJointFlags.map(\.displayName).joined(separator: ", ")). Planned today: \(plannedTitle). Recovery swap suggested: \(load.adaptiveSwap?.adaptedWorkout.title ?? "None").
+            Write exactly 2 clear, encouraging sentences (max 42 words total) in \(preferredLanguage) with zero lab jargon explaining today's readiness and equipment-appropriate focus.
             """
 
             do {
@@ -117,6 +123,10 @@ final class OnDeviceAICoach {
     ) async -> String {
         let deterministic = deterministicRootCause(sessions: sessions, profile: profile, load: load)
 
+        let equipmentLabel = profile.equipmentProfile.displayName
+        let jointsLabel = profile.activeJointFlags.filter { $0 != .allGood }.map(\.displayName).joined(separator: ", ")
+        let contextNote = [equipmentLabel, jointsLabel.isEmpty ? nil : "Joint Shield: \(jointsLabel)"].compactMap { $0 }.joined(separator: " · ")
+
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *), SystemLanguageModel.default.isAvailable, !sessions.isEmpty {
             let compact = sessions.prefix(5).map { session in
@@ -125,9 +135,9 @@ final class OnDeviceAICoach {
             }.joined(separator: " | ")
 
             let prompt = """
-            Write a clear 2-sentence training focus (<= 48 words) in plain, motivating English for this athlete (\(profile.division.displayName), Weekly Load Ratio \(String(format: "%.2f", load.acwr)), Easy \(load.zoneLowPct)%, Moderate \(load.zoneMidPct)%, Leg Freshness \(load.eccentricRecoveryScore)%):
+            Write a clear 2-sentence training focus (<= 48 words) in plain, motivating language for this athlete (\(profile.division.displayName), \(contextNote), Weekly Load Ratio \(String(format: "%.2f", load.acwr)), Easy \(load.zoneLowPct)%, Moderate \(load.zoneMidPct)%, Leg Freshness \(load.eccentricRecoveryScore)%):
             Recent sessions: \(compact)
-            Highlight their biggest opportunity to save time over the next 14 days without dense sports jargon.
+            Highlight their biggest opportunity to save time over the next 14 days respecting their equipment setup and without dense sports jargon.
             """
 
             do {
@@ -183,6 +193,7 @@ final class OnDeviceAICoach {
         )
         let topItem = roi.items.first?.title ?? "Steady race-day pacing"
         let scope = targetSessions.count > 1 ? "across last \(targetSessions.count) sessions" : "from latest session"
-        return "\(decoupling.bottleneckType.badge) \(scope) with a \(String(format: "%.2f", load.acwr)) load ratio. Top 14-day focus: \(topItem) to save ~\(SplitlineFormatters.formatClock(roi.totalRecoverableSeconds))."
+        let equipTag = profile.equipmentProfile == .officialHyrox ? "" : " (\(profile.equipmentProfile.shortBadge))"
+        return "\(decoupling.bottleneckType.badge) \(scope) with a \(String(format: "%.2f", load.acwr)) load ratio\(equipTag). Top 14-day focus: \(topItem) to save ~\(SplitlineFormatters.formatClock(roi.totalRecoverableSeconds))."
     }
 }

@@ -4,11 +4,13 @@ import SplitlineCore
 struct RacePlanView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
     @State private var editingSegment: RaceSegmentPlan?
     @State private var goalSliderSeconds: Double = 4380
     @State private var showingWristband = false
     @State private var showMyGymPlan = false
     @State private var showingSetupControls = false
+    @State private var expandedSegmentID: String?
 
     private var displayedPlan: RacePlan {
         showMyGymPlan ? appState.adaptedActivePlan : appState.activePlan
@@ -33,34 +35,34 @@ struct RacePlanView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 20) {
                         goalHeroPanel
                         configControls
                         timingSheet
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
-                    .padding(.bottom, 96)
+                    .padding(.bottom, 16)
                 }
 
                 stickyActionBar
             }
             .background(SplitlineTheme.obsidian.ignoresSafeArea())
-            .navigationTitle("Race Plan")
+            .navigationTitle(L10n.t("Race Plan", locale: locale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     Button {
                         appState.showingPlaybook = true
                     } label: {
-                        Label("Race Prep", systemImage: "list.clipboard")
+                        Label(L10n.t("Race Prep", locale: locale), systemImage: "list.clipboard")
                             .font(.caption.weight(.semibold))
                     }
                     .foregroundStyle(SplitlineTheme.cyan)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if activePlanOverrideCount > 0 {
-                        Button("Reset") {
+                        Button(L10n.t("Reset", locale: locale)) {
                             appState.clearAllOverrides()
                         }
                         .font(.caption.weight(.semibold))
@@ -72,12 +74,14 @@ struct RacePlanView: View {
                         Image(systemName: "questionmark.circle")
                     }
                     .foregroundStyle(SplitlineTheme.cyan)
+                    .accessibilityLabel("HYROX Guide & Glossary")
                     Button {
                         showingWristband = true
                     } label: {
                         Image(systemName: "rectangle.and.paperclip")
                     }
                     .foregroundStyle(SplitlineTheme.volt)
+                    .accessibilityLabel("Pacing Wristband")
                 }
             }
             .onAppear {
@@ -90,10 +94,12 @@ struct RacePlanView: View {
                 SegmentOverrideSheet(segment: seg) { newDuration in
                     appState.setOverride(segmentID: seg.id, duration: newDuration)
                 }
+                .environment(\.locale, appState.effectiveLocale)
                 .preferredColorScheme(.dark)
             }
             .sheet(isPresented: $showingWristband) {
                 PacingWristbandSheet(plan: displayedPlan, useMetric: appState.profile.useMetricUnits)
+                    .environment(\.locale, appState.effectiveLocale)
                     .preferredColorScheme(.dark)
             }
         }
@@ -144,10 +150,10 @@ struct RacePlanView: View {
                 HairlineDivider()
 
                 let runCount = plan.segments.filter { $0.kind.isRun }.count
-                HStack(spacing: 0) {
+                HStack(spacing: 6) {
                     summaryCell(label: "\(runCount)× RUNS", value: SplitlineFormatters.formatClock(plan.totalRunTarget), tint: SplitlineTheme.cyan)
                     summaryCell(label: "STATIONS", value: SplitlineFormatters.formatClock(plan.totalStationTarget), tint: SplitlineTheme.ember)
-                    summaryCell(label: "TRANSITIONS", value: SplitlineFormatters.formatClock(plan.totalRoxzoneTarget), tint: SplitlineTheme.amber)
+                    summaryCell(label: "CHUTES", value: SplitlineFormatters.formatClock(plan.totalRoxzoneTarget), tint: SplitlineTheme.amber)
                     summaryCell(
                         label: "AVG RUN",
                         value: SplitlineFormatters.formatPace(plan.averageRunPaceSecPerKm, useMetric: appState.profile.useMetricUnits),
@@ -176,14 +182,14 @@ struct RacePlanView: View {
         VStack(alignment: .leading, spacing: 3) {
             MicroLabel(label)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.68)
             Text(value)
                 .font(SplitlineTheme.chronoDigits(13, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(tint)
                 .contentTransition(.numericText())
                 .lineLimit(1)
-                .minimumScaleFactor(0.72)
+                .minimumScaleFactor(0.68)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -203,7 +209,7 @@ struct RacePlanView: View {
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(SplitlineTheme.volt)
 
-                        Text("\(appState.selectedFormat.shortLabel) · \(appState.profile.division.shortCode) · \(appState.profile.archetype.displayName)")
+                        Text("\(appState.selectedFormat.shortLabel(useMetric: appState.profile.useMetricUnits)) · \(appState.profile.division.shortCode) · \(appState.profile.archetype.displayName)")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
                             .lineLimit(1)
@@ -211,7 +217,7 @@ struct RacePlanView: View {
 
                         Spacer(minLength: 4)
 
-                        Text(showingSetupControls ? "Done" : "Tune")
+                        Text(L10n.t(showingSetupControls ? "Done" : "Tune", locale: locale))
                             .font(SplitlineTheme.chronoDigits(10.5, weight: .bold))
                             .foregroundStyle(SplitlineTheme.cyan)
                         Image(systemName: showingSetupControls ? "chevron.up" : "chevron.down")
@@ -227,7 +233,7 @@ struct RacePlanView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Picker("Format", selection: $state.selectedFormat) {
                             ForEach(RaceFormat.allCases) { fmt in
-                                Text(fmt.shortLabel).tag(fmt)
+                                Text(fmt.shortLabel(useMetric: appState.profile.useMetricUnits)).tag(fmt)
                             }
                         }
                         .pickerStyle(.segmented)
@@ -243,15 +249,19 @@ struct RacePlanView: View {
                                 }
                             }
                         } label: {
-                            HStack {
+                            HStack(spacing: 6) {
                                 MicroLabel("DIVISION")
                                 Spacer()
                                 Text(appState.profile.division.displayName)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(SplitlineTheme.chalk)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.78)
                                 Text("· \(appState.profile.division.stationSpec(for: .sledPush, useMetric: appState.profile.useMetricUnits))")
                                     .font(.caption)
                                     .foregroundStyle(SplitlineTheme.slate)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.78)
                                 Image(systemName: "chevron.up.chevron.down")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(SplitlineTheme.volt)
@@ -344,70 +354,82 @@ struct RacePlanView: View {
             ChronoPanel(padding: 0) {
                 VStack(spacing: 0) {
                     ForEach(Array(planToShow.segments.enumerated()), id: \.element.id) { idx, seg in
-                        HStack(spacing: 8) {
-                            Button {
-                                if !appState.storeKit.effectiveProAccess && !seg.isCustomOverride && activePlanOverrideCount >= 1 {
-                                    appState.showToast("Splitline Pro unlocks unlimited segment locks")
-                                    appState.showingPaywall = true
-                                } else {
-                                    editingSegment = seg
-                                }
-                            } label: {
-                                HStack(spacing: 10) {
-                                    SegmentCodeBadge(kind: seg.kind)
+                        let isExpanded = expandedSegmentID == seg.id
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 8) {
+                                Button {
+                                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                                        expandedSegmentID = isExpanded ? nil : seg.id
+                                    }
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        SegmentCodeBadge(kind: seg.kind)
 
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 6) {
-                                            Text(seg.title)
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(SplitlineTheme.chalk)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack(spacing: 6) {
+                                                Text(seg.title)
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(SplitlineTheme.chalk)
+                                                    .lineLimit(1)
+                                                if seg.isCustomOverride {
+                                                    StatusBadge(text: "LOCKED", tint: SplitlineTheme.volt)
+                                                }
+                                            }
+                                            Text(seg.specLabel)
+                                                .font(.caption2)
+                                                .foregroundStyle(SplitlineTheme.slate)
                                                 .lineLimit(1)
-                                            if seg.isCustomOverride {
-                                                StatusBadge(text: "LOCKED", tint: SplitlineTheme.volt)
+                                        }
+
+                                        Spacer()
+
+                                        VStack(alignment: .trailing, spacing: 2) {
+                                            Text(SplitlineFormatters.formatClock(seg.targetDuration))
+                                                .font(SplitlineTheme.chronoDigits(16, weight: .bold))
+                                                .monospacedDigit()
+                                                .foregroundStyle(SplitlineTheme.chalk)
+                                            if let penalty = seg.compromisedPenaltySecPerKm, penalty >= 2 {
+                                                let hasShock = PacingEngine.compromisedRunStrategy(for: seg, in: planToShow, useMetricUnits: appState.profile.useMetricUnits)?.precedingStation != nil
+                                                Text(hasShock ? "+\(Int(penalty.rounded()))s · 300m reset" : "+\(Int(penalty.rounded()))s drift")
+                                                    .font(SplitlineTheme.chronoDigits(9.5, weight: .semibold))
+                                                    .foregroundStyle(SplitlineTheme.ember)
+                                                    .lineLimit(1)
+                                                    .minimumScaleFactor(0.75)
+                                            } else if let cum = cumulativeByID[seg.id] {
+                                                Text("@ \(SplitlineFormatters.formatClock(cum, alwaysIncludeHours: cum >= 3600))")
+                                                    .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
+                                                    .foregroundStyle(SplitlineTheme.slate)
                                             }
                                         }
-                                        Text(seg.specLabel)
-                                            .font(.caption2)
-                                            .foregroundStyle(SplitlineTheme.slate)
-                                            .lineLimit(1)
                                     }
-
-                                    Spacer()
-
-                                    VStack(alignment: .trailing, spacing: 2) {
-                                        Text(SplitlineFormatters.formatClock(seg.targetDuration))
-                                            .font(SplitlineTheme.chronoDigits(16, weight: .bold))
-                                            .monospacedDigit()
-                                            .foregroundStyle(SplitlineTheme.chalk)
-                                        if let penalty = seg.compromisedPenaltySecPerKm, penalty >= 2 {
-                                            Text("+\(Int(penalty.rounded()))s drift")
-                                                .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
-                                                .foregroundStyle(SplitlineTheme.ember)
-                                        } else if let cum = cumulativeByID[seg.id] {
-                                            Text("@ \(SplitlineFormatters.formatClock(cum, alwaysIncludeHours: cum >= 3600))")
-                                                .font(SplitlineTheme.chronoDigits(10, weight: .semibold))
-                                                .foregroundStyle(SplitlineTheme.slate)
-                                        }
-                                    }
+                                    .contentShape(Rectangle())
                                 }
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
+
+                                if let station = seg.kind.stationValue {
+                                    Button {
+                                        appState.selectedTutorial = BeginnerAcademyEngine
+                                            .stationTutorials(for: appState.profile.division, useMetric: appState.profile.useMetricUnits)
+                                            .first(where: { $0.station == station })
+                                    } label: {
+                                        stationRowThumbnail(station: station, hasActiveSwaps: hasActiveSwaps)
+                                    }
+                                    .buttonStyle(ChronoPressStyle())
+                                    .accessibilityLabel("View \(seg.title) form guide")
+                                }
                             }
-                            .buttonStyle(.plain)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 11)
 
-                            if let station = seg.kind.stationValue {
-                                Button {
-                                    appState.selectedTutorial = BeginnerAcademyEngine
-                                        .stationTutorials(for: appState.profile.division, useMetric: appState.profile.useMetricUnits)
-                                        .first(where: { $0.station == station })
-                                } label: {
-                                    stationRowThumbnail(station: station, hasActiveSwaps: hasActiveSwaps)
-                                }
-                                .buttonStyle(ChronoPressStyle())
-                                .accessibilityLabel("View \(seg.title) form guide")
+                            if isExpanded {
+                                expandedSegmentDetail(
+                                    seg: seg,
+                                    planToShow: planToShow,
+                                    cumulativeSeconds: cumulativeByID[seg.id]
+                                )
+                                .transition(.opacity.combined(with: .move(edge: .top)))
                             }
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
 
                         if idx < planToShow.segments.count - 1 {
                             HairlineDivider()
@@ -431,6 +453,7 @@ struct RacePlanView: View {
             )
             VariationMiniDiagramBadge(
                 pattern: swap.movementPattern,
+                propStyle: swap.propStyle,
                 isJointModified: swap.isJointModified
             )
             .scaleEffect(0.68)
@@ -441,10 +464,13 @@ struct RacePlanView: View {
                 division: appState.profile.division,
                 useMetric: appState.profile.useMetricUnits
             )
-            Image(guide.assetName)
-                .resizable()
-                .scaledToFill()
+            Color.clear
                 .frame(width: 44, height: 30)
+                .overlay {
+                    Image(guide.assetName)
+                        .resizable()
+                        .scaledToFill()
+                }
                 .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .overlay(
@@ -452,6 +478,106 @@ struct RacePlanView: View {
                         .strokeBorder(SplitlineTheme.hairlineStrong, lineWidth: 0.75)
                 )
         }
+    }
+
+    @ViewBuilder
+    private func expandedSegmentDetail(
+        seg: RaceSegmentPlan,
+        planToShow: RacePlan,
+        cumulativeSeconds: TimeInterval?
+    ) -> some View {
+        let strategy = seg.kind.isRun
+            ? PacingEngine.compromisedRunStrategy(
+                for: seg,
+                in: planToShow,
+                useMetricUnits: appState.profile.useMetricUnits
+            )
+            : nil
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                if let cum = cumulativeSeconds {
+                    VStack(alignment: .leading, spacing: 2) {
+                        MicroLabel("CUMULATIVE CHECKPOINT")
+                        Text(SplitlineFormatters.formatClock(cum, alwaysIncludeHours: cum >= 3600))
+                            .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                    }
+                }
+                Spacer()
+                if let pace = strategy?.cruisePaceSecPerKm {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        MicroLabel("CRUISE PACE TARGET")
+                        Text(SplitlineFormatters.formatPace(pace, useMetric: appState.profile.useMetricUnits))
+                            .font(SplitlineTheme.chronoDigits(13, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                    }
+                }
+            }
+
+            if let strategy {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        MicroLabel("FIRST 300M RESET", color: SplitlineTheme.amber)
+                        Text("\(SplitlineFormatters.formatClock(strategy.shockPhaseTargetSeconds)) · \(SplitlineFormatters.formatPace(strategy.shockPaceSecPerKm, useMetric: appState.profile.useMetricUnits))")
+                            .font(SplitlineTheme.chronoDigits(11.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        MicroLabel("CRUISE PHASE", color: SplitlineTheme.mint)
+                        Text(SplitlineFormatters.formatClock(strategy.cruisePhaseTargetSeconds))
+                            .font(SplitlineTheme.chronoDigits(11.5, weight: .bold))
+                            .foregroundStyle(SplitlineTheme.chalk)
+                    }
+                }
+                .padding(8)
+                .background(SplitlineTheme.obsidian.opacity(0.6))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    if !appState.storeKit.effectiveProAccess && !seg.isCustomOverride && activePlanOverrideCount >= 1 {
+                        appState.showToast("Splitline Pro unlocks unlimited segment locks")
+                        appState.showingPaywall = true
+                    } else {
+                        editingSegment = seg
+                    }
+                } label: {
+                    Label(L10n.t("Adjust Target", locale: locale), systemImage: "slider.horizontal.3")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(SplitlineTheme.volt)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(SplitlineTheme.volt.opacity(0.14))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+
+                if let station = seg.kind.stationValue {
+                    Button {
+                        appState.selectedTutorial = BeginnerAcademyEngine
+                            .stationTutorials(for: appState.profile.division, useMetric: appState.profile.useMetricUnits)
+                            .first(where: { $0.station == station })
+                    } label: {
+                        Label(L10n.t("Form Guide", locale: locale), systemImage: "figure.strengthtraining.traditional")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(SplitlineTheme.cyan)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(SplitlineTheme.cyan.opacity(0.14))
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 12)
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SplitlineTheme.surfaceElevated)
     }
 
     private func modeChip(title: String, active: Bool, action: @escaping () -> Void) -> some View {
@@ -469,10 +595,10 @@ struct RacePlanView: View {
 
     private var stickyActionBar: some View {
         HStack(spacing: 10) {
-            HardwareGhostButton(title: "Sync Watches", systemImage: "applewatch.radiowaves.left.and.right") {
+            HardwareGhostButton(title: L10n.t("Sync Watches", locale: locale), systemImage: "applewatch.radiowaves.left.and.right") {
                 appState.syncPlanToWatches()
             }
-            HardwareVoltButton(title: "Run This Plan", systemImage: "play.fill") {
+            HardwareVoltButton(title: L10n.t("Run This Plan", locale: locale), systemImage: "play.fill") {
                 appState.launchLiveSession()
             }
         }

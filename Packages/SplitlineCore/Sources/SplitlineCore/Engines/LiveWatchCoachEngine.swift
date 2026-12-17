@@ -62,7 +62,8 @@ public enum LiveWatchCoachEngine: Sendable {
         driftSecPerKm: Double?,
         roxAlertSeconds: TimeInterval = 25,
         useMetric: Bool = true,
-        redlineHRThreshold: Int = 175
+        redlineHRThreshold: Int = 175,
+        precedingStation: HybridStation? = nil
     ) -> LiveWatchCoachDirective {
         let formCue = BeginnerAcademyEngine.liveCoachCue(for: segment.kind)
         let guardCue = noRepGuard(for: segment.kind)
@@ -77,7 +78,19 @@ public enum LiveWatchCoachEngine: Sendable {
         case .station, .recovery: false
         }
 
-        if segment.kind.isRoxzone, segmentElapsed >= roxAlertSeconds {
+        if let prevStation = precedingStation,
+           segment.kind.isRun,
+           segmentElapsed < max(35, segment.targetDuration * 0.32),
+           heartRate < redlineHRThreshold,
+           !(segment.targetDuration > 0 && segmentElapsed > segment.targetDuration) {
+            return LiveWatchCoachDirective(
+                badge: useMetric ? "300M SHOCK RESET" : "0.19MI RESET",
+                headline: "Short quick steps — flush \(prevStation.shortName) fatigue before cruising",
+                formCue: formCue,
+                noRepGuard: guardCue,
+                tone: .info
+            )
+        } else if segment.kind.isRoxzone, segmentElapsed >= roxAlertSeconds {
             badge = "ROXZONE BURN"
             headline = "Jog now — spot your lane early"
             tone = .alert

@@ -1,992 +1,2334 @@
-import SplitlineCore
 import SwiftUI
+import SplitlineCore
 
-// MARK: - 60fps Biomechanics Choreography & Props Library
+// MARK: - Choreography Model (Weighted Phases + Biomechanics Telemetry + Kinetic Trail)
 
 struct ExerciseChoreography: Sendable {
-    let cycleDuration: Double
-    let keyframes: [DummyPose]
-    let mistakeKeyframes: [DummyPose]
+    let pattern: MovementVisualArchetype
+    let keyframes: [DummyKinematicState]
+    let mistakeKeyframes: [DummyKinematicState]
+    let phaseWeights: [Double]
+    let staticPhaseFrameIndices: [Int]
+    let exhaleWindow: ClosedRange<Double>
     let primaryMuscles: Set<DummyMuscleZone>
     let secondaryMuscles: Set<DummyMuscleZone>
-    let goodCallout: String
-    let mistakeCallout: String
+    let formGuides: [DummyFormGuide]
+    let stageHeightMeters: CGFloat
+    let stageWidthMeters: CGFloat
+    let stageOffsetX: CGFloat
+    let faultLabel: String
+    let goodFormLabel: String
     let highlightJoint: @Sendable (DummyPose) -> CGPoint
     let faultJoint: @Sendable (DummyPose) -> CGPoint
 
-    /// Continuous smooth interpolated pose for cyclic playback (`progress` in 0...1).
+    var isLocomotion: Bool {
+        switch pattern {
+        case .sledDrive, .farmersWalk, .walkingLunge, .cardioStepMarch, .bearCrawl:
+            true
+        default:
+            false
+        }
+    }
+
+    var cycleDuration: TimeInterval {
+        switch pattern {
+        case .uprightBikeDrive:
+            return 1.6
+        case .sledDrive, .farmersWalk, .cardioStepMarch, .bearCrawl:
+            return 2.0
+        case .burpeeJump, .stepBackBurpee, .inclineBurpeeStep, .wallBallThruster, .dumbbellThruster, .walkingLunge, .reverseLunge, .airSquatReach:
+            return 3.0
+        case .ergRow, .skiPull:
+            return 2.6
+        default:
+            return 2.5
+        }
+    }
+
     func pose(at progress: Double, showingMistake: Bool) -> DummyPose {
         let frames = showingMistake ? mistakeKeyframes : keyframes
-        guard frames.count >= 2 else { return frames.first ?? DummyPose.make(ankleX: 0.5, kneeX: 0.5, kneeY: 0.25, hipX: 0.5, hipY: 0.48, shoulderX: 0.5, shoulderY: 0.72, headX: 0.5, headY: 0.84, elbowX: 0.5, elbowY: 0.56, handX: 0.5, handY: 0.42) }
-
-        let wrapped = progress.truncatingRemainder(dividingBy: 1.0)
-        let positive = wrapped < 0 ? wrapped + 1.0 : wrapped
-
-        if showingMistake {
-            // Smooth ping-pong between good-setup and fault expression
-            let pingPong = positive < 0.5 ? positive * 2.0 : (1.0 - positive) * 2.0
-            return DummyPose.interpolated(from: frames[0], to: frames[1], t: pingPong)
-        } else {
-            let scaled = positive * Double(frames.count)
-            let idxA = Int(floor(scaled)) % frames.count
-            let idxB = (idxA + 1) % frames.count
-            let localT = scaled - floor(scaled)
-            return DummyPose.interpolated(from: frames[idxA], to: frames[idxB], t: localT)
+        guard frames.count >= 2 else {
+            return DummyPose.solved(
+                from: frames.first ?? DummyKinematicState(
+                    hip: CGPoint(x: 0, y: 0.90),
+                    nearAnkle: CGPoint(x: 0, y: 0.08),
+                    nearHand: CGPoint(x: 0.10, y: 0.92)
+                )
+            )
         }
+
+        let clamped = min(max(progress, 0.0), 0.9999)
+        if frames.count == 2 {
+            let pingPong = 0.5 - 0.5 * cos(clamped * .pi * 2.0)
+            let state = DummyKinematicState.interpolated(from: frames[0], to: frames[1], t: pingPong)
+            return DummyPose.solved(from: state)
+        }
+
+        if !showingMistake, phaseWeights.count == frames.count {
+            let totalWeight = phaseWeights.reduce(0, +)
+            if totalWeight > 0 {
+                var accum = 0.0
+                for idxA in 0..<frames.count {
+                    let normW = phaseWeights[idxA] / totalWeight
+                    let endAccum = accum + normW
+                    if clamped <= endAccum || idxA == frames.count - 1 {
+                        let localT = max(0, min(1, (clamped - accum) / max(0.0001, normW)))
+                        let count = frames.count
+                        let p0 = frames[(idxA - 1 + count) % count]
+                        let p1 = frames[idxA]
+                        let p2 = frames[(idxA + 1) % count]
+                        let p3 = frames[(idxA + 2) % count]
+                        let state = DummyKinematicState.catmullRom(p0: p0, p1: p1, p2: p2, p3: p3, t: localT)
+                        return DummyPose.solved(from: state)
+                    }
+                    accum = endAccum
+                }
+            }
+        }
+
+        let count = frames.count
+        let scaled = clamped * Double(count)
+        let idxA = Int(scaled) % count
+        let localT = scaled - floor(scaled)
+        let p0 = frames[(idxA - 1 + count) % count]
+        let p1 = frames[idxA]
+        let p2 = frames[(idxA + 1) % count]
+        let p3 = frames[(idxA + 2) % count]
+        let state = DummyKinematicState.catmullRom(p0: p0, p1: p1, p2: p2, p3: p3, t: localT)
+        return DummyPose.solved(from: state)
     }
 
-    /// Exact static keyframe pose for step scrubbing (`phaseIndex` 0, 1, 2).
     func staticPose(phaseIndex: Int, showingMistake: Bool) -> DummyPose {
         let frames = showingMistake ? mistakeKeyframes : keyframes
-        if showingMistake {
-            return frames.last ?? frames[0]
+        guard !frames.isEmpty else { return pose(at: 0, showingMistake: showingMistake) }
+        if !showingMistake, staticPhaseFrameIndices.indices.contains(phaseIndex) {
+            let mapped = staticPhaseFrameIndices[phaseIndex]
+            let clamped = min(max(mapped, 0), frames.count - 1)
+            return DummyPose.solved(from: frames[clamped])
         }
-        let clamped = max(0, min(frames.count - 1, phaseIndex))
-        return frames[clamped]
+        let idx = min(max(phaseIndex, 0), frames.count - 1)
+        return DummyPose.solved(from: frames[idx])
+    }
+
+    func activePhaseIndex(at progress: Double, phaseCount: Int) -> Int {
+        guard phaseCount > 0 else { return 0 }
+        let pos = progress < 0 ? progress + 1.0 : min(progress, 0.9999)
+        if phaseWeights.count == keyframes.count, keyframes.count >= 3 {
+            let total = phaseWeights.reduce(0, +)
+            if total > 0 {
+                var accum = 0.0
+                for (i, w) in phaseWeights.enumerated() {
+                    accum += w / total
+                    if pos <= accum || i == phaseWeights.count - 1 {
+                        // Map frame index to closest phase index via staticPhaseFrameIndices
+                        if let best = staticPhaseFrameIndices.enumerated().min(by: { abs($0.element - i) < abs($1.element - i) }) {
+                            return min(phaseCount - 1, best.offset)
+                        }
+                        break
+                    }
+                }
+            }
+        }
+        return min(phaseCount - 1, Int(floor(pos * Double(phaseCount))))
+    }
+
+    /// 0.0...1.0 normalized muscular activation pulsing during concentric drive phase.
+    func concentricActivation(at progress: Double) -> Double {
+        let wave = 0.5 - 0.5 * cos(progress * .pi * 2.0)
+        return min(1.0, max(0.25, 0.35 + 0.65 * wave))
+    }
+
+    /// Synchronized rhythmic breathing cue paired to effort/recovery phase.
+    func breathingCue(at progress: Double, locale: Locale) -> (text: String, isExhale: Bool) {
+        let isExhale = exhaleWindow.contains(progress)
+        let key = isExhale ? "EXHALE · DRIVE" : "INHALE · SET"
+        return (L10n.t(key, locale: locale), isExhale)
+    }
+
+    func kineticTrailSamples(at progress: Double, showingMistake: Bool) -> [CGPoint] {
+        guard !isLocomotion else { return [] }
+        let steps = 6
+        let window = 0.14
+        return (0...steps).map { i in
+            let offset = window * Double(steps - i) / Double(steps)
+            var t = (progress - offset).truncatingRemainder(dividingBy: 1.0)
+            if t < 0 { t += 1.0 }
+            let p = pose(at: t, showingMistake: showingMistake)
+            return showingMistake ? faultJoint(p) : highlightJoint(p)
+        }
+    }
+
+    func telemetrySummary(for pose: DummyPose, showingMistake: Bool, locale: Locale = .current) -> String {
+        if showingMistake {
+            if pose.spineDeviationDeg > 10 {
+                return "SPINE +\(pose.spineDeviationDeg)° · \(L10n.t("FAULT CHECK", locale: locale))"
+            }
+            switch pattern {
+            case .sledDrive:
+                return "TORSO \(Int(abs(pose.trunkAngleDeg).rounded()))° · HIGH HIPS"
+            case .wallBallThruster, .dumbbellThruster, .boxGobletSquat, .airSquatReach:
+                return "KNEE \(pose.kneeFlexionDeg)° · SHALLOW"
+            case .uprightBikeDrive:
+                return "LUMBAR +\(pose.spineDeviationDeg)° · HUNCH"
+            default:
+                return "KNEE \(pose.kneeFlexionDeg)° · DRIFT"
+            }
+        }
+
+        switch pattern {
+        case .sledDrive:
+            return "TORSO \(Int(abs(pose.trunkAngleDeg).rounded()))° · KNEE \(pose.kneeFlexionDeg)°"
+        case .ergRow, .skiPull, .bentRowHinge, .sledRopePull, .plankCoreFlow, .gluteBridgePull, .bearCrawl:
+            return "HIP \(pose.hipAngleDeg)° · SPINE 0°"
+        case .wallBallThruster, .dumbbellThruster, .boxGobletSquat, .airSquatReach, .walkingLunge, .reverseLunge, .splitSquatStepUp, .wallSitCrawl, .uprightBikeDrive:
+            return "KNEE \(pose.kneeFlexionDeg)° · HIP \(pose.hipAngleDeg)°"
+        case .burpeeJump, .stepBackBurpee, .inclineBurpeeStep, .farmersWalk, .cardioStepMarch:
+            return "COM \(String(format: "%.2fm", pose.centerOfMass.y)) · OK"
+        }
     }
 }
+
+// MARK: - 22 Movement Archetype Choreographies (World Meters: 1.78m Stature)
 
 enum ExerciseMotionLibrary {
     static func choreography(for pattern: MovementVisualArchetype) -> ExerciseChoreography {
         switch pattern {
+        // 1. SKI ERG / CABLE PULLDOWN / HIGH BAND PULLOVER
         case .skiPull:
             return ExerciseChoreography(
-                cycleDuration: 2.3,
+                pattern: pattern,
                 keyframes: [
-                    // 01: High catch on toes
-                    DummyPose.make(
-                        ankleX: 0.58, ankleY: 0.04, kneeX: 0.55, kneeY: 0.25, hipX: 0.59, hipY: 0.47,
-                        shoulderX: 0.55, shoulderY: 0.71, headX: 0.53, headY: 0.82, headLook: -8,
-                        elbowX: 0.46, elbowY: 0.80, handX: 0.37, handY: 0.78
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.05, y: 0.93),
+                        trunkAngleDeg: 5,
+                        headTiltDeg: 4,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.10),
+                        nearFootAngleDeg: 14,
+                        farAnkle: CGPoint(x: -0.05, y: 0.10),
+                        farFootAngleDeg: 14,
+                        nearHand: CGPoint(x: 0.26, y: 1.88),
+                        farHand: CGPoint(x: 0.29, y: 1.89)
                     ),
-                    // 02: Explosive hip hinge & lats pull past hips
-                    DummyPose.make(
-                        ankleX: 0.58, ankleY: 0.03, kneeX: 0.52, kneeY: 0.24, hipX: 0.65, hipY: 0.41,
-                        shoulderX: 0.49, shoulderY: 0.58, headX: 0.44, headY: 0.67, headLook: 22,
-                        elbowX: 0.47, elbowY: 0.42, handX: 0.50, handY: 0.30
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.18, y: 0.78),
+                        trunkAngleDeg: 30,
+                        headTiltDeg: -8,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        nearFootAngleDeg: 0,
+                        farAnkle: CGPoint(x: -0.05, y: 0.08),
+                        farFootAngleDeg: 0,
+                        nearHand: CGPoint(x: 0.24, y: 1.24),
+                        farHand: CGPoint(x: 0.27, y: 1.25)
                     ),
-                    // 03: Tall reset & reach up
-                    DummyPose.make(
-                        ankleX: 0.58, ankleY: 0.03, kneeX: 0.56, kneeY: 0.25, hipX: 0.58, hipY: 0.47,
-                        shoulderX: 0.56, shoulderY: 0.71, headX: 0.55, headY: 0.82, headLook: 0,
-                        elbowX: 0.47, elbowY: 0.65, handX: 0.38, handY: 0.66
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.22, y: 0.72),
+                        trunkAngleDeg: 42,
+                        headTiltDeg: -12,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.05, y: 0.08),
+                        nearHand: CGPoint(x: -0.12, y: 0.74),
+                        farHand: CGPoint(x: -0.09, y: 0.75)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.12, y: 0.86),
+                        trunkAngleDeg: 16,
+                        headTiltDeg: -2,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.05, y: 0.08),
+                        nearHand: CGPoint(x: 0.26, y: 1.56),
+                        farHand: CGPoint(x: 0.29, y: 1.57)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.58, ankleY: 0.03, kneeX: 0.55, kneeY: 0.25, hipX: 0.59, hipY: 0.47,
-                        shoulderX: 0.55, shoulderY: 0.70, headX: 0.53, headY: 0.81,
-                        elbowX: 0.46, elbowY: 0.78, handX: 0.37, handY: 0.76
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.05, y: 0.90),
+                        trunkAngleDeg: -4,
+                        lumbarFlexionDeg: 6,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        nearHand: CGPoint(x: 0.24, y: 1.80),
+                        farHand: CGPoint(x: 0.27, y: 1.81)
                     ),
-                    // Fault: Deep exhausting squat instead of crisp hip hinge
-                    DummyPose.make(
-                        ankleX: 0.58, ankleY: 0.03, kneeX: 0.43, kneeY: 0.22, hipX: 0.66, hipY: 0.26,
-                        shoulderX: 0.53, shoulderY: 0.48, headX: 0.48, headY: 0.58, headLook: 18,
-                        elbowX: 0.44, elbowY: 0.38, handX: 0.38, handY: 0.34
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.25, y: 0.56),
+                        trunkAngleDeg: 28,
+                        lumbarFlexionDeg: 24,
+                        headTiltDeg: -12,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.05, y: 0.08),
+                        nearHand: CGPoint(x: 0.16, y: 0.85),
+                        farHand: CGPoint(x: 0.19, y: 0.86)
                     )
                 ],
+                phaseWeights: [0.22, 0.18, 0.22, 0.38],
+                staticPhaseFrameIndices: [0, 1, 3],
+                exhaleWindow: 0.18...0.64,
                 primaryMuscles: [.upperBack, .core, .armsGrip],
-                secondaryMuscles: [.glutes, .hamstrings],
-                goodCallout: "HIP HINGE · LATS PULL",
-                mistakeCallout: "NO DEEP SQUAT",
-                highlightJoint: { $0.pelvis },
-                faultJoint: { $0.frontKnee }
+                secondaryMuscles: [.glutes, .shoulders],
+                formGuides: [.spineNeutralLaser, .comPlumbLine, .forceVector(originM: CGPoint(x: 0.24, y: 1.38), angleDegFromUp: 165, lengthM: 0.34)],
+                stageHeightMeters: 2.15,
+                stageWidthMeters: 2.25,
+                stageOffsetX: 0.05,
+                faultLabel: "Squatting & rounding back",
+                goodFormLabel: "Hinge hip · snap handles past pockets",
+                highlightJoint: { $0.nearHand },
+                faultJoint: { $0.midSpine }
             )
 
+        // 2. SLED PUSH / DEADMILL DRIVE (4-Phase Alternating Sprint Drive)
         case .sledDrive:
             return ExerciseChoreography(
-                cycleDuration: 1.9,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Right leg forward drive, back leg extended
-                    DummyPose.make(
-                        ankleX: 0.24, ankleY: 0.03, kneeX: 0.35, kneeY: 0.22, hipX: 0.38, hipY: 0.36,
-                        shoulderX: 0.51, shoulderY: 0.49, headX: 0.54, headY: 0.58, headLook: 20,
-                        elbowX: 0.56, elbowY: 0.47, handX: 0.62, handY: 0.46,
-                        backAnkle: CGPoint(x: 0.34, y: 0.03), backKnee: CGPoint(x: 0.42, y: 0.20)
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.15, y: 0.78),
+                        trunkAngleDeg: 45,
+                        headTiltDeg: -15,
+                        nearAnkle: CGPoint(x: -0.58, y: 0.14),
+                        nearFootAngleDeg: 40,
+                        farAnkle: CGPoint(x: -0.18, y: 0.23),
+                        farFootAngleDeg: 14,
+                        nearHand: CGPoint(x: 0.52, y: 0.94),
+                        farHand: CGPoint(x: 0.55, y: 0.96)
                     ),
-                    // 02: Mid-stride piston exchange
-                    DummyPose.make(
-                        ankleX: 0.33, ankleY: 0.04, kneeX: 0.42, kneeY: 0.21, hipX: 0.39, hipY: 0.35,
-                        shoulderX: 0.51, shoulderY: 0.48, headX: 0.54, headY: 0.57, headLook: 20,
-                        elbowX: 0.56, elbowY: 0.46, handX: 0.62, handY: 0.45,
-                        backAnkle: CGPoint(x: 0.23, y: 0.03), backKnee: CGPoint(x: 0.33, y: 0.21)
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.79),
+                        trunkAngleDeg: 45,
+                        headTiltDeg: -15,
+                        nearAnkle: CGPoint(x: -0.26, y: 0.22),
+                        nearFootAngleDeg: 16,
+                        farAnkle: CGPoint(x: -0.34, y: 0.10),
+                        farFootAngleDeg: 18,
+                        nearHand: CGPoint(x: 0.52, y: 0.94),
+                        farHand: CGPoint(x: 0.55, y: 0.96)
                     ),
-                    // 03: Opposite leg planted driving hard
-                    DummyPose.make(
-                        ankleX: 0.26, ankleY: 0.05, kneeX: 0.37, kneeY: 0.23, hipX: 0.39, hipY: 0.36,
-                        shoulderX: 0.51, shoulderY: 0.49, headX: 0.54, headY: 0.58, headLook: 20,
-                        elbowX: 0.56, elbowY: 0.47, handX: 0.62, handY: 0.46,
-                        backAnkle: CGPoint(x: 0.35, y: 0.03), backKnee: CGPoint(x: 0.43, y: 0.21)
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.15, y: 0.78),
+                        trunkAngleDeg: 45,
+                        headTiltDeg: -15,
+                        nearAnkle: CGPoint(x: -0.18, y: 0.23),
+                        nearFootAngleDeg: 14,
+                        farAnkle: CGPoint(x: -0.58, y: 0.14),
+                        farFootAngleDeg: 40,
+                        nearHand: CGPoint(x: 0.52, y: 0.94),
+                        farHand: CGPoint(x: 0.55, y: 0.96)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.79),
+                        trunkAngleDeg: 45,
+                        headTiltDeg: -15,
+                        nearAnkle: CGPoint(x: -0.34, y: 0.10),
+                        nearFootAngleDeg: 18,
+                        farAnkle: CGPoint(x: -0.26, y: 0.22),
+                        farFootAngleDeg: 16,
+                        nearHand: CGPoint(x: 0.52, y: 0.94),
+                        farHand: CGPoint(x: 0.55, y: 0.96)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.28, ankleY: 0.03, kneeX: 0.35, kneeY: 0.22, hipX: 0.38, hipY: 0.37,
-                        shoulderX: 0.51, shoulderY: 0.49, headX: 0.54, headY: 0.58,
-                        elbowX: 0.56, elbowY: 0.47, handX: 0.62, handY: 0.46
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.05, y: 0.85),
+                        trunkAngleDeg: 18,
+                        lumbarFlexionDeg: 25,
+                        headTiltDeg: -22,
+                        nearAnkle: CGPoint(x: -0.26, y: 0.08),
+                        farAnkle: CGPoint(x: -0.04, y: 0.08),
+                        nearHand: CGPoint(x: 0.50, y: 1.18),
+                        farHand: CGPoint(x: 0.52, y: 1.19)
                     ),
-                    // Fault: Upright torso, high hips, bent pushing elbows
-                    DummyPose.make(
-                        ankleX: 0.35, ankleY: 0.03, kneeX: 0.37, kneeY: 0.25, hipX: 0.39, hipY: 0.47,
-                        shoulderX: 0.44, shoulderY: 0.68, headX: 0.45, headY: 0.78, headLook: 12,
-                        elbowX: 0.52, elbowY: 0.55, handX: 0.62, handY: 0.48
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.04, y: 0.86),
+                        trunkAngleDeg: 16,
+                        lumbarFlexionDeg: 28,
+                        headTiltDeg: -24,
+                        nearAnkle: CGPoint(x: -0.05, y: 0.08),
+                        farAnkle: CGPoint(x: -0.28, y: 0.08),
+                        nearHand: CGPoint(x: 0.50, y: 1.18),
+                        farHand: CGPoint(x: 0.52, y: 1.19)
                     )
                 ],
+                phaseWeights: [0.25, 0.25, 0.25, 0.25],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.15...0.65,
                 primaryMuscles: [.quads, .glutes, .calves],
                 secondaryMuscles: [.core, .shoulders],
-                goodCallout: "45° LOCKED DRIVE",
-                mistakeCallout: "HIPS TOO HIGH",
-                highlightJoint: { $0.pelvis },
-                faultJoint: { $0.frontShoulder }
+                formGuides: [.driveAngleArc(targetDeg: 45), .spineNeutralLaser, .forceVector(originM: CGPoint(x: -0.25, y: 0.56), angleDegFromUp: 52, lengthM: 0.42)],
+                stageHeightMeters: 1.85,
+                stageWidthMeters: 2.30,
+                stageOffsetX: 0.05,
+                faultLabel: "Hips too high · spine collapsing",
+                goodFormLabel: "45° body lean · locked braced arms",
+                highlightJoint: { $0.nearKnee },
+                faultJoint: { $0.midSpine }
             )
 
+        // 3. SLED ROPE PULL / SEATED CABLE PULL
         case .sledRopePull:
             return ExerciseChoreography(
-                cycleDuration: 2.0,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Front reach + staggered athletic sit
-                    DummyPose.make(
-                        ankleX: 0.61, ankleY: 0.03, kneeX: 0.56, kneeY: 0.23, hipX: 0.71, hipY: 0.36,
-                        shoulderX: 0.73, shoulderY: 0.60, headX: 0.72, headY: 0.71, headLook: 180,
-                        elbowX: 0.61, elbowY: 0.50, handX: 0.51, handY: 0.46,
-                        backAnkle: CGPoint(x: 0.75, y: 0.03), backKnee: CGPoint(x: 0.72, y: 0.22),
-                        backElbow: CGPoint(x: 0.77, y: 0.50), backHand: CGPoint(x: 0.67, y: 0.49)
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.72),
+                        trunkAngleDeg: 18,
+                        headTiltDeg: -5,
+                        nearAnkle: CGPoint(x: 0.16, y: 0.08),
+                        farAnkle: CGPoint(x: -0.24, y: 0.08),
+                        nearHand: CGPoint(x: 0.44, y: 1.00),
+                        farHand: CGPoint(x: 0.12, y: 0.96)
                     ),
-                    // 02: Hand-over-hand lat pull back
-                    DummyPose.make(
-                        ankleX: 0.61, ankleY: 0.03, kneeX: 0.57, kneeY: 0.23, hipX: 0.73, hipY: 0.37,
-                        shoulderX: 0.78, shoulderY: 0.59, headX: 0.78, headY: 0.70, headLook: 180,
-                        elbowX: 0.80, elbowY: 0.50, handX: 0.69, handY: 0.48,
-                        backAnkle: CGPoint(x: 0.75, y: 0.03), backKnee: CGPoint(x: 0.73, y: 0.22),
-                        backElbow: CGPoint(x: 0.62, y: 0.50), backHand: CGPoint(x: 0.51, y: 0.46)
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.22, y: 0.74),
+                        trunkAngleDeg: -10,
+                        headTiltDeg: 4,
+                        nearAnkle: CGPoint(x: 0.16, y: 0.08),
+                        farAnkle: CGPoint(x: -0.24, y: 0.08),
+                        nearHand: CGPoint(x: -0.04, y: 1.04),
+                        farHand: CGPoint(x: 0.36, y: 1.02)
                     ),
-                    // 03: Opposite reach reset
-                    DummyPose.make(
-                        ankleX: 0.61, ankleY: 0.03, kneeX: 0.56, kneeY: 0.23, hipX: 0.72, hipY: 0.36,
-                        shoulderX: 0.75, shoulderY: 0.60, headX: 0.75, headY: 0.71, headLook: 180,
-                        elbowX: 0.63, elbowY: 0.49, handX: 0.54, handY: 0.46,
-                        backAnkle: CGPoint(x: 0.75, y: 0.03), backKnee: CGPoint(x: 0.72, y: 0.22),
-                        backElbow: CGPoint(x: 0.76, y: 0.51), backHand: CGPoint(x: 0.66, y: 0.49)
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.20, y: 0.73),
+                        trunkAngleDeg: -6,
+                        headTiltDeg: 2,
+                        nearAnkle: CGPoint(x: 0.16, y: 0.08),
+                        farAnkle: CGPoint(x: -0.24, y: 0.08),
+                        nearHand: CGPoint(x: 0.36, y: 1.01),
+                        farHand: CGPoint(x: -0.04, y: 1.04)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.62, ankleY: 0.03, kneeX: 0.57, kneeY: 0.23, hipX: 0.71, hipY: 0.36,
-                        shoulderX: 0.73, shoulderY: 0.60, headX: 0.72, headY: 0.71, headLook: 180,
-                        elbowX: 0.61, elbowY: 0.50, handX: 0.51, handY: 0.46
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.04, y: 0.89),
+                        trunkAngleDeg: 12,
+                        lumbarFlexionDeg: 28,
+                        headTiltDeg: -12,
+                        nearAnkle: CGPoint(x: 0.06, y: 0.08),
+                        farAnkle: CGPoint(x: -0.06, y: 0.08),
+                        nearHand: CGPoint(x: 0.40, y: 1.18),
+                        farHand: CGPoint(x: 0.28, y: 1.16)
                     ),
-                    // Fault: Straight legs + rounded lower back pulling with bicep/lumbar
-                    DummyPose.make(
-                        ankleX: 0.71, ankleY: 0.03, kneeX: 0.69, kneeY: 0.25, hipX: 0.73, hipY: 0.46,
-                        shoulderX: 0.57, shoulderY: 0.57, headX: 0.50, headY: 0.63, headLook: 180,
-                        elbowX: 0.50, elbowY: 0.42, handX: 0.44, handY: 0.31
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.08, y: 0.88),
+                        trunkAngleDeg: 6,
+                        lumbarFlexionDeg: 32,
+                        headTiltDeg: -10,
+                        nearAnkle: CGPoint(x: 0.06, y: 0.08),
+                        farAnkle: CGPoint(x: -0.06, y: 0.08),
+                        nearHand: CGPoint(x: 0.16, y: 1.15),
+                        farHand: CGPoint(x: 0.34, y: 1.16)
                     )
                 ],
-                primaryMuscles: [.upperBack, .armsGrip, .glutes],
-                secondaryMuscles: [.hamstrings, .core],
-                goodCallout: "GLUTES + LATS ROW",
-                mistakeCallout: "ROUNDED LUMBAR",
-                highlightJoint: { $0.frontShoulder },
-                faultJoint: { $0.waist }
+                phaseWeights: [0.34, 0.33, 0.33],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.25...0.72,
+                primaryMuscles: [.upperBack, .armsGrip, .hamstrings],
+                secondaryMuscles: [.glutes, .core],
+                formGuides: [.spineNeutralLaser, .forceVector(originM: CGPoint(x: 0.34, y: 0.92), angleDegFromUp: -88, lengthM: 0.36)],
+                stageHeightMeters: 1.85,
+                stageWidthMeters: 2.35,
+                stageOffsetX: 0.08,
+                faultLabel: "Tall stance · rounding spine",
+                goodFormLabel: "Low athletic base · pull via lats & hips",
+                highlightJoint: { $0.nearHand },
+                faultJoint: { $0.midSpine }
             )
 
+        // 4. BURPEE BROAD JUMP
         case .burpeeJump:
             return ExerciseChoreography(
-                cycleDuration: 2.8,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Flat chest-to-floor deck
-                    DummyPose.make(
-                        ankleX: 0.18, ankleY: 0.05, toeOffsetX: 0.02, kneeX: 0.34, kneeY: 0.06, hipX: 0.49, hipY: 0.08,
-                        shoulderX: 0.67, shoulderY: 0.11, headX: 0.76, headY: 0.13, headLook: 15,
-                        elbowX: 0.64, elbowY: 0.18, handX: 0.69, handY: 0.04
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.18, y: 0.72),
+                        trunkAngleDeg: 34,
+                        headTiltDeg: -10,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.05, y: 0.08),
+                        nearHand: CGPoint(x: 0.25, y: 0.60),
+                        farHand: CGPoint(x: 0.28, y: 0.60)
                     ),
-                    // 02: Wide-foot snap behind hands
-                    DummyPose.make(
-                        ankleX: 0.48, ankleY: 0.03, kneeX: 0.56, kneeY: 0.20, hipX: 0.44, hipY: 0.26,
-                        shoulderX: 0.58, shoulderY: 0.38, headX: 0.62, headY: 0.48, headLook: 18,
-                        elbowX: 0.57, elbowY: 0.21, handX: 0.62, handY: 0.04,
-                        backAnkle: CGPoint(x: 0.44, y: 0.04), backKnee: CGPoint(x: 0.52, y: 0.20)
+                    // Rigid plank-to-floor deck (ankle y=0.165 keeps rotated toes above y=0)
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.12, y: 0.24),
+                        trunkAngleDeg: 84,
+                        headTiltDeg: -18,
+                        nearAnkle: CGPoint(x: -0.92, y: 0.165),
+                        nearFootAngleDeg: 62,
+                        farAnkle: CGPoint(x: -0.94, y: 0.165),
+                        farFootAngleDeg: 62,
+                        nearHand: CGPoint(x: 0.40, y: 0.05),
+                        farHand: CGPoint(x: 0.42, y: 0.06)
                     ),
-                    // 03: Two-foot forward broad jump flight
-                    DummyPose.make(
-                        ankleX: 0.46, ankleY: 0.22, kneeX: 0.56, kneeY: 0.36, hipX: 0.58, hipY: 0.51,
-                        shoulderX: 0.69, shoulderY: 0.68, headX: 0.73, headY: 0.78, headLook: 10,
-                        elbowX: 0.78, elbowY: 0.75, handX: 0.86, handY: 0.79
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.20, y: 0.52),
+                        trunkAngleDeg: 48,
+                        headTiltDeg: -14,
+                        nearAnkle: CGPoint(x: 0.06, y: 0.08),
+                        farAnkle: CGPoint(x: 0.02, y: 0.08),
+                        nearHand: CGPoint(x: 0.22, y: 0.72),
+                        farHand: CGPoint(x: 0.25, y: 0.73)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.22, y: 1.00),
+                        trunkAngleDeg: 20,
+                        headTiltDeg: -4,
+                        nearAnkle: CGPoint(x: 0.10, y: 0.26),
+                        nearFootAngleDeg: 24,
+                        farAnkle: CGPoint(x: 0.04, y: 0.28),
+                        farFootAngleDeg: 24,
+                        nearHand: CGPoint(x: 0.60, y: 1.44),
+                        farHand: CGPoint(x: 0.63, y: 1.45)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.48, ankleY: 0.03, kneeX: 0.56, kneeY: 0.20, hipX: 0.44, hipY: 0.26,
-                        shoulderX: 0.58, shoulderY: 0.38, headX: 0.62, headY: 0.48,
-                        elbowX: 0.57, elbowY: 0.21, handX: 0.62, handY: 0.04
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.10, y: 0.11),
+                        trunkAngleDeg: 68,
+                        lumbarFlexionDeg: -22,
+                        headTiltDeg: 10,
+                        nearAnkle: CGPoint(x: -0.90, y: 0.165),
+                        nearFootAngleDeg: 62,
+                        nearHand: CGPoint(x: 0.42, y: 0.05),
+                        farHand: CGPoint(x: 0.44, y: 0.06)
                     ),
-                    // Fault: Foot stepping past hand line / staggered single-leg hop
-                    DummyPose.make(
-                        ankleX: 0.31, ankleY: 0.04, kneeX: 0.44, kneeY: 0.14, hipX: 0.50, hipY: 0.28,
-                        shoulderX: 0.59, shoulderY: 0.41, headX: 0.64, headY: 0.50,
-                        elbowX: 0.58, elbowY: 0.24, handX: 0.56, handY: 0.04,
-                        backAnkle: CGPoint(x: 0.61, y: 0.03), backKnee: CGPoint(x: 0.66, y: 0.21)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.02, y: 0.56),
+                        trunkAngleDeg: 24,
+                        lumbarFlexionDeg: 18,
+                        nearAnkle: CGPoint(x: 0.02, y: 0.12),
+                        nearFootAngleDeg: 24,
+                        farAnkle: CGPoint(x: 0.00, y: 0.12),
+                        nearHand: CGPoint(x: 0.18, y: 0.65)
                     )
                 ],
-                primaryMuscles: [.quads, .glutes, .chest],
-                secondaryMuscles: [.core, .calves, .shoulders],
-                goodCallout: "WIDE FEET · 2-FT HOP",
-                mistakeCallout: "NO SINGLE-LEG STEP",
-                highlightJoint: { $0.pelvis },
-                faultJoint: { $0.frontAnkle }
+                phaseWeights: [0.20, 0.28, 0.22, 0.30],
+                staticPhaseFrameIndices: [1, 2, 3],
+                exhaleWindow: 0.52...0.95,
+                primaryMuscles: [.chest, .quads, .glutes, .core],
+                secondaryMuscles: [.shoulders, .calves],
+                formGuides: [
+                    .spineNeutralLaser,
+                    .trajectoryArc(
+                        startM: CGPoint(x: -0.10, y: 0.62),
+                        controlM: CGPoint(x: 0.15, y: 1.25),
+                        endM: CGPoint(x: 0.40, y: 0.72)
+                    )
+                ],
+                stageHeightMeters: 1.85,
+                stageWidthMeters: 2.30,
+                stageOffsetX: -0.15,
+                faultLabel: "Low-back sag & narrow stiff landing",
+                goodFormLabel: "Brace plank · snap wide · absorb soft",
+                highlightJoint: { $0.hip },
+                faultJoint: { $0.waist }
             )
 
+        // 5. STEP-BACK BURPEE (NO-IMPACT JOINT-FRIENDLY VARIATION)
         case .stepBackBurpee:
             return ExerciseChoreography(
-                cycleDuration: 2.8,
+                pattern: pattern,
                 keyframes: [
-                    // 01: High incline plank on bench
-                    DummyPose.make(
-                        ankleX: 0.22, ankleY: 0.03, kneeX: 0.36, kneeY: 0.12, hipX: 0.49, hipY: 0.20,
-                        shoulderX: 0.62, shoulderY: 0.30, headX: 0.68, headY: 0.38, headLook: 20,
-                        elbowX: 0.63, elbowY: 0.26, handX: 0.64, handY: 0.22
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.12, y: 0.70),
+                        trunkAngleDeg: 26,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.05, y: 0.08),
+                        nearHand: CGPoint(x: 0.24, y: 0.46),
+                        farHand: CGPoint(x: 0.26, y: 0.46)
                     ),
-                    // 02: Controlled single-foot step in
-                    DummyPose.make(
-                        ankleX: 0.52, ankleY: 0.03, kneeX: 0.56, kneeY: 0.22, hipX: 0.45, hipY: 0.29,
-                        shoulderX: 0.58, shoulderY: 0.41, headX: 0.63, headY: 0.50, headLook: 15,
-                        elbowX: 0.61, elbowY: 0.31, handX: 0.64, handY: 0.22,
-                        backAnkle: CGPoint(x: 0.28, y: 0.03), backKnee: CGPoint(x: 0.38, y: 0.17)
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.16, y: 0.42),
+                        trunkAngleDeg: 72,
+                        headTiltDeg: -15,
+                        nearAnkle: CGPoint(x: -0.88, y: 0.165),
+                        nearFootAngleDeg: 62,
+                        farAnkle: CGPoint(x: -0.60, y: 0.16),
+                        farFootAngleDeg: 52,
+                        nearHand: CGPoint(x: 0.34, y: 0.05),
+                        farHand: CGPoint(x: 0.37, y: 0.06)
                     ),
-                    // 03: Tall reach overhead (zero impact)
-                    DummyPose.make(
-                        ankleX: 0.52, ankleY: 0.03, kneeX: 0.53, kneeY: 0.25, hipX: 0.51, hipY: 0.47,
-                        shoulderX: 0.52, shoulderY: 0.69, headX: 0.52, headY: 0.80,
-                        elbowX: 0.52, elbowY: 0.80, handX: 0.52, handY: 0.89
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.64),
+                        trunkAngleDeg: 28,
+                        nearAnkle: CGPoint(x: 0.02, y: 0.08),
+                        farAnkle: CGPoint(x: -0.14, y: 0.08),
+                        nearHand: CGPoint(x: 0.24, y: 1.00),
+                        farHand: CGPoint(x: 0.26, y: 1.02)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.92),
+                        trunkAngleDeg: 0,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        nearFootAngleDeg: 0,
+                        farAnkle: CGPoint(x: -0.04, y: 0.08),
+                        farFootAngleDeg: 0,
+                        nearHand: CGPoint(x: 0.08, y: 1.66),
+                        farHand: CGPoint(x: 0.10, y: 1.66)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.22, ankleY: 0.03, kneeX: 0.36, kneeY: 0.12, hipX: 0.49, hipY: 0.20,
-                        shoulderX: 0.62, shoulderY: 0.30, headX: 0.68, headY: 0.38,
-                        elbowX: 0.63, elbowY: 0.26, handX: 0.64, handY: 0.22
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.22),
+                        trunkAngleDeg: 58,
+                        lumbarFlexionDeg: -20,
+                        headTiltDeg: 14,
+                        nearAnkle: CGPoint(x: -0.86, y: 0.165),
+                        nearFootAngleDeg: 62,
+                        nearHand: CGPoint(x: 0.36, y: 0.05),
+                        farHand: CGPoint(x: 0.38, y: 0.06)
                     ),
-                    // Fault: Lower back sag in incline plank
-                    DummyPose.make(
-                        ankleX: 0.22, ankleY: 0.03, kneeX: 0.35, kneeY: 0.07, hipX: 0.48, hipY: 0.08,
-                        shoulderX: 0.62, shoulderY: 0.27, headX: 0.68, headY: 0.36,
-                        elbowX: 0.63, elbowY: 0.24, handX: 0.64, handY: 0.22
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.65),
+                        trunkAngleDeg: 35,
+                        lumbarFlexionDeg: 24,
+                        nearAnkle: CGPoint(x: 0.02, y: 0.12),
+                        nearFootAngleDeg: 22,
+                        nearHand: CGPoint(x: 0.18, y: 0.68)
                     )
                 ],
-                primaryMuscles: [.core, .chest, .quads],
-                secondaryMuscles: [.shoulders, .glutes],
-                goodCallout: "QUIET STEP · ZERO IMPACT",
-                mistakeCallout: "HIPS SAGGING",
-                highlightJoint: { $0.pelvis },
-                faultJoint: { $0.waist }
+                phaseWeights: [0.22, 0.28, 0.24, 0.26],
+                staticPhaseFrameIndices: [0, 1, 3],
+                exhaleWindow: 0.50...0.95,
+                primaryMuscles: [.core, .shoulders, .quads],
+                secondaryMuscles: [.chest, .glutes],
+                formGuides: [.spineNeutralLaser, .forceVector(originM: CGPoint(x: -0.10, y: 0.58), angleDegFromUp: 16, lengthM: 0.30)],
+                stageHeightMeters: 2.00,
+                stageWidthMeters: 2.25,
+                stageOffsetX: -0.15,
+                faultLabel: "Sagging hips in plank step-back",
+                goodFormLabel: "Level pelvis · step flat · stand tall",
+                highlightJoint: { $0.waist },
+                faultJoint: { $0.hip }
             )
 
+        // 6. CONCEPT2 ROW ERG (True 4-Phase: Catch -> Leg Drive -> Finish -> Recovery)
         case .ergRow:
             return ExerciseChoreography(
-                cycleDuration: 2.5,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Catch position (shins vertical, arms long, slight forward hinge)
-                    DummyPose.make(
-                        ankleX: 0.29, ankleY: 0.15, kneeX: 0.31, kneeY: 0.34, hipX: 0.40, hipY: 0.20,
-                        shoulderX: 0.36, shoulderY: 0.44, headX: 0.35, headY: 0.55, headLook: 180,
-                        elbowX: 0.29, elbowY: 0.41, handX: 0.25, handY: 0.39
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.12, y: 0.38),
+                        trunkAngleDeg: 20,
+                        headTiltDeg: -6,
+                        nearAnkle: CGPoint(x: 0.56, y: 0.25),
+                        nearFootAngleDeg: -38,
+                        farAnkle: CGPoint(x: 0.54, y: 0.25),
+                        farFootAngleDeg: -38,
+                        nearHand: CGPoint(x: 0.72, y: 0.68),
+                        farHand: CGPoint(x: 0.74, y: 0.69)
                     ),
-                    // 02: Leg drive (arms stay straight until knees flatten)
-                    DummyPose.make(
-                        ankleX: 0.29, ankleY: 0.15, kneeX: 0.45, kneeY: 0.23, hipX: 0.58, hipY: 0.20,
-                        shoulderX: 0.58, shoulderY: 0.44, headX: 0.58, headY: 0.55, headLook: 180,
-                        elbowX: 0.46, elbowY: 0.41, handX: 0.36, handY: 0.39
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.22, y: 0.38),
+                        trunkAngleDeg: 6,
+                        headTiltDeg: -2,
+                        nearAnkle: CGPoint(x: 0.56, y: 0.25),
+                        nearFootAngleDeg: -50,
+                        farAnkle: CGPoint(x: 0.54, y: 0.25),
+                        farFootAngleDeg: -50,
+                        nearHand: CGPoint(x: 0.36, y: 0.70),
+                        farHand: CGPoint(x: 0.38, y: 0.71)
                     ),
-                    // 03: Finish pull (11 o'clock lean, handle to lower ribs)
-                    DummyPose.make(
-                        ankleX: 0.29, ankleY: 0.15, kneeX: 0.49, kneeY: 0.19, hipX: 0.64, hipY: 0.20,
-                        shoulderX: 0.72, shoulderY: 0.42, headX: 0.75, headY: 0.53, headLook: 180,
-                        elbowX: 0.78, elbowY: 0.34, handX: 0.64, handY: 0.34
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.34, y: 0.38),
+                        trunkAngleDeg: -16,
+                        headTiltDeg: 8,
+                        nearAnkle: CGPoint(x: 0.56, y: 0.25),
+                        nearFootAngleDeg: -54,
+                        farAnkle: CGPoint(x: 0.54, y: 0.25),
+                        farFootAngleDeg: -54,
+                        nearHand: CGPoint(x: -0.18, y: 0.72),
+                        farHand: CGPoint(x: -0.16, y: 0.73)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.24, y: 0.38),
+                        trunkAngleDeg: 14,
+                        headTiltDeg: -4,
+                        nearAnkle: CGPoint(x: 0.56, y: 0.25),
+                        nearFootAngleDeg: -46,
+                        farAnkle: CGPoint(x: 0.54, y: 0.25),
+                        farFootAngleDeg: -46,
+                        nearHand: CGPoint(x: 0.42, y: 0.68),
+                        farHand: CGPoint(x: 0.44, y: 0.69)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.29, ankleY: 0.15, kneeX: 0.31, kneeY: 0.34, hipX: 0.40, hipY: 0.20,
-                        shoulderX: 0.36, shoulderY: 0.44, headX: 0.35, headY: 0.55, headLook: 180,
-                        elbowX: 0.29, elbowY: 0.41, handX: 0.25, handY: 0.39
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.10, y: 0.38),
+                        trunkAngleDeg: 26,
+                        lumbarFlexionDeg: 28,
+                        headTiltDeg: -10,
+                        nearAnkle: CGPoint(x: 0.56, y: 0.25),
+                        nearFootAngleDeg: -38,
+                        nearHand: CGPoint(x: 0.72, y: 0.58)
                     ),
-                    // Fault: Pulling early with arms over bent knees
-                    DummyPose.make(
-                        ankleX: 0.29, ankleY: 0.15, kneeX: 0.36, kneeY: 0.33, hipX: 0.50, hipY: 0.20,
-                        shoulderX: 0.48, shoulderY: 0.41, headX: 0.47, headY: 0.52, headLook: 180,
-                        elbowX: 0.56, elbowY: 0.38, handX: 0.44, handY: 0.38
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.28, y: 0.38),
+                        trunkAngleDeg: -26,
+                        lumbarFlexionDeg: 18,
+                        headTiltDeg: 16,
+                        nearAnkle: CGPoint(x: 0.56, y: 0.25),
+                        nearFootAngleDeg: -52,
+                        nearHand: CGPoint(x: 0.04, y: 0.88)
                     )
                 ],
-                primaryMuscles: [.quads, .upperBack, .glutes],
-                secondaryMuscles: [.core, .armsGrip, .hamstrings],
-                goodCallout: "LEGS · HIPS · ARMS",
-                mistakeCallout: "ARMS PULL EARLY",
-                highlightJoint: { $0.frontKnee },
-                faultJoint: { $0.frontElbow }
+                phaseWeights: [0.22, 0.16, 0.22, 0.40],
+                staticPhaseFrameIndices: [0, 1, 3],
+                exhaleWindow: 0.16...0.60,
+                primaryMuscles: [.quads, .upperBack, .armsGrip],
+                secondaryMuscles: [.core, .hamstrings],
+                formGuides: [.spineNeutralLaser, .forceVector(originM: CGPoint(x: 0.34, y: 0.68), angleDegFromUp: -88, lengthM: 0.34)],
+                stageHeightMeters: 1.48,
+                stageWidthMeters: 2.25,
+                stageOffsetX: 0.12,
+                faultLabel: "Rounding C-spine & pulling arms early",
+                goodFormLabel: "Legs → 11-to-1 Hinge → Sternum pull · Recover",
+                highlightJoint: { $0.nearHand },
+                faultJoint: { $0.midSpine }
             )
 
+        // 7. BENT-OVER ROW / CHEST-SUPPORTED INCLINE ROW (3 Keyframes)
         case .bentRowHinge:
             return ExerciseChoreography(
-                cycleDuration: 2.2,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Flat-back hinge hang
-                    DummyPose.make(
-                        ankleX: 0.44, ankleY: 0.03, kneeX: 0.46, kneeY: 0.23, hipX: 0.40, hipY: 0.46,
-                        shoulderX: 0.58, shoulderY: 0.55, headX: 0.65, headY: 0.61, headLook: 25,
-                        elbowX: 0.58, elbowY: 0.37, handX: 0.58, handY: 0.21
+                    // 01 Brace long hang
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.20, y: 0.84),
+                        trunkAngleDeg: 46,
+                        headTiltDeg: -14,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.04, y: 0.08),
+                        nearHand: CGPoint(x: 0.22, y: 0.64),
+                        farHand: CGPoint(x: 0.25, y: 0.65)
                     ),
-                    // 02: Row elbow tightly toward hip pocket
-                    DummyPose.make(
-                        ankleX: 0.44, ankleY: 0.03, kneeX: 0.46, kneeY: 0.23, hipX: 0.40, hipY: 0.46,
-                        shoulderX: 0.58, shoulderY: 0.55, headX: 0.65, headY: 0.61, headLook: 25,
-                        elbowX: 0.45, elbowY: 0.57, handX: 0.48, handY: 0.42
+                    // 02 Top squeeze elbows to hip pockets
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.20, y: 0.84),
+                        trunkAngleDeg: 46,
+                        headTiltDeg: -14,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.04, y: 0.08),
+                        nearHand: CGPoint(x: -0.04, y: 0.90),
+                        farHand: CGPoint(x: -0.01, y: 0.91)
                     ),
-                    // 03: Controlled lower
-                    DummyPose.make(
-                        ankleX: 0.44, ankleY: 0.03, kneeX: 0.46, kneeY: 0.23, hipX: 0.40, hipY: 0.46,
-                        shoulderX: 0.58, shoulderY: 0.55, headX: 0.65, headY: 0.61, headLook: 25,
-                        elbowX: 0.55, elbowY: 0.42, handX: 0.56, handY: 0.26
+                    // 03 2-sec controlled lowering midpoint
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.20, y: 0.84),
+                        trunkAngleDeg: 46,
+                        headTiltDeg: -14,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.04, y: 0.08),
+                        nearHand: CGPoint(x: 0.14, y: 0.72),
+                        farHand: CGPoint(x: 0.17, y: 0.73)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.44, ankleY: 0.03, kneeX: 0.46, kneeY: 0.23, hipX: 0.40, hipY: 0.46,
-                        shoulderX: 0.58, shoulderY: 0.55, headX: 0.65, headY: 0.61,
-                        elbowX: 0.58, elbowY: 0.37, handX: 0.58, handY: 0.21
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.86),
+                        trunkAngleDeg: 38,
+                        lumbarFlexionDeg: 30,
+                        headTiltDeg: -26,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        nearHand: CGPoint(x: 0.20, y: 0.58)
                     ),
-                    // Fault: Rounded spine dropping chest toward floor
-                    DummyPose.make(
-                        ankleX: 0.44, ankleY: 0.03, kneeX: 0.46, kneeY: 0.23, hipX: 0.42, hipY: 0.46,
-                        shoulderX: 0.58, shoulderY: 0.47, headX: 0.66, headY: 0.44, headLook: 35,
-                        elbowX: 0.60, elbowY: 0.31, handX: 0.60, handY: 0.17
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.86),
+                        trunkAngleDeg: 34,
+                        lumbarFlexionDeg: 32,
+                        headTiltDeg: -28,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        nearHand: CGPoint(x: 0.10, y: 0.96)
                     )
                 ],
-                primaryMuscles: [.upperBack, .armsGrip, .hamstrings],
-                secondaryMuscles: [.core, .glutes],
-                goodCallout: "FLAT BACK · ELBOW IN",
-                mistakeCallout: "SPINE ROUNDING",
-                highlightJoint: { $0.frontElbow },
+                phaseWeights: [0.30, 0.34, 0.36],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.20...0.58,
+                primaryMuscles: [.upperBack, .hamstrings, .glutes],
+                secondaryMuscles: [.core, .armsGrip],
+                formGuides: [.spineNeutralLaser, .comPlumbLine, .forceVector(originM: CGPoint(x: 0.14, y: 0.72), angleDegFromUp: -28, lengthM: 0.30)],
+                stageHeightMeters: 1.90,
+                stageWidthMeters: 2.10,
+                stageOffsetX: 0.02,
+                faultLabel: "Rounded lower back & shrug pull",
+                goodFormLabel: "Lock hip hinge · sweep bells to hip pocket",
+                highlightJoint: { $0.nearHand },
                 faultJoint: { $0.waist }
             )
 
+        // 8. FARMERS CARRY (4-Phase Brisk Braced Gait)
         case .farmersWalk:
             return ExerciseChoreography(
-                cycleDuration: 1.5,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Stride right forward
-                    DummyPose.make(
-                        ankleX: 0.55, ankleY: 0.03, kneeX: 0.54, kneeY: 0.25, hipX: 0.49, hipY: 0.47,
-                        shoulderX: 0.50, shoulderY: 0.71, headX: 0.50, headY: 0.82,
-                        elbowX: 0.49, elbowY: 0.54, handX: 0.49, handY: 0.36,
-                        backAnkle: CGPoint(x: 0.42, y: 0.03), backKnee: CGPoint(x: 0.45, y: 0.24)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.88),
+                        trunkAngleDeg: 2,
+                        nearAnkle: CGPoint(x: 0.22, y: 0.09),
+                        nearFootAngleDeg: -8,
+                        farAnkle: CGPoint(x: -0.22, y: 0.11),
+                        farFootAngleDeg: 18,
+                        nearHand: CGPoint(x: 0.05, y: 0.76),
+                        farHand: CGPoint(x: -0.02, y: 0.76)
                     ),
-                    // 02: Mid-stance stacked ribs
-                    DummyPose.make(
-                        ankleX: 0.49, ankleY: 0.03, kneeX: 0.49, kneeY: 0.25, hipX: 0.49, hipY: 0.48,
-                        shoulderX: 0.49, shoulderY: 0.72, headX: 0.49, headY: 0.83,
-                        elbowX: 0.49, elbowY: 0.55, handX: 0.49, handY: 0.37,
-                        backAnkle: CGPoint(x: 0.52, y: 0.06), backKnee: CGPoint(x: 0.53, y: 0.26)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.90),
+                        trunkAngleDeg: 2,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: 0.04, y: 0.17),
+                        farFootAngleDeg: 10,
+                        nearHand: CGPoint(x: 0.03, y: 0.78),
+                        farHand: CGPoint(x: -0.01, y: 0.78)
                     ),
-                    // 03: Stride left forward
-                    DummyPose.make(
-                        ankleX: 0.42, ankleY: 0.03, kneeX: 0.45, kneeY: 0.24, hipX: 0.49, hipY: 0.47,
-                        shoulderX: 0.50, shoulderY: 0.71, headX: 0.50, headY: 0.82,
-                        elbowX: 0.50, elbowY: 0.54, handX: 0.50, handY: 0.36,
-                        backAnkle: CGPoint(x: 0.56, y: 0.03), backKnee: CGPoint(x: 0.54, y: 0.25)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.88),
+                        trunkAngleDeg: 2,
+                        nearAnkle: CGPoint(x: -0.22, y: 0.11),
+                        nearFootAngleDeg: 18,
+                        farAnkle: CGPoint(x: 0.22, y: 0.09),
+                        farFootAngleDeg: -8,
+                        nearHand: CGPoint(x: 0.05, y: 0.76),
+                        farHand: CGPoint(x: -0.02, y: 0.76)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.90),
+                        trunkAngleDeg: 2,
+                        nearAnkle: CGPoint(x: 0.04, y: 0.17),
+                        nearFootAngleDeg: 10,
+                        farAnkle: CGPoint(x: 0.00, y: 0.08),
+                        nearHand: CGPoint(x: 0.03, y: 0.78),
+                        farHand: CGPoint(x: -0.01, y: 0.78)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.48, ankleY: 0.03, kneeX: 0.49, kneeY: 0.25, hipX: 0.49, hipY: 0.48,
-                        shoulderX: 0.49, shoulderY: 0.72, headX: 0.49, headY: 0.83,
-                        elbowX: 0.49, elbowY: 0.55, handX: 0.49, handY: 0.37
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.04, y: 0.86),
+                        trunkAngleDeg: 14,
+                        lumbarFlexionDeg: 18,
+                        headTiltDeg: 8,
+                        nearAnkle: CGPoint(x: 0.08, y: 0.08),
+                        farAnkle: CGPoint(x: -0.10, y: 0.08),
+                        nearHand: CGPoint(x: 0.26, y: 0.84),
+                        farHand: CGPoint(x: -0.16, y: 0.82)
                     ),
-                    // Fault: Hunched forward lean pulling bell ahead of hips
-                    DummyPose.make(
-                        ankleX: 0.47, ankleY: 0.03, kneeX: 0.48, kneeY: 0.25, hipX: 0.48, hipY: 0.47,
-                        shoulderX: 0.58, shoulderY: 0.68, headX: 0.62, headY: 0.76, headLook: 15,
-                        elbowX: 0.59, elbowY: 0.52, handX: 0.61, handY: 0.35
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.04, y: 0.86),
+                        trunkAngleDeg: 16,
+                        lumbarFlexionDeg: 20,
+                        headTiltDeg: 8,
+                        nearAnkle: CGPoint(x: -0.08, y: 0.08),
+                        farAnkle: CGPoint(x: 0.10, y: 0.08),
+                        nearHand: CGPoint(x: -0.14, y: 0.82),
+                        farHand: CGPoint(x: 0.24, y: 0.84)
                     )
                 ],
-                primaryMuscles: [.armsGrip, .shoulders, .core],
-                secondaryMuscles: [.upperBack, .calves, .glutes],
-                goodCallout: "RIBS STACKED · PACKED LATS",
-                mistakeCallout: "HUNCHED LEAN",
-                highlightJoint: { $0.frontShoulder },
-                faultJoint: { $0.frontShoulder }
+                phaseWeights: [0.25, 0.25, 0.25, 0.25],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.25...0.75,
+                primaryMuscles: [.armsGrip, .core, .upperBack],
+                secondaryMuscles: [.glutes, .calves],
+                formGuides: [.spineNeutralLaser, .comPlumbLine, .forceVector(originM: CGPoint(x: -0.22, y: 0.90), angleDegFromUp: 0, lengthM: 0.34)],
+                stageHeightMeters: 1.98,
+                stageWidthMeters: 2.15,
+                stageOffsetX: 0.0,
+                faultLabel: "Swinging weights & rounded upper back",
+                goodFormLabel: "Lats pinned · ribcage stacked · crisp steps",
+                highlightJoint: { $0.shoulder },
+                faultJoint: { $0.nearHand }
             )
 
+        // 9. SANDBAG / DB WALKING LUNGE
         case .walkingLunge:
             return ExerciseChoreography(
-                cycleDuration: 2.6,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Long split step out
-                    DummyPose.make(
-                        ankleX: 0.57, ankleY: 0.03, kneeX: 0.56, kneeY: 0.26, hipX: 0.44, hipY: 0.42,
-                        shoulderX: 0.44, shoulderY: 0.66, headX: 0.44, headY: 0.77,
-                        elbowX: 0.43, elbowY: 0.69, handX: 0.47, handY: 0.73,
-                        backAnkle: CGPoint(x: 0.27, y: 0.03), backKnee: CGPoint(x: 0.36, y: 0.20)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.90),
+                        trunkAngleDeg: 3,
+                        nearAnkle: CGPoint(x: 0.12, y: 0.09),
+                        farAnkle: CGPoint(x: -0.10, y: 0.10),
+                        farFootAngleDeg: 14,
+                        nearHand: CGPoint(x: -0.02, y: 0.78),
+                        farHand: CGPoint(x: 0.04, y: 0.78)
                     ),
-                    // 02: 90°/90° bottom floor kiss
-                    DummyPose.make(
-                        ankleX: 0.58, ankleY: 0.03, kneeX: 0.58, kneeY: 0.23, hipX: 0.39, hipY: 0.26,
-                        shoulderX: 0.39, shoulderY: 0.52, headX: 0.39, headY: 0.63,
-                        elbowX: 0.38, elbowY: 0.54, handX: 0.42, handY: 0.58,
-                        backAnkle: CGPoint(x: 0.21, y: 0.03), backKnee: CGPoint(x: 0.37, y: 0.04)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.04, y: 0.48),
+                        trunkAngleDeg: 6,
+                        headTiltDeg: -2,
+                        nearAnkle: CGPoint(x: 0.28, y: 0.08),
+                        farAnkle: CGPoint(x: -0.36, y: 0.13),
+                        farFootAngleDeg: 60,
+                        nearHand: CGPoint(x: 0.02, y: 0.44),
+                        farHand: CGPoint(x: 0.06, y: 0.44)
                     ),
-                    // 03: Stand tall & meet feet
-                    DummyPose.make(
-                        ankleX: 0.52, ankleY: 0.03, kneeX: 0.52, kneeY: 0.26, hipX: 0.51, hipY: 0.48,
-                        shoulderX: 0.51, shoulderY: 0.71, headX: 0.51, headY: 0.82,
-                        elbowX: 0.50, elbowY: 0.73, handX: 0.54, handY: 0.77
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.08, y: 0.90),
+                        trunkAngleDeg: 3,
+                        nearAnkle: CGPoint(x: 0.12, y: 0.08),
+                        farAnkle: CGPoint(x: 0.06, y: 0.18),
+                        farFootAngleDeg: 12,
+                        nearHand: CGPoint(x: 0.04, y: 0.78),
+                        farHand: CGPoint(x: 0.09, y: 0.78)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.57, ankleY: 0.03, kneeX: 0.56, kneeY: 0.26, hipX: 0.44, hipY: 0.42,
-                        shoulderX: 0.44, shoulderY: 0.66, headX: 0.44, headY: 0.77,
-                        elbowX: 0.43, elbowY: 0.69, handX: 0.47, handY: 0.73,
-                        backAnkle: CGPoint(x: 0.27, y: 0.03), backKnee: CGPoint(x: 0.36, y: 0.20)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.90),
+                        trunkAngleDeg: 6,
+                        nearAnkle: CGPoint(x: 0.02, y: 0.08),
+                        nearHand: CGPoint(x: -0.02, y: 0.80)
                     ),
-                    // Fault: Short choppy step, front knee shooting past toe, back knee floating
-                    DummyPose.make(
-                        ankleX: 0.54, ankleY: 0.03, kneeX: 0.68, kneeY: 0.24, hipX: 0.44, hipY: 0.36,
-                        shoulderX: 0.54, shoulderY: 0.56, headX: 0.58, headY: 0.65, headLook: 15,
-                        elbowX: 0.52, elbowY: 0.62, handX: 0.56, handY: 0.65,
-                        backAnkle: CGPoint(x: 0.26, y: 0.03), backKnee: CGPoint(x: 0.36, y: 0.16)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.06, y: 0.56),
+                        trunkAngleDeg: 32,
+                        lumbarFlexionDeg: 20,
+                        nearAnkle: CGPoint(x: 0.10, y: 0.11),
+                        nearFootAngleDeg: 18,
+                        farAnkle: CGPoint(x: -0.26, y: 0.13),
+                        farFootAngleDeg: 50,
+                        nearHand: CGPoint(x: 0.26, y: 0.52),
+                        farHand: CGPoint(x: 0.30, y: 0.53)
                     )
                 ],
-                primaryMuscles: [.quads, .glutes],
-                secondaryMuscles: [.core, .hamstrings, .calves],
-                goodCallout: "90°/90° · CLEAN FLOOR KISS",
-                mistakeCallout: "SHORT STEP / KNEE SHEAR",
-                highlightJoint: { $0.backKnee },
-                faultJoint: { $0.frontKnee }
+                phaseWeights: [0.28, 0.38, 0.34],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.55...0.95,
+                primaryMuscles: [.quads, .glutes, .hamstrings],
+                secondaryMuscles: [.core, .upperBack],
+                formGuides: [.verticalShinPlumb, .spineNeutralLaser],
+                stageHeightMeters: 1.98,
+                stageWidthMeters: 2.25,
+                stageOffsetX: 0.02,
+                faultLabel: "Short stride · knee shear & forward fold",
+                goodFormLabel: "90/90 angles · vertical front shin · proud chest",
+                highlightJoint: { $0.nearKnee },
+                faultJoint: { $0.nearKnee }
             )
 
+        // 10. SPLIT SQUAT / LOW BOX STEP-UP (3 Keyframes, Box top y=0.26, Sole on y=0.262!)
         case .splitSquatStepUp:
             return ExerciseChoreography(
-                cycleDuration: 2.4,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Front foot grounded on step box, bottom split position
-                    DummyPose.make(
-                        ankleX: 0.59, ankleY: 0.16, kneeX: 0.59, kneeY: 0.35, hipX: 0.42, hipY: 0.39,
-                        shoulderX: 0.44, shoulderY: 0.61, headX: 0.44, headY: 0.72,
-                        elbowX: 0.43, elbowY: 0.45, handX: 0.44, handY: 0.33,
-                        backAnkle: CGPoint(x: 0.29, y: 0.03), backKnee: CGPoint(x: 0.35, y: 0.17)
+                    // 01 Plant lead foot flat on top of 26cm box
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.04, y: 0.82),
+                        trunkAngleDeg: 8,
+                        nearAnkle: CGPoint(x: 0.24, y: 0.34),
+                        farAnkle: CGPoint(x: -0.14, y: 0.08),
+                        nearHand: CGPoint(x: 0.02, y: 0.84),
+                        farHand: CGPoint(x: -0.04, y: 0.84)
                     ),
-                    // 02: Drive through heel onto box
-                    DummyPose.make(
-                        ankleX: 0.59, ankleY: 0.16, kneeX: 0.59, kneeY: 0.38, hipX: 0.55, hipY: 0.57,
-                        shoulderX: 0.56, shoulderY: 0.76, headX: 0.56, headY: 0.86,
-                        elbowX: 0.54, elbowY: 0.60, handX: 0.55, handY: 0.48
+                    // 02 Drive cleanly upward on elevated leg
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.16, y: 1.06),
+                        trunkAngleDeg: 5,
+                        nearAnkle: CGPoint(x: 0.24, y: 0.34),
+                        farAnkle: CGPoint(x: -0.02, y: 0.32),
+                        farFootAngleDeg: 14,
+                        nearHand: CGPoint(x: 0.18, y: 1.06),
+                        farHand: CGPoint(x: 0.12, y: 1.06)
                     ),
-                    // 03: Controlled lower back down
-                    DummyPose.make(
-                        ankleX: 0.59, ankleY: 0.16, kneeX: 0.59, kneeY: 0.36, hipX: 0.45, hipY: 0.44,
-                        shoulderX: 0.46, shoulderY: 0.65, headX: 0.46, headY: 0.75,
-                        elbowX: 0.45, elbowY: 0.49, handX: 0.46, handY: 0.37,
-                        backAnkle: CGPoint(x: 0.30, y: 0.04), backKnee: CGPoint(x: 0.36, y: 0.20)
+                    // 03 Lock tall at top of box then step down calmly
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.22, y: 1.15),
+                        trunkAngleDeg: 3,
+                        nearAnkle: CGPoint(x: 0.24, y: 0.34),
+                        farAnkle: CGPoint(x: 0.17, y: 0.35),
+                        nearHand: CGPoint(x: 0.24, y: 1.14),
+                        farHand: CGPoint(x: 0.18, y: 1.14)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.59, ankleY: 0.16, kneeX: 0.59, kneeY: 0.35, hipX: 0.42, hipY: 0.39,
-                        shoulderX: 0.44, shoulderY: 0.61, headX: 0.44, headY: 0.72,
-                        elbowX: 0.43, elbowY: 0.45, handX: 0.44, handY: 0.33
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.06, y: 0.78),
+                        trunkAngleDeg: 28,
+                        lumbarFlexionDeg: 16,
+                        nearAnkle: CGPoint(x: 0.24, y: 0.34),
+                        farAnkle: CGPoint(x: -0.22, y: 0.14),
+                        farFootAngleDeg: 30,
+                        nearHand: CGPoint(x: 0.16, y: 0.80)
                     ),
-                    // Fault: Shin collapsing forward over toes
-                    DummyPose.make(
-                        ankleX: 0.54, ankleY: 0.16, kneeX: 0.70, kneeY: 0.30, hipX: 0.42, hipY: 0.35,
-                        shoulderX: 0.53, shoulderY: 0.55, headX: 0.57, headY: 0.64,
-                        elbowX: 0.50, elbowY: 0.41, handX: 0.54, handY: 0.31,
-                        backAnkle: CGPoint(x: 0.29, y: 0.03), backKnee: CGPoint(x: 0.35, y: 0.18)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.18, y: 1.12),
+                        trunkAngleDeg: 22,
+                        lumbarFlexionDeg: 18,
+                        nearAnkle: CGPoint(x: 0.24, y: 0.34),
+                        farAnkle: CGPoint(x: 0.04, y: 0.24),
+                        nearHand: CGPoint(x: 0.30, y: 1.12)
                     )
                 ],
+                phaseWeights: [0.32, 0.36, 0.32],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.22...0.65,
                 primaryMuscles: [.glutes, .quads],
-                secondaryMuscles: [.core, .calves],
-                goodCallout: "VERTICAL SHIN · HEEL DRIVE",
-                mistakeCallout: "KNEE SHEAR OVER TOE",
-                highlightJoint: { $0.frontKnee },
-                faultJoint: { $0.frontKnee }
+                secondaryMuscles: [.calves, .core],
+                formGuides: [.verticalShinPlumb],
+                stageHeightMeters: 2.15,
+                stageWidthMeters: 2.15,
+                stageOffsetX: 0.05,
+                faultLabel: "Pushing off trailing toe & diving chest",
+                goodFormLabel: "Drive cleanly through elevated heel",
+                highlightJoint: { $0.nearKnee },
+                faultJoint: { $0.nearKnee }
             )
 
+        // 11. WALL BALLS (4-Phase Squat -> Drive -> Target Launch -> Chest Catch)
         case .wallBallThruster:
             return ExerciseChoreography(
-                cycleDuration: 2.2,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Full-depth squat catch (hip crease below knee)
-                    DummyPose.make(
-                        ankleX: 0.44, ankleY: 0.03, kneeX: 0.55, kneeY: 0.24, hipX: 0.32, hipY: 0.19,
-                        shoulderX: 0.42, shoulderY: 0.44, headX: 0.44, headY: 0.55, headLook: -12,
-                        elbowX: 0.52, elbowY: 0.40, handX: 0.54, handY: 0.46
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.22, y: 0.44),
+                        trunkAngleDeg: 24,
+                        headTiltDeg: -10,
+                        nearAnkle: CGPoint(x: -0.02, y: 0.08),
+                        farAnkle: CGPoint(x: -0.06, y: 0.08),
+                        nearHand: CGPoint(x: 0.10, y: 1.00),
+                        farHand: CGPoint(x: 0.14, y: 1.00)
                     ),
-                    // 02: Explosive triple extension + ball throw toward target
-                    DummyPose.make(
-                        ankleX: 0.44, ankleY: 0.05, kneeX: 0.46, kneeY: 0.27, hipX: 0.45, hipY: 0.49,
-                        shoulderX: 0.48, shoulderY: 0.70, headX: 0.49, headY: 0.81, headLook: -24,
-                        elbowX: 0.57, elbowY: 0.78, handX: 0.63, handY: 0.84
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.04, y: 0.90),
+                        trunkAngleDeg: 4,
+                        headTiltDeg: -8,
+                        nearAnkle: CGPoint(x: -0.02, y: 0.10),
+                        nearFootAngleDeg: 10,
+                        farAnkle: CGPoint(x: -0.06, y: 0.10),
+                        farFootAngleDeg: 10,
+                        nearHand: CGPoint(x: 0.14, y: 1.56),
+                        farHand: CGPoint(x: 0.17, y: 1.56)
                     ),
-                    // 03: Absorb ball back at chest rack into descent
-                    DummyPose.make(
-                        ankleX: 0.44, ankleY: 0.03, kneeX: 0.50, kneeY: 0.25, hipX: 0.38, hipY: 0.34,
-                        shoulderX: 0.44, shoulderY: 0.57, headX: 0.46, headY: 0.68, headLook: -14,
-                        elbowX: 0.53, elbowY: 0.51, handX: 0.56, handY: 0.57
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.94),
+                        trunkAngleDeg: 0,
+                        headTiltDeg: -16,
+                        nearAnkle: CGPoint(x: -0.02, y: 0.12),
+                        nearFootAngleDeg: 18,
+                        farAnkle: CGPoint(x: -0.06, y: 0.12),
+                        farFootAngleDeg: 18,
+                        nearHand: CGPoint(x: 0.14, y: 1.94),
+                        farHand: CGPoint(x: 0.17, y: 1.94)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.06, y: 0.86),
+                        trunkAngleDeg: 10,
+                        headTiltDeg: -8,
+                        nearAnkle: CGPoint(x: -0.02, y: 0.08),
+                        farAnkle: CGPoint(x: -0.06, y: 0.08),
+                        nearHand: CGPoint(x: 0.16, y: 1.44),
+                        farHand: CGPoint(x: 0.19, y: 1.44)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.44, ankleY: 0.03, kneeX: 0.47, kneeY: 0.25, hipX: 0.44, hipY: 0.46,
-                        shoulderX: 0.46, shoulderY: 0.68, headX: 0.47, headY: 0.78,
-                        elbowX: 0.55, elbowY: 0.64, handX: 0.58, handY: 0.70
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.64),
+                        trunkAngleDeg: 38,
+                        lumbarFlexionDeg: 22,
+                        headTiltDeg: -10,
+                        nearAnkle: CGPoint(x: -0.02, y: 0.08),
+                        nearHand: CGPoint(x: 0.18, y: 0.88),
+                        farHand: CGPoint(x: 0.21, y: 0.88)
                     ),
-                    // Fault: Shallow quarter squat above parallel (NO-REP)
-                    DummyPose.make(
-                        ankleX: 0.44, ankleY: 0.03, kneeX: 0.53, kneeY: 0.24, hipX: 0.39, hipY: 0.36,
-                        shoulderX: 0.48, shoulderY: 0.56, headX: 0.50, headY: 0.66, headLook: -15,
-                        elbowX: 0.56, elbowY: 0.56, handX: 0.61, handY: 0.60
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.90),
+                        trunkAngleDeg: 6,
+                        lumbarFlexionDeg: 8,
+                        nearAnkle: CGPoint(x: -0.02, y: 0.08),
+                        nearHand: CGPoint(x: 0.20, y: 1.58),
+                        farHand: CGPoint(x: 0.23, y: 1.58)
                     )
                 ],
+                phaseWeights: [0.24, 0.20, 0.30, 0.26],
+                staticPhaseFrameIndices: [3, 0, 2],
+                exhaleWindow: 0.20...0.68,
                 primaryMuscles: [.quads, .glutes, .shoulders],
                 secondaryMuscles: [.core, .calves],
-                goodCallout: "HIP < KNEE · THROW TALL",
-                mistakeCallout: "SHALLOW SQUAT DEPTH",
-                highlightJoint: { $0.pelvis },
-                faultJoint: { $0.pelvis }
+                formGuides: [
+                    .squatDepthLaser,
+                    .trajectoryArc(
+                        startM: CGPoint(x: 0.22, y: 1.88),
+                        controlM: CGPoint(x: 0.36, y: 2.42),
+                        endM: CGPoint(x: 0.56, y: 2.28)
+                    ),
+                    .forceVector(originM: CGPoint(x: -0.04, y: 0.62), angleDegFromUp: 12, lengthM: 0.42)
+                ],
+                stageHeightMeters: 2.55,
+                stageWidthMeters: 2.20,
+                stageOffsetX: 0.12,
+                faultLabel: "Shallow depth & dropping ball low",
+                goodFormLabel: "Hips below parallel · drive up into target",
+                highlightJoint: { $0.hip },
+                faultJoint: { $0.hip }
             )
 
+        // 12. CONTROLLED BOX / GOBLET SQUAT (3 Keyframes)
         case .boxGobletSquat:
             return ExerciseChoreography(
-                cycleDuration: 2.4,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Tall goblet brace
-                    DummyPose.make(
-                        ankleX: 0.54, ankleY: 0.03, kneeX: 0.54, kneeY: 0.25, hipX: 0.52, hipY: 0.48,
-                        shoulderX: 0.52, shoulderY: 0.70, headX: 0.52, headY: 0.81,
-                        elbowX: 0.58, elbowY: 0.58, handX: 0.61, handY: 0.63
+                    // 01 Tall set & brace
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.90),
+                        trunkAngleDeg: 4,
+                        nearAnkle: CGPoint(x: 0.02, y: 0.08),
+                        farAnkle: CGPoint(x: -0.02, y: 0.08),
+                        nearHand: CGPoint(x: 0.18, y: 1.24),
+                        farHand: CGPoint(x: 0.21, y: 1.24)
                     ),
-                    // 02: Controlled box kiss at 90° depth
-                    DummyPose.make(
-                        ankleX: 0.54, ankleY: 0.03, kneeX: 0.56, kneeY: 0.24, hipX: 0.34, hipY: 0.22,
-                        shoulderX: 0.44, shoulderY: 0.47, headX: 0.46, headY: 0.58,
-                        elbowX: 0.53, elbowY: 0.42, handX: 0.56, handY: 0.47
+                    // 02 Light box tap at parallel
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.24, y: 0.48),
+                        trunkAngleDeg: 22,
+                        headTiltDeg: -6,
+                        nearAnkle: CGPoint(x: 0.02, y: 0.08),
+                        farAnkle: CGPoint(x: -0.02, y: 0.08),
+                        nearHand: CGPoint(x: 0.10, y: 0.96),
+                        farHand: CGPoint(x: 0.13, y: 0.96)
                     ),
-                    // 03: Drive up smoothly
-                    DummyPose.make(
-                        ankleX: 0.54, ankleY: 0.03, kneeX: 0.55, kneeY: 0.25, hipX: 0.44, hipY: 0.36,
-                        shoulderX: 0.48, shoulderY: 0.60, headX: 0.49, headY: 0.71,
-                        elbowX: 0.55, elbowY: 0.51, handX: 0.58, handY: 0.56
+                    // 03 Upright drive midpoint standing tall
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.08, y: 0.78),
+                        trunkAngleDeg: 10,
+                        headTiltDeg: -2,
+                        nearAnkle: CGPoint(x: 0.02, y: 0.08),
+                        farAnkle: CGPoint(x: -0.02, y: 0.08),
+                        nearHand: CGPoint(x: 0.16, y: 1.18),
+                        farHand: CGPoint(x: 0.19, y: 1.18)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.54, ankleY: 0.03, kneeX: 0.54, kneeY: 0.25, hipX: 0.52, hipY: 0.48,
-                        shoulderX: 0.52, shoulderY: 0.70, headX: 0.52, headY: 0.81,
-                        elbowX: 0.58, elbowY: 0.58, handX: 0.61, handY: 0.63
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.90),
+                        trunkAngleDeg: 6,
+                        nearAnkle: CGPoint(x: 0.02, y: 0.08),
+                        nearHand: CGPoint(x: 0.18, y: 1.22)
                     ),
-                    // Fault: Collapsing chest forward at bottom
-                    DummyPose.make(
-                        ankleX: 0.54, ankleY: 0.03, kneeX: 0.64, kneeY: 0.22, hipX: 0.37, hipY: 0.22,
-                        shoulderX: 0.57, shoulderY: 0.41, headX: 0.63, headY: 0.49, headLook: 24,
-                        elbowX: 0.61, elbowY: 0.35, handX: 0.64, handY: 0.37
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.22, y: 0.56),
+                        trunkAngleDeg: 42,
+                        lumbarFlexionDeg: 24,
+                        nearAnkle: CGPoint(x: 0.02, y: 0.12),
+                        nearFootAngleDeg: 18,
+                        nearHand: CGPoint(x: 0.26, y: 0.88)
                     )
                 ],
-                primaryMuscles: [.quads, .glutes, .core],
-                secondaryMuscles: [.upperBack, .shoulders],
-                goodCallout: "KISS BOX · KEEP TENSION",
-                mistakeCallout: "COLLAPSING CHEST",
-                highlightJoint: { $0.pelvis },
-                faultJoint: { $0.chest }
+                phaseWeights: [0.30, 0.36, 0.34],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.48...0.95,
+                primaryMuscles: [.glutes, .quads],
+                secondaryMuscles: [.core],
+                formGuides: [.squatDepthLaser, .spineNeutralLaser],
+                stageHeightMeters: 2.00,
+                stageWidthMeters: 2.15,
+                stageOffsetX: -0.06,
+                faultLabel: "Falling onto box & lifting heels",
+                goodFormLabel: "Tap box softly · heels planted · stand vertical",
+                highlightJoint: { $0.hip },
+                faultJoint: { $0.nearAnkle }
             )
 
+        // 13. SUPPORTED WALL SIT (3 Keyframes, Back pressed flush at x=-0.42!)
         case .wallSitCrawl:
             return ExerciseChoreography(
-                cycleDuration: 2.8,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Crisp 90° Wall Sit
-                    DummyPose.make(
-                        ankleX: 0.47, ankleY: 0.03, kneeX: 0.47, kneeY: 0.25, hipX: 0.27, hipY: 0.25,
-                        shoulderX: 0.27, shoulderY: 0.51, headX: 0.28, headY: 0.62,
-                        elbowX: 0.36, elbowY: 0.40, handX: 0.42, handY: 0.37
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.34, y: 0.52),
+                        trunkAngleDeg: 0,
+                        nearAnkle: CGPoint(x: 0.08, y: 0.08),
+                        farAnkle: CGPoint(x: 0.04, y: 0.08),
+                        nearHand: CGPoint(x: -0.24, y: 0.58),
+                        farHand: CGPoint(x: -0.24, y: 0.59)
                     ),
-                    // 02: Transition into low quadruped hover
-                    DummyPose.make(
-                        ankleX: 0.30, ankleY: 0.04, kneeX: 0.41, kneeY: 0.13, hipX: 0.44, hipY: 0.27,
-                        shoulderX: 0.62, shoulderY: 0.28, headX: 0.68, headY: 0.35, headLook: 18,
-                        elbowX: 0.62, elbowY: 0.15, handX: 0.62, handY: 0.04,
-                        backAnkle: CGPoint(x: 0.25, y: 0.04), backKnee: CGPoint(x: 0.36, y: 0.12)
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.34, y: 0.50),
+                        trunkAngleDeg: 0,
+                        nearAnkle: CGPoint(x: 0.08, y: 0.08),
+                        farAnkle: CGPoint(x: 0.04, y: 0.08),
+                        nearHand: CGPoint(x: -0.22, y: 0.64),
+                        farHand: CGPoint(x: -0.22, y: 0.64)
                     ),
-                    // 03: Opposite bear-crawl stride
-                    DummyPose.make(
-                        ankleX: 0.26, ankleY: 0.04, kneeX: 0.37, kneeY: 0.12, hipX: 0.45, hipY: 0.27,
-                        shoulderX: 0.63, shoulderY: 0.28, headX: 0.69, headY: 0.35, headLook: 18,
-                        elbowX: 0.64, elbowY: 0.16, handX: 0.66, handY: 0.04,
-                        backAnkle: CGPoint(x: 0.31, y: 0.04), backKnee: CGPoint(x: 0.42, y: 0.13)
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.18, y: 0.80),
+                        trunkAngleDeg: 8,
+                        nearAnkle: CGPoint(x: 0.06, y: 0.08),
+                        farAnkle: CGPoint(x: 0.00, y: 0.08),
+                        nearHand: CGPoint(x: -0.08, y: 0.78),
+                        farHand: CGPoint(x: -0.10, y: 0.78)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.30, ankleY: 0.04, kneeX: 0.41, kneeY: 0.13, hipX: 0.44, hipY: 0.27,
-                        shoulderX: 0.62, shoulderY: 0.28, headX: 0.68, headY: 0.35,
-                        elbowX: 0.62, elbowY: 0.15, handX: 0.62, handY: 0.04
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.26, y: 0.62),
+                        trunkAngleDeg: 18,
+                        lumbarFlexionDeg: 16,
+                        nearAnkle: CGPoint(x: -0.12, y: 0.08),
+                        farAnkle: CGPoint(x: -0.14, y: 0.08),
+                        nearHand: CGPoint(x: 0.06, y: 0.72)
                     ),
-                    // Fault: Piking hips high during crawl
-                    DummyPose.make(
-                        ankleX: 0.30, ankleY: 0.04, kneeX: 0.38, kneeY: 0.24, hipX: 0.48, hipY: 0.44,
-                        shoulderX: 0.64, shoulderY: 0.29, headX: 0.70, headY: 0.35,
-                        elbowX: 0.64, elbowY: 0.16, handX: 0.64, handY: 0.04
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.26, y: 0.60),
+                        trunkAngleDeg: 22,
+                        lumbarFlexionDeg: 18,
+                        nearAnkle: CGPoint(x: -0.12, y: 0.11),
+                        nearFootAngleDeg: 16,
+                        nearHand: CGPoint(x: 0.06, y: 0.72)
                     )
                 ],
-                primaryMuscles: [.quads, .core, .shoulders],
+                phaseWeights: [0.35, 0.35, 0.30],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.30...0.78,
+                primaryMuscles: [.quads, .core],
                 secondaryMuscles: [.glutes],
-                goodCallout: "90° WALL + LOW CRAWL",
-                mistakeCallout: "HIPS PIKING HIGH",
-                highlightJoint: { $0.pelvis },
-                faultJoint: { $0.pelvis }
+                formGuides: [.verticalShinPlumb, .squatDepthLaser],
+                stageHeightMeters: 1.75,
+                stageWidthMeters: 2.00,
+                stageOffsetX: -0.10,
+                faultLabel: "Feet tucked in · knees drifting forward",
+                goodFormLabel: "Vertical shins · 90° hips · lumbar braced to wall",
+                highlightJoint: { $0.nearKnee },
+                faultJoint: { $0.nearKnee }
             )
 
+        // 14. PLANK SHOULDER TAP / INCHWORM CORE FLOW (3 Keyframes)
         case .plankCoreFlow:
             return ExerciseChoreography(
-                cycleDuration: 2.6,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Straight hollow plank brace
-                    DummyPose.make(
-                        ankleX: 0.21, ankleY: 0.05, toeOffsetX: 0.02, kneeX: 0.36, kneeY: 0.14, hipX: 0.50, hipY: 0.22,
-                        shoulderX: 0.67, shoulderY: 0.30, headX: 0.74, headY: 0.37, headLook: 25,
-                        elbowX: 0.66, elbowY: 0.16, handX: 0.66, handY: 0.04
+                    // 01 Rigid Plank Alignment
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.18, y: 0.44),
+                        trunkAngleDeg: 85,
+                        headTiltDeg: -16,
+                        nearAnkle: CGPoint(x: -0.96, y: 0.165),
+                        nearFootAngleDeg: 62,
+                        farAnkle: CGPoint(x: -0.98, y: 0.165),
+                        farFootAngleDeg: 62,
+                        nearHand: CGPoint(x: 0.34, y: 0.05),
+                        farHand: CGPoint(x: 0.36, y: 0.06)
                     ),
-                    // 02: Controlled anti-rotation shoulder tap
-                    DummyPose.make(
-                        ankleX: 0.21, ankleY: 0.05, toeOffsetX: 0.02, kneeX: 0.36, kneeY: 0.14, hipX: 0.50, hipY: 0.23,
-                        shoulderX: 0.67, shoulderY: 0.31, headX: 0.74, headY: 0.38, headLook: 25,
-                        elbowX: 0.71, elbowY: 0.22, handX: 0.67, handY: 0.30,
-                        backElbow: CGPoint(x: 0.66, y: 0.16), backHand: CGPoint(x: 0.66, y: 0.04)
+                    // 02 Anti-rotation Shoulder Tap
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.18, y: 0.44),
+                        trunkAngleDeg: 85,
+                        headTiltDeg: -16,
+                        nearAnkle: CGPoint(x: -0.96, y: 0.165),
+                        nearFootAngleDeg: 62,
+                        farAnkle: CGPoint(x: -0.98, y: 0.165),
+                        farFootAngleDeg: 62,
+                        nearHand: CGPoint(x: 0.28, y: 0.48),
+                        farHand: CGPoint(x: 0.36, y: 0.05)
                     ),
-                    // 03: Return palm quietly without hip sway
-                    DummyPose.make(
-                        ankleX: 0.21, ankleY: 0.05, toeOffsetX: 0.02, kneeX: 0.36, kneeY: 0.14, hipX: 0.50, hipY: 0.22,
-                        shoulderX: 0.67, shoulderY: 0.30, headX: 0.74, headY: 0.37, headLook: 25,
-                        elbowX: 0.66, elbowY: 0.16, handX: 0.66, handY: 0.04
+                    // 03 Opposite Tap / Walk-Up Crisp Switch
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.18, y: 0.44),
+                        trunkAngleDeg: 85,
+                        headTiltDeg: -16,
+                        nearAnkle: CGPoint(x: -0.96, y: 0.165),
+                        nearFootAngleDeg: 62,
+                        farAnkle: CGPoint(x: -0.98, y: 0.165),
+                        farFootAngleDeg: 62,
+                        nearHand: CGPoint(x: 0.34, y: 0.05),
+                        farHand: CGPoint(x: 0.29, y: 0.48)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.21, ankleY: 0.05, kneeX: 0.36, kneeY: 0.14, hipX: 0.50, hipY: 0.22,
-                        shoulderX: 0.67, shoulderY: 0.30, headX: 0.74, headY: 0.37,
-                        elbowX: 0.66, elbowY: 0.16, handX: 0.66, handY: 0.04
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.16, y: 0.64),
+                        trunkAngleDeg: 102,
+                        lumbarFlexionDeg: 22,
+                        nearAnkle: CGPoint(x: -0.94, y: 0.165),
+                        nearFootAngleDeg: 62,
+                        nearHand: CGPoint(x: 0.34, y: 0.05),
+                        farHand: CGPoint(x: 0.36, y: 0.06)
                     ),
-                    // Fault: Lower back sag toward floor
-                    DummyPose.make(
-                        ankleX: 0.21, ankleY: 0.05, kneeX: 0.36, kneeY: 0.09, hipX: 0.48, hipY: 0.09,
-                        shoulderX: 0.67, shoulderY: 0.28, headX: 0.74, headY: 0.35,
-                        elbowX: 0.66, elbowY: 0.15, handX: 0.66, handY: 0.04
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.16, y: 0.24),
+                        trunkAngleDeg: 66,
+                        lumbarFlexionDeg: -24,
+                        nearAnkle: CGPoint(x: -0.94, y: 0.165),
+                        nearFootAngleDeg: 62,
+                        nearHand: CGPoint(x: 0.34, y: 0.05),
+                        farHand: CGPoint(x: 0.36, y: 0.06)
                     )
                 ],
+                phaseWeights: [0.34, 0.33, 0.33],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.20...0.75,
                 primaryMuscles: [.core, .shoulders],
-                secondaryMuscles: [.glutes, .quads],
-                goodCallout: "STRAIGHT HOLLOW BRACE",
-                mistakeCallout: "LOWER BACK SAG",
-                highlightJoint: { $0.pelvis },
+                secondaryMuscles: [.chest, .glutes],
+                formGuides: [.spineNeutralLaser, .forceVector(originM: CGPoint(x: -0.18, y: 0.44), angleDegFromUp: 0, lengthM: 0.24)],
+                stageHeightMeters: 1.38,
+                stageWidthMeters: 2.20,
+                stageOffsetX: -0.25,
+                faultLabel: "Hips piking or sagging asymmetrically",
+                goodFormLabel: "Straight plank ear-to-ankle · soft tap",
+                highlightJoint: { $0.nearHand },
                 faultJoint: { $0.waist }
             )
 
+        // 15. SPINE-SAFE GLUTE BRIDGE (FIXED IK: kneeBend = +1 knees UP, shoulders on mat!)
         case .gluteBridgePull:
             return ExerciseChoreography(
-                cycleDuration: 2.5,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Supine setup (hips down, dumbbell pressed vertical)
-                    DummyPose.make(
-                        ankleX: 0.71, ankleY: 0.04, kneeX: 0.64, kneeY: 0.25, hipX: 0.46, hipY: 0.07,
-                        shoulderX: 0.26, shoulderY: 0.07, headX: 0.17, headY: 0.09, headLook: -70,
-                        elbowX: 0.28, elbowY: 0.23, handX: 0.29, handY: 0.38
+                    // 01 Supine Set: back resting cleanly on mat, knees bent UP (+1)!
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.12),
+                        trunkAngleDeg: -89,
+                        headTiltDeg: 0,
+                        nearAnkle: CGPoint(x: 0.46, y: 0.08),
+                        farAnkle: CGPoint(x: 0.44, y: 0.08),
+                        nearHand: CGPoint(x: -0.18, y: 0.09),
+                        farHand: CGPoint(x: -0.16, y: 0.09),
+                        nearKneeBend: 1,
+                        farKneeBend: 1,
+                        nearElbowBend: -1,
+                        farElbowBend: -1
                     ),
-                    // 02: Full glute bridge lockout + overhead pullover
-                    DummyPose.make(
-                        ankleX: 0.71, ankleY: 0.04, kneeX: 0.64, kneeY: 0.26, hipX: 0.46, hipY: 0.20,
-                        shoulderX: 0.26, shoulderY: 0.07, headX: 0.17, headY: 0.09, headLook: -70,
-                        elbowX: 0.18, elbowY: 0.16, handX: 0.13, handY: 0.24
+                    // 02 Full Glute Bridge Lockout: knee-hip-shoulder aligned, shoulders anchored cleanly on mat!
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.36),
+                        trunkAngleDeg: -120,
+                        headTiltDeg: 22,
+                        nearAnkle: CGPoint(x: 0.46, y: 0.08),
+                        farAnkle: CGPoint(x: 0.44, y: 0.08),
+                        nearHand: CGPoint(x: -0.12, y: 0.09),
+                        farHand: CGPoint(x: -0.10, y: 0.09),
+                        nearKneeBend: 1,
+                        farKneeBend: 1,
+                        nearElbowBend: -1,
+                        farElbowBend: -1
                     ),
-                    // 03: Return bell over chest while hips stabilize
-                    DummyPose.make(
-                        ankleX: 0.71, ankleY: 0.04, kneeX: 0.64, kneeY: 0.26, hipX: 0.46, hipY: 0.19,
-                        shoulderX: 0.26, shoulderY: 0.07, headX: 0.17, headY: 0.09, headLook: -70,
-                        elbowX: 0.28, elbowY: 0.23, handX: 0.29, handY: 0.38
+                    // 03 Controlled Descent Midpoint
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.22),
+                        trunkAngleDeg: -102,
+                        headTiltDeg: 10,
+                        nearAnkle: CGPoint(x: 0.46, y: 0.08),
+                        farAnkle: CGPoint(x: 0.44, y: 0.08),
+                        nearHand: CGPoint(x: -0.15, y: 0.09),
+                        farHand: CGPoint(x: -0.13, y: 0.09),
+                        nearKneeBend: 1,
+                        farKneeBend: 1,
+                        nearElbowBend: -1,
+                        farElbowBend: -1
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.71, ankleY: 0.04, kneeX: 0.64, kneeY: 0.26, hipX: 0.46, hipY: 0.20,
-                        shoulderX: 0.26, shoulderY: 0.07, headX: 0.17, headY: 0.09, headLook: -70,
-                        elbowX: 0.28, elbowY: 0.23, handX: 0.29, handY: 0.38
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.12),
+                        trunkAngleDeg: -89,
+                        nearAnkle: CGPoint(x: 0.46, y: 0.08),
+                        farAnkle: CGPoint(x: 0.44, y: 0.08),
+                        nearHand: CGPoint(x: -0.18, y: 0.09),
+                        farHand: CGPoint(x: -0.16, y: 0.09),
+                        nearKneeBend: 1,
+                        farKneeBend: 1,
+                        nearElbowBend: -1,
+                        farElbowBend: -1
                     ),
-                    // Fault: Hyperextended rib flare arch
-                    DummyPose.make(
-                        ankleX: 0.71, ankleY: 0.04, kneeX: 0.64, kneeY: 0.26, hipX: 0.46, hipY: 0.30,
-                        shoulderX: 0.26, shoulderY: 0.07, headX: 0.17, headY: 0.09, headLook: -70,
-                        elbowX: 0.20, elbowY: 0.22, handX: 0.15, handY: 0.28
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.46),
+                        trunkAngleDeg: -124,
+                        lumbarFlexionDeg: 26,
+                        nearAnkle: CGPoint(x: 0.54, y: 0.12),
+                        nearFootAngleDeg: 22,
+                        farAnkle: CGPoint(x: 0.52, y: 0.12),
+                        farFootAngleDeg: 22,
+                        nearHand: CGPoint(x: -0.12, y: 0.09),
+                        farHand: CGPoint(x: -0.10, y: 0.09),
+                        nearKneeBend: 1,
+                        farKneeBend: 1,
+                        nearElbowBend: -1,
+                        farElbowBend: -1
                     )
                 ],
-                primaryMuscles: [.glutes, .hamstrings, .upperBack],
+                phaseWeights: [0.30, 0.36, 0.34],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.22...0.64,
+                primaryMuscles: [.glutes, .hamstrings],
                 secondaryMuscles: [.core],
-                goodCallout: "GLUTES LOCKED · RIBS DOWN",
-                mistakeCallout: "RIB FLARE ARCH",
-                highlightJoint: { $0.pelvis },
+                formGuides: [.spineNeutralLaser, .forceVector(originM: CGPoint(x: -0.14, y: 0.20), angleDegFromUp: 0, lengthM: 0.26)],
+                stageHeightMeters: 1.38,
+                stageWidthMeters: 2.20,
+                stageOffsetX: -0.15,
+                faultLabel: "Flaring ribs & overarching lumbar spine",
+                goodFormLabel: "Tuck pelvis slightly · drive heels down",
+                highlightJoint: { $0.hip },
                 faultJoint: { $0.waist }
             )
 
+        // 16. RHYTHMIC STEP MARCH / UPRIGHT CARDIO CADENCE
         case .cardioStepMarch:
             return ExerciseChoreography(
-                cycleDuration: 1.8,
+                pattern: pattern,
                 keyframes: [
-                    // 01: Right foot drive onto step pad, opposite arm swing
-                    DummyPose.make(
-                        ankleX: 0.54, ankleY: 0.13, kneeX: 0.56, kneeY: 0.35, hipX: 0.48, hipY: 0.50,
-                        shoulderX: 0.49, shoulderY: 0.72, headX: 0.49, headY: 0.83,
-                        elbowX: 0.40, elbowY: 0.56, handX: 0.54, handY: 0.61,
-                        backAnkle: CGPoint(x: 0.40, y: 0.03), backKnee: CGPoint(x: 0.42, y: 0.23),
-                        backElbow: CGPoint(x: 0.54, y: 0.58), backHand: CGPoint(x: 0.60, y: 0.64)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.90),
+                        trunkAngleDeg: 4,
+                        nearAnkle: CGPoint(x: 0.24, y: 0.38),
+                        nearFootAngleDeg: 8,
+                        farAnkle: CGPoint(x: -0.02, y: 0.08),
+                        nearHand: CGPoint(x: -0.12, y: 1.08),
+                        farHand: CGPoint(x: 0.24, y: 1.24)
                     ),
-                    // 02: Tall knee drive at top
-                    DummyPose.make(
-                        ankleX: 0.54, ankleY: 0.13, kneeX: 0.54, kneeY: 0.36, hipX: 0.52, hipY: 0.54,
-                        shoulderX: 0.52, shoulderY: 0.76, headX: 0.52, headY: 0.87,
-                        elbowX: 0.45, elbowY: 0.60, handX: 0.58, handY: 0.66,
-                        backAnkle: CGPoint(x: 0.58, y: 0.24), backKnee: CGPoint(x: 0.64, y: 0.46)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.91),
+                        trunkAngleDeg: 4,
+                        nearAnkle: CGPoint(x: 0.02, y: 0.08),
+                        farAnkle: CGPoint(x: 0.04, y: 0.16),
+                        farFootAngleDeg: 6,
+                        nearHand: CGPoint(x: 0.06, y: 1.12),
+                        farHand: CGPoint(x: 0.08, y: 1.12)
                     ),
-                    // 03: Controlled step down
-                    DummyPose.make(
-                        ankleX: 0.44, ankleY: 0.03, kneeX: 0.46, kneeY: 0.25, hipX: 0.47, hipY: 0.48,
-                        shoulderX: 0.48, shoulderY: 0.70, headX: 0.48, headY: 0.81,
-                        elbowX: 0.42, elbowY: 0.55, handX: 0.53, handY: 0.59,
-                        backAnkle: CGPoint(x: 0.54, y: 0.13), backKnee: CGPoint(x: 0.56, y: 0.34)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.90),
+                        trunkAngleDeg: 4,
+                        nearAnkle: CGPoint(x: -0.02, y: 0.08),
+                        farAnkle: CGPoint(x: 0.24, y: 0.38),
+                        farFootAngleDeg: 8,
+                        nearHand: CGPoint(x: 0.24, y: 1.24),
+                        farHand: CGPoint(x: -0.12, y: 1.08)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.91),
+                        trunkAngleDeg: 4,
+                        nearAnkle: CGPoint(x: 0.04, y: 0.16),
+                        nearFootAngleDeg: 6,
+                        farAnkle: CGPoint(x: 0.02, y: 0.08),
+                        nearHand: CGPoint(x: 0.08, y: 1.12),
+                        farHand: CGPoint(x: 0.06, y: 1.12)
                     )
                 ],
                 mistakeKeyframes: [
-                    DummyPose.make(
-                        ankleX: 0.47, ankleY: 0.03, kneeX: 0.48, kneeY: 0.25, hipX: 0.48, hipY: 0.48,
-                        shoulderX: 0.48, shoulderY: 0.70, headX: 0.48, headY: 0.81,
-                        elbowX: 0.42, elbowY: 0.55, handX: 0.53, handY: 0.59
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.04, y: 0.88),
+                        trunkAngleDeg: 18,
+                        lumbarFlexionDeg: 18,
+                        nearAnkle: CGPoint(x: 0.10, y: 0.12),
+                        farAnkle: CGPoint(x: -0.06, y: 0.08),
+                        nearHand: CGPoint(x: 0.10, y: 0.92),
+                        farHand: CGPoint(x: 0.08, y: 0.92)
                     ),
-                    // Fault: Slouched forward posture restricting breathing
-                    DummyPose.make(
-                        ankleX: 0.45, ankleY: 0.03, kneeX: 0.47, kneeY: 0.23, hipX: 0.44, hipY: 0.45,
-                        shoulderX: 0.55, shoulderY: 0.64, headX: 0.62, headY: 0.71, headLook: 25,
-                        elbowX: 0.50, elbowY: 0.50, handX: 0.56, handY: 0.46
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.04, y: 0.88),
+                        trunkAngleDeg: 18,
+                        lumbarFlexionDeg: 18,
+                        nearAnkle: CGPoint(x: -0.06, y: 0.08),
+                        farAnkle: CGPoint(x: 0.10, y: 0.12),
+                        nearHand: CGPoint(x: 0.08, y: 0.92),
+                        farHand: CGPoint(x: 0.10, y: 0.92)
                     )
                 ],
-                primaryMuscles: [.quads, .calves, .glutes],
-                secondaryMuscles: [.core],
-                goodCallout: "TALL CADENCE · NASAL PACE",
-                mistakeCallout: "SLOUCHED POSTURE",
-                highlightJoint: { $0.chest },
-                faultJoint: { $0.chest }
+                phaseWeights: [0.25, 0.25, 0.25, 0.25],
+                staticPhaseFrameIndices: [0, 2, 1],
+                exhaleWindow: 0.25...0.75,
+                primaryMuscles: [.calves, .core],
+                secondaryMuscles: [.quads, .shoulders],
+                formGuides: [.spineNeutralLaser, .comPlumbLine, .forceVector(originM: CGPoint(x: -0.22, y: 0.92), angleDegFromUp: 0, lengthM: 0.34)],
+                stageHeightMeters: 2.00,
+                stageWidthMeters: 2.05,
+                stageOffsetX: 0.02,
+                faultLabel: "Slouching shoulders & cutting cadence",
+                goodFormLabel: "Tall posture · steady arm swing",
+                highlightJoint: { $0.nearKnee },
+                faultJoint: { $0.shoulder }
+            )
+
+        // 17. REVERSE LUNGE (NEW — Knee-Friendly Dumbbell / Bodyweight Step-Back)
+        case .reverseLunge:
+            return ExerciseChoreography(
+                pattern: pattern,
+                keyframes: [
+                    // 01 Tall stance & step-back reach
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.06, y: 0.88),
+                        trunkAngleDeg: 4,
+                        nearAnkle: CGPoint(x: 0.14, y: 0.08),
+                        farAnkle: CGPoint(x: -0.14, y: 0.12),
+                        farFootAngleDeg: 22,
+                        nearHand: CGPoint(x: 0.10, y: 0.78),
+                        farHand: CGPoint(x: 0.06, y: 0.78)
+                    ),
+                    // 02 Balanced 90/90 split drop (vertical front shin!)
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.02, y: 0.50),
+                        trunkAngleDeg: 6,
+                        headTiltDeg: -2,
+                        nearAnkle: CGPoint(x: 0.16, y: 0.08),
+                        farAnkle: CGPoint(x: -0.44, y: 0.13),
+                        farFootAngleDeg: 58,
+                        nearHand: CGPoint(x: 0.08, y: 0.44),
+                        farHand: CGPoint(x: 0.02, y: 0.44)
+                    ),
+                    // 03 Drive through front heel to stand tall
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.10, y: 0.90),
+                        trunkAngleDeg: 2,
+                        nearAnkle: CGPoint(x: 0.16, y: 0.08),
+                        farAnkle: CGPoint(x: 0.10, y: 0.09),
+                        nearHand: CGPoint(x: 0.12, y: 0.78),
+                        farHand: CGPoint(x: 0.08, y: 0.78)
+                    )
+                ],
+                mistakeKeyframes: [
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.06, y: 0.88),
+                        trunkAngleDeg: 8,
+                        nearAnkle: CGPoint(x: 0.14, y: 0.08),
+                        nearHand: CGPoint(x: 0.12, y: 0.80)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.08, y: 0.58),
+                        trunkAngleDeg: 32,
+                        lumbarFlexionDeg: 20,
+                        nearAnkle: CGPoint(x: 0.06, y: 0.11),
+                        nearFootAngleDeg: 18,
+                        farAnkle: CGPoint(x: -0.28, y: 0.13),
+                        farFootAngleDeg: 46,
+                        nearHand: CGPoint(x: 0.28, y: 0.56),
+                        farHand: CGPoint(x: 0.32, y: 0.57)
+                    )
+                ],
+                phaseWeights: [0.28, 0.38, 0.34],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.50...0.95,
+                primaryMuscles: [.glutes, .quads, .core],
+                secondaryMuscles: [.hamstrings, .calves],
+                formGuides: [.verticalShinPlumb, .spineNeutralLaser],
+                stageHeightMeters: 1.98,
+                stageWidthMeters: 2.15,
+                stageOffsetX: 0.0,
+                faultLabel: "Chest folding & knee drifting forward",
+                goodFormLabel: "Step straight back · vertical front shin",
+                highlightJoint: { $0.nearKnee },
+                faultJoint: { $0.nearKnee }
+            )
+
+        // 18. DUMBBELL THRUSTER (NEW — Commercial Gym / Home Wall-Ball Replacement)
+        case .dumbbellThruster:
+            return ExerciseChoreography(
+                pattern: pattern,
+                keyframes: [
+                    // 01 Front-Rack Ready
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.02, y: 0.90),
+                        trunkAngleDeg: 4,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.04, y: 0.08),
+                        nearHand: CGPoint(x: 0.08, y: 1.46),
+                        farHand: CGPoint(x: 0.11, y: 1.46)
+                    ),
+                    // 02 Full Below-Parallel Squat
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.22, y: 0.44),
+                        trunkAngleDeg: 22,
+                        headTiltDeg: -6,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.04, y: 0.08),
+                        nearHand: CGPoint(x: 0.10, y: 1.02),
+                        farHand: CGPoint(x: 0.13, y: 1.02)
+                    ),
+                    // 03 Hip Drive Acceleration
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.04, y: 0.90),
+                        trunkAngleDeg: 4,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.04, y: 0.08),
+                        nearHand: CGPoint(x: 0.08, y: 1.56),
+                        farHand: CGPoint(x: 0.11, y: 1.56)
+                    ),
+                    // 04 Overhead Stacked Lockout
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.92),
+                        trunkAngleDeg: 0,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.04, y: 0.08),
+                        nearHand: CGPoint(x: 0.02, y: 1.96),
+                        farHand: CGPoint(x: 0.05, y: 1.96)
+                    )
+                ],
+                mistakeKeyframes: [
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.14, y: 0.64),
+                        trunkAngleDeg: 38,
+                        lumbarFlexionDeg: 20,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        nearHand: CGPoint(x: 0.22, y: 0.96),
+                        farHand: CGPoint(x: 0.25, y: 0.96)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.02, y: 0.92),
+                        trunkAngleDeg: -10,
+                        lumbarFlexionDeg: -22,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        nearHand: CGPoint(x: 0.24, y: 1.90),
+                        farHand: CGPoint(x: 0.27, y: 1.90)
+                    )
+                ],
+                phaseWeights: [0.22, 0.28, 0.20, 0.30],
+                staticPhaseFrameIndices: [0, 1, 3],
+                exhaleWindow: 0.45...0.95,
+                primaryMuscles: [.quads, .shoulders, .glutes],
+                secondaryMuscles: [.core, .armsGrip],
+                formGuides: [.squatDepthLaser, .spineNeutralLaser, .forceVector(originM: CGPoint(x: 0.02, y: 1.40), angleDegFromUp: 0, lengthM: 0.38)],
+                stageHeightMeters: 2.35,
+                stageWidthMeters: 2.05,
+                stageOffsetX: 0.0,
+                faultLabel: "Shallow depth & arched overhead press",
+                goodFormLabel: "Hips below parallel · punch bells stacked overhead",
+                highlightJoint: { $0.nearHand },
+                faultJoint: { $0.waist }
+            )
+
+        // 19. AIR SQUAT + OVERHEAD REACH (NEW — Bodyweight Wall Ball Replacement)
+        case .airSquatReach:
+            return ExerciseChoreography(
+                pattern: pattern,
+                keyframes: [
+                    // 01 Stance Set
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.90),
+                        trunkAngleDeg: 3,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.04, y: 0.08),
+                        nearHand: CGPoint(x: 0.08, y: 0.92),
+                        farHand: CGPoint(x: 0.05, y: 0.92)
+                    ),
+                    // 02 Full Depth Squat + Counterbalance Arms Forward
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.22, y: 0.44),
+                        trunkAngleDeg: 22,
+                        headTiltDeg: -6,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.04, y: 0.08),
+                        nearHand: CGPoint(x: 0.34, y: 0.94),
+                        farHand: CGPoint(x: 0.37, y: 0.94)
+                    ),
+                    // 03 Full Stand + Tall Overhead Reach
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.92),
+                        trunkAngleDeg: 0,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        farAnkle: CGPoint(x: -0.04, y: 0.08),
+                        nearHand: CGPoint(x: 0.04, y: 1.94),
+                        farHand: CGPoint(x: 0.07, y: 1.94)
+                    )
+                ],
+                mistakeKeyframes: [
+                    DummyKinematicState(
+                        hip: CGPoint(x: 0.00, y: 0.90),
+                        trunkAngleDeg: 4,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.08),
+                        nearHand: CGPoint(x: 0.12, y: 0.96)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.16, y: 0.62),
+                        trunkAngleDeg: 40,
+                        lumbarFlexionDeg: 22,
+                        nearAnkle: CGPoint(x: 0.00, y: 0.12),
+                        nearFootAngleDeg: 20,
+                        nearHand: CGPoint(x: 0.28, y: 0.86)
+                    )
+                ],
+                phaseWeights: [0.28, 0.36, 0.36],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.48...0.95,
+                primaryMuscles: [.quads, .glutes],
+                secondaryMuscles: [.shoulders, .core],
+                formGuides: [.squatDepthLaser, .spineNeutralLaser],
+                stageHeightMeters: 2.30,
+                stageWidthMeters: 2.05,
+                stageOffsetX: 0.02,
+                faultLabel: "Lifting heels & cutting squat depth short",
+                goodFormLabel: "Heels flat · hips below knee · tall reach",
+                highlightJoint: { $0.hip },
+                faultJoint: { $0.nearAnkle }
+            )
+
+        // 20. INCLINE STEP-BACK BURPEE (NEW — Shoulder-Safe Elevated Bench Burpee)
+        case .inclineBurpeeStep:
+            return ExerciseChoreography(
+                pattern: pattern,
+                keyframes: [
+                    // 01 Hands Planted on Bench Top (y=0.50m)
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.22, y: 0.78),
+                        trunkAngleDeg: 38,
+                        headTiltDeg: -10,
+                        nearAnkle: CGPoint(x: -0.26, y: 0.08),
+                        farAnkle: CGPoint(x: -0.30, y: 0.08),
+                        nearHand: CGPoint(x: 0.22, y: 0.50),
+                        farHand: CGPoint(x: 0.25, y: 0.51)
+                    ),
+                    // 02 Crisp Incline Plank
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.30, y: 0.68),
+                        trunkAngleDeg: 58,
+                        headTiltDeg: -12,
+                        nearAnkle: CGPoint(x: -0.84, y: 0.14),
+                        nearFootAngleDeg: 40,
+                        farAnkle: CGPoint(x: -0.86, y: 0.14),
+                        farFootAngleDeg: 40,
+                        nearHand: CGPoint(x: 0.22, y: 0.50),
+                        farHand: CGPoint(x: 0.25, y: 0.51)
+                    ),
+                    // 03 Flat-Foot Step-In
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.26, y: 0.74),
+                        trunkAngleDeg: 36,
+                        nearAnkle: CGPoint(x: -0.18, y: 0.08),
+                        farAnkle: CGPoint(x: -0.44, y: 0.08),
+                        nearHand: CGPoint(x: 0.20, y: 0.52),
+                        farHand: CGPoint(x: 0.23, y: 0.52)
+                    ),
+                    // 04 Upright Brisk Stand
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.20, y: 0.90),
+                        trunkAngleDeg: 4,
+                        nearAnkle: CGPoint(x: -0.18, y: 0.08),
+                        farAnkle: CGPoint(x: -0.22, y: 0.08),
+                        nearHand: CGPoint(x: -0.04, y: 1.04),
+                        farHand: CGPoint(x: -0.08, y: 1.04)
+                    )
+                ],
+                mistakeKeyframes: [
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.26, y: 0.44),
+                        trunkAngleDeg: 44,
+                        lumbarFlexionDeg: -22,
+                        nearAnkle: CGPoint(x: -0.82, y: 0.14),
+                        nearFootAngleDeg: 40,
+                        nearHand: CGPoint(x: 0.22, y: 0.50),
+                        farHand: CGPoint(x: 0.25, y: 0.51)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.24, y: 0.72),
+                        trunkAngleDeg: 42,
+                        lumbarFlexionDeg: 18,
+                        nearAnkle: CGPoint(x: -0.24, y: 0.11),
+                        nearHand: CGPoint(x: 0.22, y: 0.50)
+                    )
+                ],
+                phaseWeights: [0.24, 0.28, 0.24, 0.24],
+                staticPhaseFrameIndices: [0, 1, 3],
+                exhaleWindow: 0.45...0.92,
+                primaryMuscles: [.core, .glutes, .quads],
+                secondaryMuscles: [.chest, .calves],
+                formGuides: [.spineNeutralLaser],
+                stageHeightMeters: 2.00,
+                stageWidthMeters: 2.30,
+                stageOffsetX: -0.15,
+                faultLabel: "Dropping hips & pinching lower back",
+                goodFormLabel: "Elevated plank · braced ribs · step flat",
+                highlightJoint: { $0.waist },
+                faultJoint: { $0.hip }
+            )
+
+        // 21. UPRIGHT BIKE DRIVE (NEW — Knee/Back/Shoulder-Safe Erg & Sled Swap)
+        case .uprightBikeDrive:
+            // Crank center at (0.14, 0.36), crank radius = 0.17m
+            return ExerciseChoreography(
+                pattern: pattern,
+                keyframes: [
+                    // 01 Right Top Stroke, Left Bottom Stroke
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.16, y: 0.90),
+                        trunkAngleDeg: 14,
+                        headTiltDeg: -6,
+                        nearAnkle: CGPoint(x: 0.14, y: 0.53),
+                        nearFootAngleDeg: 4,
+                        farAnkle: CGPoint(x: 0.14, y: 0.19),
+                        farFootAngleDeg: 14,
+                        nearHand: CGPoint(x: 0.34, y: 1.16),
+                        farHand: CGPoint(x: 0.36, y: 1.16)
+                    ),
+                    // 02 Right Front Power Stroke, Left Back Pull
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.16, y: 0.90),
+                        trunkAngleDeg: 14,
+                        headTiltDeg: -6,
+                        nearAnkle: CGPoint(x: 0.31, y: 0.36),
+                        nearFootAngleDeg: 8,
+                        farAnkle: CGPoint(x: -0.03, y: 0.36),
+                        farFootAngleDeg: 10,
+                        nearHand: CGPoint(x: 0.34, y: 1.16),
+                        farHand: CGPoint(x: 0.36, y: 1.16)
+                    ),
+                    // 03 Right Bottom Sweep, Left Top
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.16, y: 0.90),
+                        trunkAngleDeg: 14,
+                        headTiltDeg: -6,
+                        nearAnkle: CGPoint(x: 0.14, y: 0.19),
+                        nearFootAngleDeg: 14,
+                        farAnkle: CGPoint(x: 0.14, y: 0.53),
+                        farFootAngleDeg: 4,
+                        nearHand: CGPoint(x: 0.34, y: 1.16),
+                        farHand: CGPoint(x: 0.36, y: 1.16)
+                    ),
+                    // 04 Right Back Recovery, Left Front Power Stroke
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.16, y: 0.90),
+                        trunkAngleDeg: 14,
+                        headTiltDeg: -6,
+                        nearAnkle: CGPoint(x: -0.03, y: 0.36),
+                        nearFootAngleDeg: 10,
+                        farAnkle: CGPoint(x: 0.31, y: 0.36),
+                        farFootAngleDeg: 8,
+                        nearHand: CGPoint(x: 0.34, y: 1.16),
+                        farHand: CGPoint(x: 0.36, y: 1.16)
+                    )
+                ],
+                mistakeKeyframes: [
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.18, y: 0.88),
+                        trunkAngleDeg: 32,
+                        lumbarFlexionDeg: 26,
+                        headTiltDeg: -16,
+                        nearAnkle: CGPoint(x: 0.24, y: 0.24),
+                        nearFootAngleDeg: 34,
+                        farAnkle: CGPoint(x: 0.04, y: 0.48),
+                        nearHand: CGPoint(x: 0.34, y: 1.06),
+                        farHand: CGPoint(x: 0.36, y: 1.06)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.18, y: 0.88),
+                        trunkAngleDeg: 34,
+                        lumbarFlexionDeg: 28,
+                        headTiltDeg: -18,
+                        nearAnkle: CGPoint(x: 0.04, y: 0.48),
+                        nearFootAngleDeg: 28,
+                        farAnkle: CGPoint(x: 0.24, y: 0.24),
+                        nearHand: CGPoint(x: 0.34, y: 1.06),
+                        farHand: CGPoint(x: 0.36, y: 1.06)
+                    )
+                ],
+                phaseWeights: [0.25, 0.25, 0.25, 0.25],
+                staticPhaseFrameIndices: [0, 1, 2],
+                exhaleWindow: 0.20...0.65,
+                primaryMuscles: [.quads, .glutes],
+                secondaryMuscles: [.calves, .core],
+                formGuides: [.spineNeutralLaser],
+                stageHeightMeters: 1.95,
+                stageWidthMeters: 2.15,
+                stageOffsetX: 0.05,
+                faultLabel: "Hunching C-spine & pointing toes down",
+                goodFormLabel: "Upright back · light hands · smooth 360° circles",
+                highlightJoint: { $0.nearKnee },
+                faultJoint: { $0.midSpine }
+            )
+
+        // 22. QUADRUPED BEAR CRAWL (NEW — Bodyweight Sled Push Crawl Replacement)
+        case .bearCrawl:
+            return ExerciseChoreography(
+                pattern: pattern,
+                keyframes: [
+                    // 01 Right hand forward + Left knee forward
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.18, y: 0.48),
+                        trunkAngleDeg: 86,
+                        headTiltDeg: -18,
+                        nearAnkle: CGPoint(x: -0.78, y: 0.165),
+                        nearFootAngleDeg: 62,
+                        farAnkle: CGPoint(x: -0.60, y: 0.165),
+                        farFootAngleDeg: 58,
+                        nearHand: CGPoint(x: 0.42, y: 0.05),
+                        farHand: CGPoint(x: 0.24, y: 0.05)
+                    ),
+                    // 02 Mid switch
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.18, y: 0.49),
+                        trunkAngleDeg: 86,
+                        headTiltDeg: -18,
+                        nearAnkle: CGPoint(x: -0.68, y: 0.19),
+                        nearFootAngleDeg: 56,
+                        farAnkle: CGPoint(x: -0.70, y: 0.165),
+                        farFootAngleDeg: 60,
+                        nearHand: CGPoint(x: 0.30, y: 0.05),
+                        farHand: CGPoint(x: 0.34, y: 0.10)
+                    ),
+                    // 03 Left hand forward + Right knee forward
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.18, y: 0.48),
+                        trunkAngleDeg: 86,
+                        headTiltDeg: -18,
+                        nearAnkle: CGPoint(x: -0.60, y: 0.165),
+                        nearFootAngleDeg: 58,
+                        farAnkle: CGPoint(x: -0.78, y: 0.165),
+                        farFootAngleDeg: 62,
+                        nearHand: CGPoint(x: 0.24, y: 0.05),
+                        farHand: CGPoint(x: 0.42, y: 0.05)
+                    ),
+                    // 04 Opposite transition
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.18, y: 0.49),
+                        trunkAngleDeg: 86,
+                        headTiltDeg: -18,
+                        nearAnkle: CGPoint(x: -0.70, y: 0.165),
+                        nearFootAngleDeg: 60,
+                        farAnkle: CGPoint(x: -0.68, y: 0.19),
+                        farFootAngleDeg: 56,
+                        nearHand: CGPoint(x: 0.34, y: 0.10),
+                        farHand: CGPoint(x: 0.30, y: 0.05)
+                    )
+                ],
+                mistakeKeyframes: [
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.16, y: 0.72),
+                        trunkAngleDeg: 108,
+                        lumbarFlexionDeg: 22,
+                        nearAnkle: CGPoint(x: -0.74, y: 0.08),
+                        farAnkle: CGPoint(x: -0.62, y: 0.08),
+                        nearHand: CGPoint(x: 0.36, y: 0.05),
+                        farHand: CGPoint(x: 0.28, y: 0.05)
+                    ),
+                    DummyKinematicState(
+                        hip: CGPoint(x: -0.16, y: 0.74),
+                        trunkAngleDeg: 112,
+                        lumbarFlexionDeg: 24,
+                        nearAnkle: CGPoint(x: -0.62, y: 0.08),
+                        farAnkle: CGPoint(x: -0.74, y: 0.08),
+                        nearHand: CGPoint(x: 0.28, y: 0.05),
+                        farHand: CGPoint(x: 0.36, y: 0.05)
+                    )
+                ],
+                phaseWeights: [0.25, 0.25, 0.25, 0.25],
+                staticPhaseFrameIndices: [0, 2, 1],
+                exhaleWindow: 0.25...0.75,
+                primaryMuscles: [.quads, .shoulders, .core],
+                secondaryMuscles: [.armsGrip, .calves],
+                formGuides: [.spineNeutralLaser],
+                stageHeightMeters: 1.38,
+                stageWidthMeters: 2.25,
+                stageOffsetX: -0.15,
+                faultLabel: "Hips piked high & knees locked straight",
+                goodFormLabel: "Shins hover 5cm · flat tabletop back · steady pace",
+                highlightJoint: { $0.nearKnee },
+                faultJoint: { $0.hip }
             )
         }
     }
 
-    // MARK: - Synchronized Studio Equipment Renderer
+    // MARK: - Background Equipment Props (Drawn Behind Dummy)
 
-    static func drawProps(
-        for pattern: MovementVisualArchetype,
+    static func drawBackgroundProps(
+        ctx: inout GraphicsContext,
+        pattern: MovementVisualArchetype,
+        propStyle: VariationPropStyle,
         pose: DummyPose,
-        cycleProgress: Double,
-        showingMistake: Bool,
-        size: CGSize,
-        floorY: CGFloat,
-        compactMode: Bool,
         renderer: SideProfileDummyRenderer,
-        tint: Color,
-        in ctx: inout GraphicsContext
+        accent: Color,
+        cycleProgress: Double = 0.0,
+        compact: Bool
     ) {
-        let w = size.width
-        let h = size.height
-        let propColor = SplitlineTheme.cyan
-        let propLine: CGFloat = compactMode ? 1.8 : 2.8
+        let chalk = SplitlineTheme.chalk
+        let slate = SplitlineTheme.slate
+        let strokeW: CGFloat = compact ? 1.1 : 1.8
 
-        func pt(_ nx: CGFloat, _ ny: CGFloat) -> CGPoint {
-            CGPoint(x: w * nx, y: floorY - h * ny)
+        // Scrolling turf track chevrons on locomotion drills
+        if !compact, [.sledDrive, .farmersWalk, .walkingLunge, .cardioStepMarch, .bearCrawl].contains(pattern) {
+            let phaseShift = CGFloat(cycleProgress * 0.45)
+            for idx in -3...3 {
+                let tickX = CGFloat(idx) * 0.45 - phaseShift
+                let ptTop = renderer.point(CGPoint(x: tickX, y: 0.0))
+                let ptBot = CGPoint(x: ptTop.x - 4, y: ptTop.y + 4)
+                var tick = Path()
+                tick.move(to: ptTop)
+                tick.addLine(to: ptBot)
+                ctx.stroke(tick, with: .color(accent.opacity(0.32)), lineWidth: 1.0)
+            }
         }
 
-        switch pattern {
-        case .skiPull:
-            var tower = Path()
-            tower.move(to: pt(0.22, 0.02))
-            tower.addLine(to: pt(0.22, 0.82))
-            tower.addLine(to: pt(0.34, 0.77))
-            ctx.stroke(tower, with: .color(propColor), lineWidth: propLine)
+        // Plyo Box whenever box squat or step-up uses it
+        if propStyle == .plyoBox || pattern == .splitSquatStepUp {
+            let boxTopY: CGFloat = pattern == .boxGobletSquat ? 0.42 : 0.26
+            let boxOriginX: CGFloat = pattern == .boxGobletSquat ? -0.46 : 0.06
+            let boxOrigin = renderer.point(CGPoint(x: boxOriginX, y: boxTopY))
+            let boxRect = CGRect(
+                x: boxOrigin.x,
+                y: boxOrigin.y,
+                width: renderer.px(0.38),
+                height: renderer.px(boxTopY)
+            )
+            ctx.fill(Path(roundedRect: boxRect, cornerRadius: 3), with: .color(SplitlineTheme.surfaceElevated))
+            ctx.stroke(Path(roundedRect: boxRect, cornerRadius: 3), with: .color(slate.opacity(0.65)), lineWidth: strokeW)
+        }
 
-            let flyCenter = pt(0.22, 0.24)
-            let flyR: CGFloat = compactMode ? 5 : 11
-            ctx.stroke(Path(ellipseIn: CGRect(x: flyCenter.x - flyR, y: flyCenter.y - flyR, width: flyR * 2, height: flyR * 2)), with: .color(propColor.opacity(0.65)), lineWidth: 1.5)
+        switch propStyle {
+        case .skiErgTower:
+            let towerBase = renderer.point(CGPoint(x: 0.62, y: 0.0))
+            let towerTop = renderer.point(CGPoint(x: 0.62, y: 2.02))
+            let handPt = renderer.point(pose.nearHand)
+
+            let basePlate = CGRect(x: towerBase.x - renderer.px(0.18), y: towerBase.y - 4, width: renderer.px(0.30), height: 4)
+            ctx.fill(Path(roundedRect: basePlate, cornerRadius: 2), with: .color(slate.opacity(0.65)))
+
+            var mast = Path()
+            mast.move(to: towerBase)
+            mast.addLine(to: towerTop)
+            ctx.stroke(mast, with: .color(slate.opacity(0.68)), lineWidth: compact ? 1.8 : 3.4)
+
+            let r = renderer.px(0.115)
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: towerTop.x - r, y: towerTop.y - r, width: r * 2, height: r * 2)),
+                with: .color(slate.opacity(0.65)),
+                lineWidth: compact ? 1.0 : 1.7
+            )
+            if !compact {
+                let spin = cycleProgress * .pi * 6.0
+                for vane in 0..<3 {
+                    let a = spin + Double(vane) * (.pi * 2.0 / 3.0)
+                    var spoke = Path()
+                    spoke.move(to: towerTop)
+                    spoke.addLine(to: CGPoint(x: towerTop.x + CGFloat(cos(a)) * r * 0.85, y: towerTop.y + CGFloat(sin(a)) * r * 0.85))
+                    ctx.stroke(spoke, with: .color(accent.opacity(0.55)), lineWidth: 1.1)
+                }
+            }
 
             var cord = Path()
-            cord.move(to: pt(0.34, 0.77))
-            cord.addLine(to: pt(pose.frontHand.x, pose.frontHand.y))
-            ctx.stroke(cord, with: .color(SplitlineTheme.volt.opacity(0.9)), lineWidth: compactMode ? 1.0 : 1.7)
+            cord.move(to: CGPoint(x: towerTop.x - r * 0.4, y: towerTop.y))
+            cord.addLine(to: handPt)
+            ctx.stroke(cord, with: .color(accent.opacity(0.88)), lineWidth: compact ? 0.9 : 1.6)
 
-            if !compactMode {
-                let handPt = pt(pose.frontHand.x, pose.frontHand.y)
-                ctx.fill(Path(roundedRect: CGRect(x: handPt.x - 4, y: handPt.y - 3, width: 8, height: 6), cornerRadius: 2), with: .color(SplitlineTheme.volt))
+        case .cablePulldown:
+            let colBase = renderer.point(CGPoint(x: 0.72, y: 0.0))
+            let colTop = renderer.point(CGPoint(x: 0.72, y: 2.04))
+            var tower = Path()
+            tower.move(to: colBase)
+            tower.addLine(to: colTop)
+            ctx.stroke(tower, with: .color(slate.opacity(0.65)), lineWidth: compact ? 1.8 : 3.4)
+
+            // Weight stack plates
+            let stackRect = CGRect(
+                x: colBase.x - renderer.px(0.08),
+                y: renderer.point(CGPoint(x: 0.72, y: 0.88)).y,
+                width: renderer.px(0.16),
+                height: renderer.px(0.76)
+            )
+            ctx.fill(Path(roundedRect: stackRect, cornerRadius: 2.5), with: .color(SplitlineTheme.surfaceElevated))
+            ctx.stroke(Path(roundedRect: stackRect, cornerRadius: 2.5), with: .color(slate.opacity(0.55)), lineWidth: 1)
+
+            let pulleyM = pattern == .sledRopePull ? CGPoint(x: 0.66, y: 1.02) : CGPoint(x: 0.64, y: 1.98)
+            let pulleyPt = renderer.point(pulleyM)
+            let pR = renderer.px(0.055)
+            ctx.stroke(Path(ellipseIn: CGRect(x: pulleyPt.x - pR, y: pulleyPt.y - pR, width: pR * 2, height: pR * 2)), with: .color(accent), lineWidth: 1.4)
+
+            var cable = Path()
+            cable.move(to: pulleyPt)
+            cable.addLine(to: renderer.point(pose.nearHand))
+            ctx.stroke(cable, with: .color(accent.opacity(0.9)), lineWidth: compact ? 0.9 : 1.5)
+
+        case .resistanceBand:
+            let anchorPt = renderer.point(CGPoint(x: 0.72, y: 2.00))
+            let anchorRect = CGRect(x: anchorPt.x - 4, y: anchorPt.y - 4, width: 8, height: 8)
+            ctx.fill(Path(roundedRect: anchorRect, cornerRadius: 2), with: .color(slate.opacity(0.8)))
+
+            var band = Path()
+            band.move(to: anchorPt)
+            band.addLine(to: renderer.point(pose.nearHand))
+            ctx.stroke(band, with: .color(accent), style: StrokeStyle(lineWidth: compact ? 1.3 : 2.3, dash: [4, 2]))
+
+        case .prowlerSled:
+            let sledLeft = renderer.point(CGPoint(x: 0.50, y: 0.02))
+            let sledRight = renderer.point(CGPoint(x: 1.06, y: 0.02))
+            let handPt = renderer.point(pose.nearHand)
+
+            var ski = Path()
+            ski.move(to: sledLeft)
+            ski.addLine(to: sledRight)
+            ctx.stroke(ski, with: .color(slate), style: StrokeStyle(lineWidth: compact ? 2 : 4.2, lineCap: .round))
+
+            for stackIdx in 0..<2 {
+                let pY = 0.22 + CGFloat(stackIdx) * 0.11
+                let pt = renderer.point(CGPoint(x: 0.72, y: pY))
+                let plateRect = CGRect(x: pt.x, y: pt.y, width: renderer.px(0.26), height: renderer.px(0.095))
+                ctx.fill(Path(roundedRect: plateRect, cornerRadius: 2.5), with: .color(accent.opacity(stackIdx == 0 ? 0.40 : 0.28)))
+                ctx.stroke(Path(roundedRect: plateRect, cornerRadius: 2.5), with: .color(accent.opacity(0.82)), lineWidth: 1)
             }
 
-        case .sledDrive:
-            var sled = Path()
-            sled.move(to: pt(0.58, 0.02))
-            sled.addLine(to: pt(0.84, 0.02))
-            sled.move(to: pt(0.62, 0.02))
-            sled.addLine(to: pt(0.62, 0.50))
-            sled.move(to: pt(0.78, 0.02))
-            sled.addLine(to: pt(0.78, 0.40))
-            ctx.stroke(sled, with: .color(propColor), lineWidth: propLine)
-            let plateOrigin = pt(0.65, 0.17)
-            let plate = CGRect(x: plateOrigin.x, y: plateOrigin.y, width: w * 0.11, height: h * 0.13)
-            ctx.fill(Path(roundedRect: plate, cornerRadius: 2), with: .color(propColor.opacity(0.45)))
+            // Straight inclined upright pole + grip crossbar cleanly into hand
+            let poleBottom = renderer.point(CGPoint(x: 0.58, y: 0.02))
+            let poleTop = renderer.point(CGPoint(x: 0.58, y: 1.24))
+            var pole = Path()
+            pole.move(to: poleBottom)
+            pole.addLine(to: poleTop)
+            pole.move(to: CGPoint(x: poleBottom.x, y: handPt.y))
+            pole.addLine(to: handPt)
+            ctx.stroke(pole, with: .color(chalk.opacity(0.88)), lineWidth: strokeW)
 
-            if !showingMistake && !compactMode {
-                renderer.drawJointAngleArc(
-                    vertexNorm: pose.frontAnkle,
-                    aNorm: CGPoint(x: pose.frontAnkle.x + 0.14, y: pose.frontAnkle.y),
-                    bNorm: pose.chest,
-                    label: "45°",
-                    color: SplitlineTheme.volt,
-                    in: &ctx
-                )
+        case .deadmillTreadmill:
+            let deckBack = renderer.point(CGPoint(x: -0.68, y: 0.06))
+            let deckFront = renderer.point(CGPoint(x: 0.64, y: 0.18))
+            var deck = Path()
+            deck.move(to: deckBack)
+            deck.addLine(to: deckFront)
+            ctx.stroke(deck, with: .color(slate.opacity(0.85)), style: StrokeStyle(lineWidth: compact ? 2.5 : 5.5, lineCap: .round))
+
+            // Console upright + handrail
+            let consoleBase = renderer.point(CGPoint(x: 0.58, y: 0.18))
+            let consoleTop = renderer.point(CGPoint(x: 0.56, y: 1.26))
+            var frame = Path()
+            frame.move(to: consoleBase)
+            frame.addLine(to: consoleTop)
+            frame.addLine(to: renderer.point(CGPoint(x: 0.46, y: 1.32)))
+            frame.move(to: renderer.point(CGPoint(x: 0.57, y: 0.96)))
+            frame.addLine(to: renderer.point(pose.nearHand))
+            ctx.stroke(frame, with: .color(chalk.opacity(0.82)), lineWidth: strokeW)
+
+            if !compact {
+                let badgePt = renderer.point(CGPoint(x: 0.52, y: 1.40))
+                ctx.draw(Text("OFF").font(.system(size: 8.5, weight: .bold, design: .monospaced)).foregroundColor(SplitlineTheme.ember), at: badgePt)
             }
 
-        case .sledRopePull:
-            var sled = Path()
-            sled.move(to: pt(0.14, 0.02))
-            sled.addLine(to: pt(0.33, 0.02))
-            sled.move(to: pt(0.24, 0.02))
-            sled.addLine(to: pt(0.24, 0.24))
-            ctx.stroke(sled, with: .color(propColor), lineWidth: propLine)
-            let plateOrigin = pt(0.18, 0.15)
-            ctx.fill(Path(roundedRect: CGRect(x: plateOrigin.x, y: plateOrigin.y, width: w * 0.12, height: h * 0.11), cornerRadius: 2), with: .color(propColor.opacity(0.45)))
+        case .ergRower:
+            let railBack = renderer.point(CGPoint(x: -0.78, y: 0.26))
+            let railFront = renderer.point(CGPoint(x: 0.85, y: 0.26))
+            let seatPt = renderer.point(CGPoint(x: pose.hip.x, y: 0.30))
+            let flywheel = renderer.point(CGPoint(x: 0.90, y: 0.58))
+            let handlePt = renderer.point(pose.nearHand)
+
+            var monorail = Path()
+            monorail.move(to: railBack)
+            monorail.addLine(to: railFront)
+            ctx.stroke(monorail, with: .color(slate.opacity(0.65)), lineWidth: compact ? 1.5 : 3.2)
+
+            var stretcher = Path()
+            stretcher.move(to: renderer.point(CGPoint(x: 0.44, y: 0.18)))
+            stretcher.addLine(to: renderer.point(CGPoint(x: 0.64, y: 0.36)))
+            ctx.stroke(stretcher, with: .color(chalk.opacity(0.45)), lineWidth: compact ? 1.2 : 2.2)
+
+            let seatRect = CGRect(
+                x: seatPt.x - renderer.px(0.11),
+                y: seatPt.y - renderer.px(0.03),
+                width: renderer.px(0.22),
+                height: renderer.px(0.05)
+            )
+            ctx.fill(Path(roundedRect: seatRect, cornerRadius: 2), with: .color(chalk.opacity(0.68)))
+
+            let fwR = renderer.px(0.185)
+            ctx.stroke(
+                Path(ellipseIn: CGRect(x: flywheel.x - fwR, y: flywheel.y - fwR, width: fwR * 2, height: fwR * 2)),
+                with: .color(slate.opacity(0.60)),
+                lineWidth: strokeW
+            )
+            if !compact {
+                let spin = cycleProgress * .pi * 8.0
+                for vane in 0..<4 {
+                    let a = spin + Double(vane) * (.pi * 0.5)
+                    var blade = Path()
+                    blade.move(to: flywheel)
+                    blade.addLine(to: CGPoint(x: flywheel.x + CGFloat(cos(a)) * fwR * 0.85, y: flywheel.y + CGFloat(sin(a)) * fwR * 0.85))
+                    ctx.stroke(blade, with: .color(accent.opacity(0.45)), lineWidth: 1.0)
+                }
+            }
+
+            var chain = Path()
+            chain.move(to: CGPoint(x: flywheel.x - fwR * 0.5, y: flywheel.y))
+            chain.addLine(to: handlePt)
+            ctx.stroke(chain, with: .color(accent.opacity(0.92)), lineWidth: compact ? 0.9 : 1.7)
+
+        case .inclineBench:
+            if pattern == .inclineBurpeeStep {
+                let topPt = renderer.point(CGPoint(x: 0.14, y: 0.48))
+                let benchRect = CGRect(x: topPt.x, y: topPt.y, width: renderer.px(0.46), height: renderer.px(0.48))
+                ctx.fill(Path(roundedRect: benchRect, cornerRadius: 4), with: .color(SplitlineTheme.surfaceElevated))
+                ctx.stroke(Path(roundedRect: benchRect, cornerRadius: 4), with: .color(slate.opacity(0.68)), lineWidth: strokeW)
+            } else {
+                // 45-degree chest-supported incline bench
+                let pBottom = renderer.point(CGPoint(x: -0.20, y: 0.34))
+                let pTop = renderer.point(CGPoint(x: 0.24, y: 1.06))
+                var pad = Path()
+                pad.move(to: pBottom)
+                pad.addLine(to: pTop)
+                ctx.stroke(pad, with: .color(slate.opacity(0.75)), style: StrokeStyle(lineWidth: compact ? 3 : 6, lineCap: .round))
+                var leg = Path()
+                leg.move(to: pBottom)
+                leg.addLine(to: renderer.point(CGPoint(x: -0.20, y: 0.0)))
+                leg.move(to: renderer.point(CGPoint(x: 0.08, y: 0.80)))
+                leg.addLine(to: renderer.point(CGPoint(x: 0.16, y: 0.0)))
+                ctx.stroke(leg, with: .color(slate.opacity(0.55)), lineWidth: strokeW)
+            }
+
+        case .stationaryBike:
+            let crankPt = renderer.point(CGPoint(x: 0.14, y: 0.36))
+            let seatPostTop = renderer.point(CGPoint(x: -0.16, y: 0.86))
+            let stemTop = renderer.point(CGPoint(x: 0.34, y: 1.14))
+            var frame = Path()
+            frame.move(to: renderer.point(CGPoint(x: -0.44, y: 0.02)))
+            frame.addLine(to: renderer.point(CGPoint(x: 0.56, y: 0.02)))
+            frame.move(to: crankPt)
+            frame.addLine(to: seatPostTop)
+            frame.move(to: crankPt)
+            frame.addLine(to: stemTop)
+            frame.addLine(to: renderer.point(CGPoint(x: 0.26, y: 1.16)))
+            ctx.stroke(frame, with: .color(slate.opacity(0.65)), lineWidth: strokeW)
+
+            let fwPt = renderer.point(CGPoint(x: 0.44, y: 0.44))
+            let fwR = renderer.px(0.20)
+            ctx.stroke(Path(ellipseIn: CGRect(x: fwPt.x - fwR, y: fwPt.y - fwR, width: fwR * 2, height: fwR * 2)), with: .color(accent.opacity(0.55)), lineWidth: strokeW)
+
+        case .wallSurface:
+            let wallX: CGFloat = -0.43
+            var wall = Path()
+            wall.move(to: renderer.point(CGPoint(x: wallX, y: 0.0)))
+            wall.addLine(to: renderer.point(CGPoint(x: wallX, y: 1.65)))
+            ctx.stroke(wall, with: .color(slate.opacity(0.65)), lineWidth: compact ? 1.6 : 3.2)
+
+        case .wallBallRig:
+            let wallBottom = renderer.point(CGPoint(x: 0.62, y: 0.0))
+            let wallTop = renderer.point(CGPoint(x: 0.62, y: 2.48))
+            var wall = Path()
+            wall.move(to: wallBottom)
+            wall.addLine(to: wallTop)
+            ctx.stroke(wall, with: .color(slate.opacity(0.58)), lineWidth: compact ? 1.5 : 3.0)
+
+            let targetPt = renderer.point(CGPoint(x: 0.60, y: 2.28))
+            let targetR = renderer.px(0.14)
+            let targetRect = CGRect(x: targetPt.x - targetR, y: targetPt.y - targetR, width: targetR * 2, height: targetR * 2)
+            ctx.stroke(Path(ellipseIn: targetRect), with: .color(accent.opacity(0.80)), lineWidth: compact ? 1.0 : 1.9)
+
+        case .floorMat:
+            let matOrigin = renderer.point(CGPoint(x: -1.05, y: 0.035))
+            let matRect = CGRect(x: matOrigin.x, y: matOrigin.y, width: renderer.px(1.75), height: renderer.px(0.035))
+            ctx.fill(Path(roundedRect: matRect, cornerRadius: 2), with: .color(slate.opacity(0.45)))
+
+        case .sledRope, .kettlebells, .dumbbells, .sandbag, .plyoBox, .bodyweightNone:
+            break
+        }
+    }
+
+    // MARK: - Foreground Equipment Props (Drawn In Front of Dummy Hands & Shoulders)
+
+    static func drawForegroundProps(
+        ctx: inout GraphicsContext,
+        pattern: MovementVisualArchetype,
+        propStyle: VariationPropStyle,
+        pose: DummyPose,
+        renderer: SideProfileDummyRenderer,
+        accent: Color,
+        cycleProgress: Double = 0.0,
+        compact: Bool
+    ) {
+        let chalk = SplitlineTheme.chalk
+        let strokeW: CGFloat = compact ? 1.0 : 1.7
+
+        switch propStyle {
+        case .sledRope:
+            let nearPt = renderer.point(pose.nearHand)
+            let farPt = renderer.point(pose.farHand)
+            let leadPt = pose.nearHand.x >= pose.farHand.x ? nearPt : farPt
+            let trailPt = pose.nearHand.x >= pose.farHand.x ? farPt : nearPt
+            let anchor = renderer.point(CGPoint(x: 1.08, y: 0.16))
 
             var rope = Path()
-            rope.move(to: pt(0.32, 0.14))
-            rope.addLine(to: pt(pose.frontHand.x, pose.frontHand.y))
-            ctx.stroke(rope, with: .color(SplitlineTheme.amber), lineWidth: compactMode ? 1.3 : 2.2)
+            rope.move(to: renderer.point(CGPoint(x: pose.hip.x - 0.18, y: 0.05)))
+            rope.addQuadCurve(to: trailPt, control: CGPoint(x: trailPt.x - renderer.px(0.10), y: renderer.point(CGPoint(x: 0, y: 0.30)).y))
+            rope.addLine(to: leadPt)
+            rope.addLine(to: anchor)
+            ctx.stroke(rope, with: .color(accent.opacity(0.92)), lineWidth: compact ? 1.2 : 2.3)
 
-        case .burpeeJump:
-            if !compactMode {
-                var groundArrow = Path()
-                groundArrow.move(to: pt(0.24, 0.015))
-                groundArrow.addLine(to: pt(0.84, 0.015))
-                ctx.stroke(groundArrow, with: .color(tint.opacity(0.4)), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+        case .kettlebells:
+            for (ptM, op) in [(pose.farHand, 0.55), (pose.nearHand, 1.0)] {
+                let h = renderer.point(ptM)
+                let handleRect = CGRect(x: h.x - renderer.px(0.055), y: h.y - 2, width: renderer.px(0.11), height: renderer.px(0.05))
+                ctx.stroke(Path(roundedRect: handleRect, cornerRadius: 3), with: .color(chalk.opacity(0.8 * op)), lineWidth: strokeW)
+                let rect = CGRect(x: h.x - renderer.px(0.08), y: h.y + renderer.px(0.04), width: renderer.px(0.16), height: renderer.px(0.13))
+                ctx.fill(Path(roundedRect: rect, cornerRadius: 5), with: .color(accent.opacity(0.48 * op)))
+                ctx.stroke(Path(roundedRect: rect, cornerRadius: 5), with: .color(accent.opacity(0.92 * op)), lineWidth: strokeW)
             }
 
-        case .stepBackBurpee:
-            let origin = pt(0.60, 0.22)
-            let bench = CGRect(x: origin.x, y: origin.y, width: w * 0.18, height: h * 0.20)
-            ctx.fill(Path(roundedRect: bench, cornerRadius: 4), with: .color(propColor.opacity(0.22)))
-            ctx.stroke(Path(roundedRect: bench, cornerRadius: 4), with: .color(propColor), lineWidth: compactMode ? 1.2 : 1.8)
-
-        case .ergRow:
-            var rail = Path()
-            rail.move(to: pt(0.18, 0.15))
-            rail.addLine(to: pt(0.82, 0.15))
-            ctx.stroke(rail, with: .color(propColor.opacity(0.65)), lineWidth: compactMode ? 1.6 : 2.6)
-
-            let flyCenter = pt(0.20, 0.38)
-            let flyR: CGFloat = compactMode ? 5.5 : 12
-            ctx.stroke(Path(ellipseIn: CGRect(x: flyCenter.x - flyR, y: flyCenter.y - flyR, width: flyR * 2, height: flyR * 2)), with: .color(propColor), lineWidth: 2)
-
-            // Sliding seat follows pelvis X
-            let seatPt = pt(pose.pelvis.x, 0.18)
-            ctx.fill(Path(roundedRect: CGRect(x: seatPt.x - 10, y: seatPt.y - 3, width: 20, height: 6), cornerRadius: 2), with: .color(SplitlineTheme.chalk.opacity(0.6)))
-
-            // Moving erg chain to hand
-            var chain = Path()
-            chain.move(to: pt(0.22, 0.39))
-            chain.addLine(to: pt(pose.frontHand.x, pose.frontHand.y))
-            ctx.stroke(chain, with: .color(SplitlineTheme.volt.opacity(0.85)), lineWidth: compactMode ? 1.0 : 1.6)
-
-        case .bentRowHinge:
-            let handPt = pt(pose.frontHand.x, pose.frontHand.y)
-            let db = CGRect(x: handPt.x - (compactMode ? 4 : 9), y: handPt.y - (compactMode ? 2 : 4.5), width: compactMode ? 8 : 18, height: compactMode ? 4 : 9)
-            ctx.fill(Path(roundedRect: db, cornerRadius: 2.5), with: .color(propColor))
-
-        case .farmersWalk:
-            for hPt in [pose.frontHand, pose.backHand] {
-                let hp = pt(hPt.x, hPt.y)
-                let bell = CGRect(x: hp.x - (compactMode ? 3 : 6), y: hp.y, width: compactMode ? 6 : 12, height: compactMode ? 7 : 14)
-                ctx.fill(Path(roundedRect: bell, cornerRadius: 3), with: .color(propColor))
+        case .dumbbells:
+            for (ptM, op) in [(pose.farHand, 0.55), (pose.nearHand, 1.0)] {
+                let h = renderer.point(ptM)
+                let bellR = renderer.px(0.048)
+                let span = renderer.px(0.085)
+                let bar = CGRect(x: h.x - span, y: h.y - renderer.px(0.014), width: span * 2, height: renderer.px(0.028))
+                ctx.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(chalk.opacity(0.8 * op)))
+                for dx in [-span + bellR * 0.4, span - bellR * 0.4] {
+                    let head = CGRect(x: h.x + dx - bellR, y: h.y - bellR, width: bellR * 2, height: bellR * 2)
+                    ctx.fill(Path(roundedRect: head, cornerRadius: 2.5), with: .color(accent.opacity(0.55 * op)))
+                    ctx.stroke(Path(roundedRect: head, cornerRadius: 2.5), with: .color(accent.opacity(0.95 * op)), lineWidth: strokeW * 0.9)
+                }
             }
 
-        case .walkingLunge:
-            let sh = pt(pose.frontShoulder.x, pose.frontShoulder.y)
-            let bag = CGRect(x: sh.x - (compactMode ? 7 : 15), y: sh.y - (compactMode ? 4 : 7), width: compactMode ? 14 : 26, height: compactMode ? 5 : 10)
-            ctx.fill(Path(roundedRect: bag, cornerRadius: 4), with: .color(propColor))
+        case .sandbag:
+            let shPt = renderer.point(pose.shoulder)
+            let bagRect = CGRect(
+                x: shPt.x - renderer.px(0.14),
+                y: shPt.y - renderer.px(0.095),
+                width: renderer.px(0.26),
+                height: renderer.px(0.115)
+            )
+            ctx.fill(Path(roundedRect: bagRect, cornerRadius: 7), with: .color(accent.opacity(0.55)))
+            ctx.stroke(Path(roundedRect: bagRect, cornerRadius: 7), with: .color(accent.opacity(0.95)), lineWidth: strokeW)
 
-            if !showingMistake && !compactMode {
-                renderer.drawJointAngleArc(
-                    vertexNorm: pose.frontKnee,
-                    aNorm: pose.frontHip,
-                    bNorm: pose.frontAnkle,
-                    label: "90°",
-                    color: SplitlineTheme.mint,
-                    in: &ctx
+        case .wallBallRig:
+            let handPt = renderer.point(pose.nearHand)
+            let liftRatio = max(0, min(1, (pose.nearHand.y - 1.56) / 0.38))
+            let ballM = DummyKinematicState.lerpPoint(
+                CGPoint(x: pose.nearHand.x + 0.09, y: pose.nearHand.y + 0.06),
+                CGPoint(x: 0.56, y: 2.28),
+                t: liftRatio
+            )
+            let ballScreen = liftRatio > 0.15 ? renderer.point(ballM) : CGPoint(x: handPt.x + renderer.px(0.08), y: handPt.y - renderer.px(0.04))
+            let ballR = renderer.px(0.13)
+            let ballRect = CGRect(x: ballScreen.x - ballR, y: ballScreen.y - ballR, width: ballR * 2, height: ballR * 2)
+            ctx.fill(Path(ellipseIn: ballRect), with: .color(accent.opacity(0.52)))
+            ctx.stroke(Path(ellipseIn: ballRect), with: .color(accent), lineWidth: strokeW)
+
+            if liftRatio > 0.85 && !compact {
+                let targetPt = renderer.point(CGPoint(x: 0.60, y: 2.28))
+                let targetR = renderer.px(0.14)
+                let pulseR = targetR * 1.45
+                ctx.stroke(
+                    Path(ellipseIn: CGRect(x: targetPt.x - pulseR, y: targetPt.y - pulseR, width: pulseR * 2, height: pulseR * 2)),
+                    with: .color(accent.opacity(0.45)),
+                    lineWidth: 1.2
                 )
             }
 
-        case .splitSquatStepUp:
-            let origin = pt(0.50, 0.16)
-            let stepBox = CGRect(x: origin.x, y: origin.y, width: w * 0.24, height: h * 0.16)
-            ctx.fill(Path(roundedRect: stepBox, cornerRadius: 3), with: .color(propColor.opacity(0.35)))
-            ctx.stroke(Path(roundedRect: stepBox, cornerRadius: 3), with: .color(propColor), lineWidth: 1.5)
+        case .stationaryBike:
+            let crankPt = renderer.point(CGPoint(x: 0.14, y: 0.36))
+            let pedalPt = renderer.point(pose.nearAnkle)
+            var crank = Path()
+            crank.move(to: crankPt)
+            crank.addLine(to: pedalPt)
+            ctx.stroke(crank, with: .color(accent), lineWidth: compact ? 1.4 : 2.5)
 
-        case .wallBallThruster:
-            var rig = Path()
-            rig.move(to: pt(0.80, 0.02))
-            rig.addLine(to: pt(0.80, 0.88))
-            ctx.stroke(rig, with: .color(SplitlineTheme.chalk.opacity(0.55)), lineWidth: compactMode ? 1.8 : 3.0)
-            let ringCenter = pt(0.76, 0.78)
-            let ringR: CGFloat = compactMode ? 4.5 : 10
-            ctx.stroke(Path(ellipseIn: CGRect(x: ringCenter.x - ringR, y: ringCenter.y - ringR, width: ringR * 2, height: ringR * 2)), with: .color(SplitlineTheme.volt), lineWidth: compactMode ? 1.3 : 2.2)
-
-            // Parabolic ball flight synchronized with cycleProgress [0.32 -> 0.72]
-            let ballPos: CGPoint
-            if !showingMistake && cycleProgress > 0.30 && cycleProgress < 0.75 {
-                let t = (cycleProgress - 0.30) / 0.45
-                let handPt = pt(pose.frontHand.x + 0.03, pose.frontHand.y + 0.03)
-                let arcT = sin(t * .pi)
-                ballPos = CGPoint(
-                    x: handPt.x + (ringCenter.x - handPt.x) * CGFloat(arcT),
-                    y: handPt.y + (ringCenter.y - handPt.y) * CGFloat(arcT)
-                )
-            } else {
-                ballPos = pt(pose.frontHand.x + 0.04, pose.frontHand.y + 0.02)
-            }
-            let ballR: CGFloat = compactMode ? 3.5 : 8.5
-            ctx.fill(Path(ellipseIn: CGRect(x: ballPos.x - ballR, y: ballPos.y - ballR, width: ballR * 2, height: ballR * 2)), with: .color(propColor))
-
-        case .boxGobletSquat:
-            let origin = pt(0.24, 0.20)
-            let box = CGRect(x: origin.x, y: origin.y, width: w * 0.16, height: h * 0.20)
-            ctx.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(propColor.opacity(0.30)))
-            ctx.stroke(Path(roundedRect: box, cornerRadius: 3), with: .color(propColor), lineWidth: 1.5)
-            let handPt = pt(pose.frontHand.x, pose.frontHand.y)
-            ctx.fill(Path(roundedRect: CGRect(x: handPt.x - 5, y: handPt.y - 6, width: 10, height: 12), cornerRadius: 2), with: .color(SplitlineTheme.volt))
-
-        case .wallSitCrawl:
-            var wall = Path()
-            wall.move(to: pt(0.23, 0.02))
-            wall.addLine(to: pt(0.23, 0.80))
-            ctx.stroke(wall, with: .color(propColor.opacity(0.65)), lineWidth: compactMode ? 1.8 : 3.0)
-
-        case .plankCoreFlow:
+        default:
             break
-
-        case .gluteBridgePull:
-            let handPt = pt(pose.frontHand.x, pose.frontHand.y)
-            ctx.fill(Path(roundedRect: CGRect(x: handPt.x - (compactMode ? 4 : 7), y: handPt.y - (compactMode ? 2 : 4), width: compactMode ? 8 : 14, height: compactMode ? 4 : 8), cornerRadius: 2), with: .color(propColor))
-
-        case .cardioStepMarch:
-            let origin = pt(0.50, 0.12)
-            let stepPad = CGRect(x: origin.x, y: origin.y, width: w * 0.18, height: h * 0.12)
-            ctx.fill(Path(roundedRect: stepPad, cornerRadius: 3), with: .color(propColor.opacity(0.35)))
-            ctx.stroke(Path(roundedRect: stepPad, cornerRadius: 3), with: .color(propColor), lineWidth: 1.4)
         }
+    }
+
+    static func drawProps(
+        ctx: inout GraphicsContext,
+        pattern: MovementVisualArchetype,
+        propStyle: VariationPropStyle? = nil,
+        pose: DummyPose,
+        renderer: SideProfileDummyRenderer,
+        accent: Color,
+        cycleProgress: Double = 0.0,
+        compact: Bool
+    ) {
+        let resolvedProp = propStyle ?? EquipmentSwapEngine.defaultPropStyle(for: pattern, equipment: .officialHyrox)
+        drawBackgroundProps(
+            ctx: &ctx,
+            pattern: pattern,
+            propStyle: resolvedProp,
+            pose: pose,
+            renderer: renderer,
+            accent: accent,
+            cycleProgress: cycleProgress,
+            compact: compact
+        )
+        drawForegroundProps(
+            ctx: &ctx,
+            pattern: pattern,
+            propStyle: resolvedProp,
+            pose: pose,
+            renderer: renderer,
+            accent: accent,
+            cycleProgress: cycleProgress,
+            compact: compact
+        )
     }
 }

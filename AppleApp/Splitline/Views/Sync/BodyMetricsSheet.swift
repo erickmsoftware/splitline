@@ -18,6 +18,7 @@ struct BodyMetricsSheet: View {
     @State private var sleepHours: Double = 7.4
     @State private var sweatRate: SweatRateProfile = .moderate
     @State private var trainingMode: TrainingMode = .racePrep
+    @State private var biologicalSex: BiologicalSexReference = .unspecified
     @State private var thresholdPaceSec: Double = 248
     @State private var checkInNote: String = ""
     @State private var isSyncingHealth: Bool = false
@@ -35,6 +36,7 @@ struct BodyMetricsSheet: View {
         copy.sleepHoursBaseline = sleepHours
         copy.sweatRate = sweatRate
         copy.trainingMode = trainingMode
+        copy.biologicalSex = biologicalSex
         copy.threshold10kPaceSecPerKm = thresholdPaceSec
         return copy
     }
@@ -94,6 +96,7 @@ struct BodyMetricsSheet: View {
         sleepHours = p.sleepHoursBaseline
         sweatRate = p.sweatRate
         trainingMode = p.trainingMode
+        biologicalSex = p.biologicalSex
         thresholdPaceSec = p.threshold10kPaceSecPerKm
     }
 
@@ -109,6 +112,7 @@ struct BodyMetricsSheet: View {
         appState.profile.sleepHoursBaseline = sleepHours
         appState.profile.sweatRate = sweatRate
         appState.profile.trainingMode = trainingMode
+        appState.profile.biologicalSex = biologicalSex
         appState.profile.threshold10kPaceSecPerKm = thresholdPaceSec
 
         if recordHistory {
@@ -227,7 +231,21 @@ struct BodyMetricsSheet: View {
                         Text("\(ageYears) yrs (Tanaka max ~\(previewProfile.estimatedTanakaMaxHR) bpm)")
                             .font(SplitlineTheme.chronoDigits(12.5, weight: .bold))
                             .foregroundStyle(SplitlineTheme.chalk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
+                }
+
+                HairlineDivider()
+
+                VStack(alignment: .leading, spacing: 6) {
+                    MicroLabel("BIOLOGICAL SEX (CARDIO AGE NORMS)")
+                    Picker("Biological Sex", selection: $biologicalSex) {
+                        Text("Male").tag(BiologicalSexReference.male)
+                        Text("Female").tag(BiologicalSexReference.female)
+                        Text("Auto").tag(BiologicalSexReference.unspecified)
+                    }
+                    .pickerStyle(.segmented)
                 }
             }
         }

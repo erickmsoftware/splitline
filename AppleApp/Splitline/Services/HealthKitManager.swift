@@ -10,7 +10,7 @@ final class HealthKitManager {
 
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
     var isAuthorized: Bool = false
-    var statusLabel: String = HKHealthStore.isHealthDataAvailable() ? "Not Connected" : "Unavailable on Simulator"
+    var statusLabel: String = HKHealthStore.isHealthDataAvailable() ? "Not Connected" : "Unavailable on This Device"
     var latestHRV: Double?
     var latestRHR: Int?
     var hrvBaseline30d: Double?
@@ -21,6 +21,7 @@ final class HealthKitManager {
     var latestWeightKg: Double?
     var latestHeightCm: Double?
     var latestRespiratoryRate: Double?
+    var biologicalSex: BiologicalSexReference?
     var recentRunMinutes7d: Double = 0
     var recentStrengthMinutes7d: Double = 0
     var recentRunMinutesWeekToDate: Double = 0
@@ -38,20 +39,27 @@ final class HealthKitManager {
     func restoreAuthorizationState() {
         guard isAvailable else {
             isAuthorized = false
-            statusLabel = "Unavailable on Simulator"
+            statusLabel = "Unavailable on This Device"
             return
         }
-        let workoutAuth = store.authorizationStatus(for: .workoutType()) == .sharingAuthorized
+        let authStatus = store.authorizationStatus(for: .workoutType())
         let savedFlag = UserDefaults.standard.bool(forKey: Self.authFlagKey)
-        if workoutAuth || savedFlag {
+        if authStatus == .sharingAuthorized {
             isAuthorized = true
             statusLabel = "Connected · Apple Health"
+        } else if authStatus == .sharingDenied {
+            isAuthorized = false
+            UserDefaults.standard.set(false, forKey: Self.authFlagKey)
+            statusLabel = "Permissions Off in Apple Health"
+        } else if savedFlag {
+            isAuthorized = true
+            statusLabel = "Read Access Active · Apple Health"
         }
     }
 
     func requestAuthorizationAndRefresh(profile: AthleteProfile? = nil) async {
         guard isAvailable else {
-            statusLabel = "Simulator (Simulated Metrics)"
+            statusLabel = "Unavailable on This Device"
             return
         }
 
@@ -66,6 +74,7 @@ final class HealthKitManager {
         if let height = HKObjectType.quantityType(forIdentifier: .height) { readTypes.insert(height) }
         if let resp = HKObjectType.quantityType(forIdentifier: .respiratoryRate) { readTypes.insert(resp) }
         if let sleep = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) { readTypes.insert(sleep) }
+        if let sex = HKObjectType.characteristicType(forIdentifier: .biologicalSex) { readTypes.insert(sex) }
 
         let shareTypes: Set<HKSampleType> = [
             HKObjectType.workoutType()
@@ -73,12 +82,19 @@ final class HealthKitManager {
 
         do {
             try await store.requestAuthorization(toShare: shareTypes, read: readTypes)
-            UserDefaults.standard.set(true, forKey: Self.authFlagKey)
-            isAuthorized = true
-            statusLabel = store.authorizationStatus(for: .workoutType()) == .sharingAuthorized
-                ? "Connected · Apple Health"
-                : "Read Access Active · Apple Health"
-            await refreshRecentMetrics(profile: profile)
+            let authStatus = store.authorizationStatus(for: .workoutType())
+            if authStatus == .sharingDenied {
+                UserDefaults.standard.set(false, forKey: Self.authFlagKey)
+                isAuthorized = false
+                statusLabel = "Permissions Off in Apple Health"
+            } else {
+                UserDefaults.standard.set(true, forKey: Self.authFlagKey)
+                isAuthorized = true
+                statusLabel = authStatus == .sharingAuthorized
+                    ? "Connected · Apple Health"
+                    : "Read Access Active · Apple Health"
+                await refreshRecentMetrics(profile: profile)
+            }
         } catch {
             statusLabel = "Permission Declined"
         }
@@ -140,6 +156,14 @@ final class HealthKitManager {
         recentStrengthMinutes28d = strength28
 
         zoneMinutes7d = await hrZones7d
+
+        if let hkSex = try? store.biologicalSex().biologicalSex {
+            switch hkSex {
+            case .male: biologicalSex = .male
+            case .female: biologicalSex = .female
+            default: break
+            }
+        }
     }
 
     func saveHybridWorkout(session: RaceSession) async {

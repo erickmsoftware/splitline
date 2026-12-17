@@ -6,6 +6,7 @@ struct WatchActiveRaceView: View {
     @Bindable var controller: WatchSessionController
     @State private var selectedPage: Int = 0
     @State private var showDiscardConfirm: Bool = false
+    @State private var showFinishConfirm: Bool = false
     @State private var showStationGuide: Bool = false
 
     private let volt = Color(red: 0.839, green: 1.000, blue: 0.165)
@@ -38,7 +39,7 @@ struct WatchActiveRaceView: View {
                 paceAndZoneHUD(delta: delta)
                     .tag(1)
 
-                coachAndSplitsHUD(segElapsed: segElapsed, delta: delta)
+                coachAndSplitsHUD(at: timeline.date, segElapsed: segElapsed, delta: delta)
                     .tag(2)
 
                 controlsHUD
@@ -60,6 +61,12 @@ struct WatchActiveRaceView: View {
         .confirmationDialog("Discard Race?", isPresented: $showDiscardConfirm, titleVisibility: .visible) {
             Button("Discard Session", role: .destructive) {
                 controller.discardSession()
+            }
+            Button("Keep Going", role: .cancel) {}
+        }
+        .confirmationDialog("Finish & Save Workout?", isPresented: $showFinishConfirm, titleVisibility: .visible) {
+            Button("Save Completed Splits") {
+                controller.finishAndSaveSession()
             }
             Button("Keep Going", role: .cancel) {}
         }
@@ -233,17 +240,8 @@ struct WatchActiveRaceView: View {
         .padding(.horizontal, 6)
     }
 
-    private func coachAndSplitsHUD(segElapsed: TimeInterval, delta: TimeInterval) -> some View {
-        let seg = controller.currentSegment
-        let directive = LiveWatchCoachEngine.liveDirective(
-            segment: seg,
-            segmentElapsed: segElapsed,
-            cumulativeDelta: delta,
-            heartRate: controller.liveHeartRate,
-            driftSecPerKm: controller.currentDriftSecPerKm,
-            roxAlertSeconds: controller.roxAlertSeconds,
-            useMetric: controller.useMetricUnits
-        )
+    private func coachAndSplitsHUD(at now: Date, segElapsed: TimeInterval, delta: TimeInterval) -> some View {
+        let directive = controller.currentCoachingDirective(at: now, cumulativeDelta: delta)
         let toneTint = toneColor(directive.tone)
         let recent = Array(controller.completedSegments.suffix(3).reversed())
         let roxSum = controller.completedSegments.filter { $0.kind.isRoxzone }.reduce(0.0) { $0 + $1.actualDuration }
@@ -370,7 +368,7 @@ struct WatchActiveRaceView: View {
                 .disabled(controller.completedSegments.isEmpty)
 
                 Button {
-                    controller.finishAndSaveSession()
+                    showFinishConfirm = true
                 } label: {
                     Text("END & SAVE")
                         .font(.system(size: 11.5, weight: .bold))
@@ -446,11 +444,12 @@ struct WatchActiveRaceView: View {
     }
 
     private func hrZone(for bpm: Int) -> Int {
-        switch bpm {
-        case ..<120: 1
-        case 120..<140: 2
-        case 140..<160: 3
-        case 160..<175: 4
+        let z5 = controller.redlineThresholdBPM
+        return switch bpm {
+        case ..<(z5 - 55): 1
+        case (z5 - 55)..<(z5 - 35): 2
+        case (z5 - 35)..<(z5 - 15): 3
+        case (z5 - 15)..<z5: 4
         default: 5
         }
     }

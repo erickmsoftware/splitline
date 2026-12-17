@@ -39,7 +39,7 @@ class ModePickerView extends WatchUi.View {
         WatchLayout.drawFittedText(dc, cx, ySub, Graphics.FONT_XTINY, Graphics.FONT_XTINY, subBadge, Graphics.TEXT_JUSTIFY_CENTER, WatchLayout.safeChordWidth(w, h, ySub, 18));
 
         // Target finish time
-        var goalClock = WatchLayout.formatClock(_model.goalSeconds);
+        var goalClock = WatchLayout.formatClock(_model.getEffectiveGoalSeconds());
         dc.setColor(0xF2F4F8, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, (h * 0.34).toNumber(), Graphics.FONT_NUMBER_MILD, goalClock, Graphics.TEXT_JUSTIFY_CENTER);
 
@@ -138,14 +138,15 @@ class ModePickerDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onMenu() as Boolean {
+        var runLabel = _model.useMetric ? "1km" : "0.62mi";
         var menu = new WatchUi.Menu2({ :title => "Race Setup" });
         menu.addItem(new WatchUi.MenuItem("Station Coach", "8 Stations · Rules & Form", :station_coach, null));
         menu.addItem(new WatchUi.MenuItem("Live Coach", _model.coachEnabled ? "ON · Alerts & Cues" : "OFF · Silent", :toggle_coach, null));
         menu.addItem(new WatchUi.MenuItem("Units", _model.useMetric ? "Metric (km / kg)" : "Imperial (mi / lb)", :toggle_units, null));
-        menu.addItem(new WatchUi.MenuItem("Full Race", "8x1km + 8 Stations", :fmt_full, null));
-        menu.addItem(new WatchUi.MenuItem("Half Sim", "4x1km + 4 Stations", :fmt_half, null));
+        menu.addItem(new WatchUi.MenuItem("Full Race", "8x" + runLabel + " + 8 Stations", :fmt_full, null));
+        menu.addItem(new WatchUi.MenuItem("Half Sim", "4x" + runLabel + " + 4 Stations", :fmt_half, null));
         menu.addItem(new WatchUi.MenuItem("Doubles", "Partner Split Plan", :fmt_doubles, null));
-        menu.addItem(new WatchUi.MenuItem("Station + Run", "Station + 1km Blocks", :fmt_brick, null));
+        menu.addItem(new WatchUi.MenuItem("Station + Run", "Station + " + runLabel + " Blocks", :fmt_brick, null));
         menu.addItem(new WatchUi.MenuItem("Division", _model.getDivisionLabel(), :cycle_div, null));
         menu.addItem(new WatchUi.MenuItem("Goal +2 min", WatchLayout.formatClock(_model.goalSeconds), :goal_plus, null));
         menu.addItem(new WatchUi.MenuItem("Goal -2 min", WatchLayout.formatClock(_model.goalSeconds), :goal_minus, null));

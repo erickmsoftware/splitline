@@ -4,6 +4,7 @@ import SplitlineCore
 struct OnboardingFlowView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
 
     @State private var step: Int = 0
     @State private var isMovingForward: Bool = true
@@ -23,7 +24,7 @@ struct OnboardingFlowView: View {
     }
 
     private var effectiveGoalSeconds: Double {
-        if useSmartEstimator && appState.profile.experienceLevel.isBeginnerTier {
+        if useSmartEstimator {
             return currentEstimate.estimatedFinishSeconds
         }
         return goalSeconds
@@ -35,7 +36,7 @@ struct OnboardingFlowView: View {
             goalSeconds: effectiveGoalSeconds,
             division: appState.profile.division,
             format: .fullRace,
-            archetype: useSmartEstimator && appState.profile.experienceLevel.isBeginnerTier
+            archetype: useSmartEstimator
                 ? currentEstimate.recommendedArchetype
                 : appState.profile.archetype,
             useMetricUnits: appState.profile.useMetricUnits
@@ -88,12 +89,40 @@ struct OnboardingFlowView: View {
             HStack {
                 HStack(spacing: 8) {
                     Rectangle().fill(SplitlineTheme.volt).frame(width: 3, height: 14)
-                    Text("SPLITLINE SETUP")
+                    Text(L10n.t("SPLITLINE SETUP", locale: locale))
                         .font(.system(size: 12, weight: .heavy))
                         .tracking(1.6)
                         .foregroundStyle(SplitlineTheme.chalk)
                 }
                 Spacer()
+                Menu {
+                    ForEach(SplitlineLanguage.allCases) { lang in
+                        Button {
+                            appState.setAppLanguage(lang)
+                        } label: {
+                            HStack {
+                                Text("\(lang.flag) \(lang.displayName)")
+                                if appState.appLanguage == lang {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "globe")
+                            .font(.system(size: 10, weight: .bold))
+                        Text(appState.appLanguage.shortBadge)
+                            .font(SplitlineTheme.chronoDigits(10, weight: .bold))
+                    }
+                    .foregroundStyle(SplitlineTheme.cyan)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(SplitlineTheme.surface)
+                    .clipShape(Capsule())
+                    .overlay(Capsule().strokeBorder(SplitlineTheme.hairline, lineWidth: 0.75))
+                }
+
                 Text("0\(step + 1) / 04")
                     .font(SplitlineTheme.chronoDigits(12, weight: .bold))
                     .foregroundStyle(SplitlineTheme.volt)
@@ -126,9 +155,13 @@ struct OnboardingFlowView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 MicroLabel("STEP 01 · YOUR STARTING POINT", color: SplitlineTheme.volt)
-                Text("Pick your hybrid training vibe.")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+                Text(L10n.t("Pick your hybrid training vibe.", locale: locale))
                     .font(.title2.weight(.bold))
                     .foregroundStyle(SplitlineTheme.chalk)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.82)
             }
 
             VStack(spacing: 10) {
@@ -154,10 +187,12 @@ struct OnboardingFlowView: View {
 
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 6) {
-                                        Text(level.displayName)
+                                        Text(level.localizedDisplayName(locale: locale))
                                             .font(.subheadline.weight(.bold))
                                             .foregroundStyle(SplitlineTheme.chalk)
-                                        Text(level.badge)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.76)
+                                        Text(level.localizedBadge(locale: locale))
                                             .font(SplitlineTheme.chronoDigits(9, weight: .bold))
                                             .foregroundStyle(selected ? SplitlineTheme.volt : tint)
                                             .padding(.horizontal, 6)
@@ -165,9 +200,10 @@ struct OnboardingFlowView: View {
                                             .background(tint.opacity(0.14))
                                             .clipShape(RoundedRectangle(cornerRadius: 4))
                                             .lineLimit(1)
+                                            .minimumScaleFactor(0.76)
                                     }
 
-                                    Text(level.subtitle)
+                                    Text(level.localizedSubtitle(locale: locale))
                                         .font(.caption)
                                         .foregroundStyle(SplitlineTheme.slate)
                                         .lineLimit(2)
@@ -405,11 +441,13 @@ struct OnboardingFlowView: View {
 
     private func goalModePill(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
+            Text(L10n.t(title, locale: locale))
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(active ? SplitlineTheme.obsidian : SplitlineTheme.slate)
                 .lineLimit(1)
+                .minimumScaleFactor(0.76)
                 .frame(maxWidth: .infinity)
+                .padding(.horizontal, 6)
                 .padding(.vertical, 8)
                 .background(active ? SplitlineTheme.volt : SplitlineTheme.surfaceInset)
                 .clipShape(RoundedRectangle(cornerRadius: 7))
@@ -577,10 +615,19 @@ struct OnboardingFlowView: View {
                                     division: plan.division,
                                     useMetric: appState.profile.useMetricUnits
                                 )
+                                let activeSwap = (appState.profile.equipmentProfile == .officialHyrox && appState.profile.activeJointFlags.isEmpty)
+                                    ? nil
+                                    : EquipmentSwapEngine.swap(
+                                        for: tutorial.station,
+                                        equipment: appState.profile.equipmentProfile,
+                                        division: plan.division,
+                                        useMetric: appState.profile.useMetricUnits,
+                                        activeJoints: appState.profile.activeJointFlags
+                                    )
                                 StationHeroBannerCard(
                                     tutorial: tutorial,
                                     guide: guide,
-                                    swap: nil,
+                                    swap: activeSwap,
                                     isMastered: false,
                                     compactCarousel: true
                                 )
@@ -601,10 +648,14 @@ struct OnboardingFlowView: View {
     private func budgetColumn(_ label: String, _ value: String, _ tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             MicroLabel(label, color: tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
             Text(value)
                 .font(SplitlineTheme.chronoDigits(15, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(SplitlineTheme.chalk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -626,7 +677,7 @@ struct OnboardingFlowView: View {
                         step += 1
                     }
                 } else {
-                    if useSmartEstimator && appState.profile.experienceLevel.isBeginnerTier {
+                    if useSmartEstimator {
                         let est = currentEstimate
                         appState.profile.goalFinishSeconds = est.estimatedFinishSeconds
                         appState.profile.archetype = est.recommendedArchetype

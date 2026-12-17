@@ -410,18 +410,32 @@ public enum StarterOnRampEngine: Sendable {
     }
 
     public static func buildHabitSaverPlan(_ workout: HabitSaverWorkout, profile: AthleteProfile) -> RacePlan {
+        // Walk Reset & Living Room Hybrid are intentionally zero-equipment & already joint-adapted
+        guard workout.id == "habit-erg-express" else {
+            let total = workout.segments.reduce(0.0) { $0 + $1.targetDuration }
+            return RacePlan(
+                name: workout.title,
+                division: profile.division,
+                format: .compromisedIntervals,
+                archetype: profile.archetype,
+                goalSeconds: total,
+                segments: workout.segments,
+                category: .habitSaver
+            )
+        }
+        let cleanedJoints = profile.activeJointFlags.filter { $0 != .allGood }
         let adaptedSegments = workout.segments.map { seg in
             guard let station = seg.kind.stationValue else { return seg }
+            if profile.equipmentProfile == .officialHyrox && cleanedJoints.isEmpty {
+                return seg
+            }
             let swap = EquipmentSwapEngine.swap(
                 for: station,
                 equipment: profile.equipmentProfile,
                 division: profile.division,
                 useMetric: profile.useMetricUnits,
-                activeJoints: profile.activeJointFlags
+                activeJoints: cleanedJoints
             )
-            if profile.equipmentProfile == .officialHyrox && profile.activeJointFlags.isEmpty {
-                return seg
-            }
             return RaceSegmentPlan(
                 id: seg.id,
                 order: seg.order,
@@ -448,9 +462,32 @@ public enum StarterOnRampEngine: Sendable {
         if item.focusTag == "RUN-WALK" {
             let presets = runWalkPresets()
             let preset: GuidedRunWalkPreset = switch item.weekNumber {
-            case 5, 6: presets[0]
-            case 7: presets[1]
-            default: presets[2]
+            case 5:
+                GuidedRunWalkPreset(
+                    id: "rw-w5",
+                    title: item.title,
+                    subtitle: presets[0].subtitle,
+                    weekRange: "WEEK 5",
+                    jogSeconds: 60,
+                    walkSeconds: 120,
+                    rounds: 6,
+                    estimatedMinutes: item.estimatedMinutes
+                )
+            case 6:
+                GuidedRunWalkPreset(
+                    id: "rw-w6",
+                    title: item.title,
+                    subtitle: presets[0].subtitle,
+                    weekRange: "WEEK 6",
+                    jogSeconds: 90,
+                    walkSeconds: 90,
+                    rounds: 6,
+                    estimatedMinutes: item.estimatedMinutes
+                )
+            case 7:
+                presets[1]
+            default:
+                presets[2]
             }
             var plan = buildRunWalkPlan(preset: preset, profile: profile)
             plan.name = item.title
@@ -458,7 +495,7 @@ public enum StarterOnRampEngine: Sendable {
             return plan
         }
 
-        if let fmt = item.launchFormat, item.weekNumber >= 10 {
+        if let fmt = item.launchFormat, item.weekNumber >= 8 {
             let goal: TimeInterval = switch fmt {
             case .fullRace: profile.goalFinishSeconds
             case .doubles: max(3000, profile.goalFinishSeconds * 0.91)

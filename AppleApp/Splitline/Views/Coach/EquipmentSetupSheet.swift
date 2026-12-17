@@ -173,6 +173,7 @@ struct EquipmentSetupSheet: View {
                                 HStack(alignment: .center, spacing: 10) {
                                     VariationMiniDiagramBadge(
                                         pattern: swapped.movementPattern,
+                                        propStyle: swapped.propStyle,
                                         isJointModified: swapped.isJointModified
                                     )
 
@@ -212,7 +213,9 @@ struct EquipmentSetupSheet: View {
                             .buttonStyle(.plain)
 
                             if isExpanded {
-                                VariationFormVisualCard(swap: swapped, showCompactHeader: true)
+                                VariationFormVisualCard(swap: swapped, showCompactHeader: true) {
+                                    appState.speakVariationWalkthrough(swapped)
+                                }
                             }
                         }
                         .padding(12)

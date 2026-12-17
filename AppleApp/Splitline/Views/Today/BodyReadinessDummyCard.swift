@@ -4,6 +4,7 @@ import SwiftUI
 struct BodyReadinessDummyCard: View {
     @Environment(AppState.self) private var appState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
 
     @State private var selectedZone: DummyMuscleZone = .quads
     @State private var isPosterior: Bool = false
@@ -52,14 +53,14 @@ struct BodyReadinessDummyCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
 
-                HStack(alignment: .center, spacing: 12) {
+                HStack(alignment: .center, spacing: 10) {
                     FrontBodyMapDummyView(
                         muscleScores: scores,
                         activeJointFlags: appState.profile.activeJointFlags,
                         selectedZone: $selectedZone,
                         isPosterior: $isPosterior
                     )
-                    .frame(width: 144, height: 224)
+                    .frame(width: 132, height: 212)
                     .padding(6)
                     .background(SplitlineTheme.surfaceInset)
                     .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous))
@@ -68,24 +69,26 @@ struct BodyReadinessDummyCard: View {
                             .strokeBorder(SplitlineTheme.hairline, lineWidth: 0.75)
                     )
 
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 9) {
                         HStack(spacing: 6) {
                             StatusBadge(
                                 text: selectedScore >= 75 ? "FRESH" : (selectedScore >= 52 ? "LOADED" : "RECOVER"),
                                 tint: zoneTint,
                                 filled: true
                             )
-                            Spacer()
+                            Spacer(minLength: 2)
                             Text("\(selectedScore)%")
-                                .font(SplitlineTheme.chronoDigits(17, weight: .bold))
+                                .font(SplitlineTheme.chronoDigits(16, weight: .bold))
                                 .foregroundStyle(zoneTint)
                                 .contentTransition(.numericText())
+                                .lineLimit(1)
                         }
 
-                        Text(selectedZone.displayName)
+                        Text(selectedZone.localizedName(locale: locale))
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(SplitlineTheme.chalk)
                             .lineLimit(2)
+                            .minimumScaleFactor(0.8)
 
                         PrecisionLoadBar(
                             label: "FRESHNESS",
@@ -103,6 +106,8 @@ struct BodyReadinessDummyCard: View {
                                 Text(code)
                                     .font(SplitlineTheme.chronoDigits(9, weight: .bold))
                                     .foregroundStyle(SplitlineTheme.ember)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 2)
                                     .background(SplitlineTheme.ember.opacity(0.14))
@@ -116,12 +121,13 @@ struct BodyReadinessDummyCard: View {
                             HStack(spacing: 5) {
                                 Image(systemName: activeJoints.isEmpty ? "shield" : "shield.lefthalf.filled")
                                     .font(.system(size: 10, weight: .bold))
-                                Text(activeJoints.isEmpty ? "Joint Shield" : "\(activeJoints.count) Shield Active")
+                                Text(activeJoints.isEmpty ? L10n.t("Joint Shield", locale: locale) : "\(activeJoints.count) \(L10n.t("Joint Shield", locale: locale))")
                                     .font(SplitlineTheme.chronoDigits(10, weight: .bold))
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                             }
                             .foregroundStyle(activeJoints.isEmpty ? SplitlineTheme.cyan : SplitlineTheme.amber)
-                            .padding(.horizontal, 9)
+                            .padding(.horizontal, 8)
                             .padding(.vertical, 6)
                             .frame(maxWidth: .infinity)
                             .background((activeJoints.isEmpty ? SplitlineTheme.cyan : SplitlineTheme.amber).opacity(0.13))
@@ -146,7 +152,7 @@ struct BodyReadinessDummyCard: View {
 
     private func flipChip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
+            Text(L10n.t(title, locale: locale))
                 .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
                 .foregroundStyle(active ? SplitlineTheme.obsidian : SplitlineTheme.slate)
                 .padding(.horizontal, 8)
@@ -160,7 +166,7 @@ struct BodyReadinessDummyCard: View {
     private func legendDot(_ title: String, color: Color) -> some View {
         HStack(spacing: 4) {
             Circle().fill(color).frame(width: 6, height: 6)
-            Text(title)
+            Text(L10n.t(title, locale: locale))
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(SplitlineTheme.slate)
         }

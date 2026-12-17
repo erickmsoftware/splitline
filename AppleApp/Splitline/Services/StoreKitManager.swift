@@ -9,6 +9,7 @@ final class StoreKitManager {
     static let monthlyProductID = "com.erickmurillo.splitline.pro.monthly"
 
     var products: [Product] = []
+    var eligibleIntroProductIDs: Set<String> = []
     var isProUnlocked: Bool = false
     var activeProductID: String?
     var isLoading: Bool = false
@@ -43,6 +44,13 @@ final class StoreKitManager {
         do {
             let loaded = try await Product.products(for: [Self.annualProductID, Self.monthlyProductID])
             products = loaded.sorted { $0.price > $1.price }
+            var eligible: Set<String> = []
+            for product in products {
+                if let sub = product.subscription, await sub.isEligibleForIntroOffer {
+                    eligible.insert(product.id)
+                }
+            }
+            eligibleIntroProductIDs = eligible
         } catch {
             statusMessage = "StoreKit catalog unavailable offline"
         }

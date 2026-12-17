@@ -5,8 +5,10 @@ import UniformTypeIdentifiers
 
 struct LogsView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.locale) private var locale
     @State private var selectedFilter: RaceFormat? = nil
     @State private var showingFITImporter = false
+    @State private var sessionPendingDelete: RaceSession?
 
     private var filteredSessions: [RaceSession] {
         guard let selectedFilter else { return appState.sessions }
@@ -16,7 +18,7 @@ struct LogsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 16) {
                     filterChips
 
                     prBoardBanner
@@ -27,11 +29,21 @@ struct LogsView: View {
 
                     if filteredSessions.isEmpty {
                         ChronoPanel {
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 10) {
                                 MicroLabel("NO RECORDED SESSIONS")
-                                Text("Run a workout on iPhone/Watch or import a Garmin .FIT file to see how your pace holds up across runs and transitions.")
+                                Text(L10n.t("Run a workout on iPhone/Watch or import a Garmin .FIT file to see how your pace holds up across runs and transitions.", locale: locale))
                                     .font(.subheadline)
                                     .foregroundStyle(SplitlineTheme.slate)
+
+                                if selectedFilter != nil {
+                                    HardwareGhostButton(title: L10n.t("Show All Workouts", locale: locale), systemImage: "line.3.horizontal.decrease.circle", tint: SplitlineTheme.cyan) {
+                                        selectedFilter = nil
+                                    }
+                                } else {
+                                    HardwareVoltButton(title: L10n.t("Log First Workout", locale: locale), systemImage: "plus") {
+                                        appState.showingLogRace = true
+                                    }
+                                }
                             }
                         }
                     } else {
@@ -45,8 +57,8 @@ struct LogsView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .contextMenu {
-                                        Button("Delete Session", role: .destructive) {
-                                            appState.deleteSession(id: session.id)
+                                        Button(L10n.t("Delete Session", locale: locale), role: .destructive) {
+                                            sessionPendingDelete = session
                                         }
                                     }
 
@@ -63,12 +75,12 @@ struct LogsView: View {
                 .padding(.vertical, 12)
             }
             .background(SplitlineTheme.obsidian.ignoresSafeArea())
-            .navigationTitle("Workouts & Splits")
+            .navigationTitle(L10n.t("Workouts & Splits", locale: locale))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if appState.sessions.count >= 2 {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Compare") {
+                        Button(L10n.t("Compare", locale: locale)) {
                             appState.showingComparison = true
                         }
                         .font(.caption.weight(.bold))
@@ -86,6 +98,7 @@ struct LogsView: View {
                         Image(systemName: "mic.fill")
                     }
                     .foregroundStyle(SplitlineTheme.cyan)
+                    .accessibilityLabel("Voice Log Workout")
 
                     Button {
                         showingFITImporter = true
@@ -93,6 +106,7 @@ struct LogsView: View {
                         Image(systemName: "square.and.arrow.down")
                     }
                     .foregroundStyle(SplitlineTheme.cyan)
+                    .accessibilityLabel("Import Garmin FIT File")
 
                     Button {
                         if appState.canLogAdditionalSession {
@@ -101,10 +115,28 @@ struct LogsView: View {
                             appState.showingPaywall = true
                         }
                     } label: {
-                        Label("Log", systemImage: "plus")
+                        Label(L10n.t("Log", locale: locale), systemImage: "plus")
                             .font(.caption.weight(.bold))
                     }
                     .foregroundStyle(SplitlineTheme.volt)
+                }
+            }
+            .confirmationDialog(
+                L10n.t("Delete Session?", locale: locale),
+                isPresented: Binding(
+                    get: { sessionPendingDelete != nil },
+                    set: { if !$0 { sessionPendingDelete = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let target = sessionPendingDelete {
+                    Button(L10n.t("Delete Session", locale: locale), role: .destructive) {
+                        sessionPendingDelete = nil
+                        appState.deleteSession(id: target.id)
+                    }
+                }
+                Button(L10n.t("Cancel", locale: locale), role: .cancel) {
+                    sessionPendingDelete = nil
                 }
             }
             .fileImporter(
@@ -258,17 +290,9 @@ struct LogsView: View {
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    Text(session.source.badgeText)
+                    Text("\(session.source.badgeText) · \(session.division.shortCode)")
                         .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
                         .foregroundStyle(SplitlineTheme.cyan)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(SplitlineTheme.cyan.opacity(0.14))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-
-                    Text(session.division.shortCode)
-                        .font(SplitlineTheme.chronoDigits(9.5, weight: .bold))
-                        .foregroundStyle(SplitlineTheme.slate)
 
                     if session.id == fastestFullRaceID {
                         Text("PR")
@@ -290,20 +314,25 @@ struct LogsView: View {
                 Text(session.title)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(SplitlineTheme.chalk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
 
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Text(session.date.formatted(date: .abbreviated, time: .omitted))
+                        .lineLimit(1)
                     Text("·")
                     let paceFactor = appState.profile.useMetricUnits ? 1.0 : 1.60934
                     let paceUnit = appState.profile.useMetricUnits ? "km" : "mi"
                     Text("PACE DROP +\(Int((drift.averageDriftSecPerKm * paceFactor).rounded()))s/\(paceUnit)")
                         .foregroundStyle(drift.averageDriftSecPerKm > 12 ? SplitlineTheme.ember : SplitlineTheme.mint)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
                 }
                 .font(.caption)
                 .foregroundStyle(SplitlineTheme.slate)
             }
 
-            Spacer()
+            Spacer(minLength: 4)
 
             VStack(alignment: .trailing, spacing: 5) {
                 Text(SplitlineFormatters.formatClock(session.totalDuration, alwaysIncludeHours: session.totalDuration >= 3600))
@@ -312,6 +341,7 @@ struct LogsView: View {
                     .foregroundStyle(SplitlineTheme.chalk)
                 DeltaPill(seconds: session.totalDelta)
             }
+            .fixedSize(horizontal: true, vertical: false)
 
             Image(systemName: "chevron.right")
                 .font(.caption2.weight(.bold))

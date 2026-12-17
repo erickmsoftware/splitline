@@ -7,6 +7,7 @@ struct ChronoPanel<Content: View>: View {
     var elevated: Bool = false
     var padding: CGFloat = 16
     var cornerRadius: CGFloat = SplitlineTheme.Radius.lg
+    var accentBorder: Color? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -20,8 +21,8 @@ struct ChronoPanel<Content: View>: View {
                     .strokeBorder(
                         LinearGradient(
                             colors: [
-                                Color.white.opacity(elevated ? 0.20 : 0.12),
-                                Color.white.opacity(0.03)
+                                accentBorder?.opacity(0.45) ?? Color.white.opacity(elevated ? 0.22 : 0.13),
+                                accentBorder?.opacity(0.12) ?? Color.white.opacity(0.03)
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -29,20 +30,22 @@ struct ChronoPanel<Content: View>: View {
                         lineWidth: 0.75
                     )
             )
+            .shadow(color: .black.opacity(elevated ? 0.34 : 0.16), radius: elevated ? 12 : 6, y: elevated ? 4 : 2)
     }
 }
 
 struct StatusBadge: View {
+    @Environment(\.locale) private var locale
     let text: String
     var tint: Color = SplitlineTheme.volt
     var filled: Bool = false
 
     var body: some View {
-        Text(text.uppercased())
+        Text(L10n.t(text, locale: locale).uppercased())
             .font(SplitlineTheme.chronoDigits(10, weight: .bold))
             .tracking(0.6)
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(0.75)
             .foregroundStyle(filled ? SplitlineTheme.obsidian : tint)
             .padding(.horizontal, 7)
             .padding(.vertical, 3.5)
@@ -56,6 +59,7 @@ struct StatusBadge: View {
 }
 
 struct MetricWell: View {
+    @Environment(\.locale) private var locale
     let label: String
     let value: String
     var detail: String? = nil
@@ -65,19 +69,19 @@ struct MetricWell: View {
         VStack(alignment: .leading, spacing: 3) {
             MicroLabel(label)
                 .lineLimit(1)
-                .minimumScaleFactor(0.78)
-            Text(value)
+                .minimumScaleFactor(0.75)
+            Text(L10n.t(value, locale: locale))
                 .font(SplitlineTheme.chronoDigits(17, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(accent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             if let detail, !detail.isEmpty {
-                Text(detail)
+                Text(L10n.t(detail, locale: locale))
                     .font(.caption2)
                     .foregroundStyle(SplitlineTheme.slate)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.78)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -110,6 +114,7 @@ struct HairlineDivider: View {
 }
 
 struct MicroLabel: View {
+    @Environment(\.locale) private var locale
     let text: String
     var color: Color = SplitlineTheme.slate
 
@@ -119,7 +124,7 @@ struct MicroLabel: View {
     }
 
     var body: some View {
-        Text(text.uppercased())
+        Text(L10n.t(text, locale: locale).uppercased())
             .font(SplitlineTheme.microHeader(10.5))
             .tracking(1.4)
             .foregroundStyle(color)
@@ -228,6 +233,7 @@ struct PrecisionLoadBar: View {
 }
 
 struct HardwareVoltButton: View {
+    @Environment(\.locale) private var locale
     let title: String
     var systemImage: String? = nil
     let action: () -> Void
@@ -243,18 +249,29 @@ struct HardwareVoltButton: View {
                     Image(systemName: systemImage)
                         .font(.system(size: 13, weight: .bold))
                 }
-                Text(title.uppercased())
+                Text(L10n.t(title, locale: locale).uppercased())
                     .font(.system(size: 13, weight: .bold))
                     .tracking(1.0)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.76)
+                    .minimumScaleFactor(0.75)
             }
             .foregroundStyle(SplitlineTheme.obsidian)
             .frame(maxWidth: .infinity, minHeight: 18)
             .padding(.horizontal, 10)
             .padding(.vertical, 13)
-            .background(SplitlineTheme.volt)
+            .background(
+                LinearGradient(
+                    colors: [SplitlineTheme.volt, Color(red: 0.76, green: 0.94, blue: 0.11)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
             .clipShape(RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: SplitlineTheme.Radius.md, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.32), lineWidth: 0.6)
+            )
+            .shadow(color: SplitlineTheme.volt.opacity(0.22), radius: 8, y: 3)
         }
         .buttonStyle(ChronoPressStyle())
         .sensoryFeedback(.impact(weight: .light), trigger: tapCount)
@@ -262,6 +279,7 @@ struct HardwareVoltButton: View {
 }
 
 struct HardwareGhostButton: View {
+    @Environment(\.locale) private var locale
     let title: String
     var systemImage: String? = nil
     var tint: Color = SplitlineTheme.chalk
@@ -278,7 +296,7 @@ struct HardwareGhostButton: View {
                     Image(systemName: systemImage)
                         .font(.system(size: 12, weight: .semibold))
                 }
-                Text(title.uppercased())
+                Text(L10n.t(title, locale: locale).uppercased())
                     .font(.system(size: 12, weight: .semibold))
                     .tracking(0.8)
                     .lineLimit(1)

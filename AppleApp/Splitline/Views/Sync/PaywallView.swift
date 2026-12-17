@@ -4,6 +4,7 @@ import SwiftUI
 struct PaywallView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
 
     @State private var selectedProductID: String = StoreKitManager.annualProductID
     @State private var showingManageSubscriptions = false
@@ -16,6 +17,7 @@ struct PaywallView: View {
                     featureMatrix
                     if appState.storeKit.effectiveProAccess {
                         proActiveCard
+                        legalLinksRow
                     } else {
                         pricingOptions
                         ctaBlock
@@ -30,7 +32,7 @@ struct PaywallView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Close") { dismiss() }
+                    Button(L10n.t("Close", locale: locale)) { dismiss() }
                         .foregroundStyle(SplitlineTheme.slate)
                 }
             }
@@ -51,16 +53,16 @@ struct PaywallView: View {
                     Spacer()
                     StatusBadge(text: "PRO ACTIVE", tint: SplitlineTheme.mint, filled: true)
                 }
-                Text("All Watch Pacing Sync, Station Benchmarks, Voice Logging & Recovery Diagnostics are unlocked.")
+                Text(L10n.t("All Watch Pacing Sync, Station Benchmarks, Voice Logging & Recovery Diagnostics are unlocked.", locale: locale))
                     .font(.caption)
                     .foregroundStyle(SplitlineTheme.chalk)
                     .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 10) {
-                    HardwareGhostButton(title: "Manage Plan", systemImage: "gearshape", tint: SplitlineTheme.cyan) {
+                    HardwareGhostButton(title: L10n.t("Manage Plan", locale: locale), systemImage: "gearshape", tint: SplitlineTheme.cyan) {
                         showingManageSubscriptions = true
                     }
-                    HardwareVoltButton(title: "Done") {
+                    HardwareVoltButton(title: L10n.t("Done", locale: locale)) {
                         dismiss()
                     }
                 }
@@ -71,10 +73,10 @@ struct PaywallView: View {
     private var headerBlock: some View {
         VStack(alignment: .leading, spacing: 8) {
             MicroLabel("SPLITLINE PRO", color: SplitlineTheme.volt)
-            Text("Race-day execution across Apple Watch & Garmin.")
+            Text(L10n.t("Race-day execution across Apple Watch & Garmin.", locale: locale))
                 .font(.title2.weight(.bold))
                 .foregroundStyle(SplitlineTheme.chalk)
-            Text("Everything you need to cut Roxzone waste, pace compromised runs accurately, and unify Garmin + Apple telemetry.")
+            Text(L10n.t("Everything you need to cut Roxzone waste, pace compromised runs accurately, and unify Garmin + Apple telemetry.", locale: locale))
                 .font(.subheadline)
                 .foregroundStyle(SplitlineTheme.slate)
         }
@@ -101,10 +103,10 @@ struct PaywallView: View {
                 .foregroundStyle(SplitlineTheme.volt)
                 .padding(.top, 3)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(L10n.t(title, locale: locale))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(SplitlineTheme.chalk)
-                Text(detail)
+                Text(L10n.t(detail, locale: locale))
                     .font(.caption)
                     .foregroundStyle(SplitlineTheme.slate)
             }
@@ -112,7 +114,8 @@ struct PaywallView: View {
     }
 
     private func freeTrialLabel(for product: Product) -> String? {
-        guard let offer = product.subscription?.introductoryOffer,
+        guard appState.storeKit.eligibleIntroProductIDs.contains(product.id),
+              let offer = product.subscription?.introductoryOffer,
               offer.paymentMode == .freeTrial
         else {
             return nil
@@ -135,33 +138,45 @@ struct PaywallView: View {
     private var pricingOptions: some View {
         VStack(spacing: 10) {
             if appState.storeKit.products.isEmpty {
-                planTile(
-                    id: StoreKitManager.annualProductID,
-                    title: "Annual Pro",
-                    price: "$79.99 / year",
-                    badge: "7-DAY FREE TRIAL · BEST VALUE"
-                )
-                planTile(
-                    id: StoreKitManager.monthlyProductID,
-                    title: "Monthly Pro",
-                    price: "$12.99 / month",
-                    badge: "FLEXIBLE"
-                )
+                ChronoPanel {
+                    VStack(spacing: 12) {
+                        if appState.storeKit.isLoading {
+                            ProgressView()
+                                .tint(SplitlineTheme.volt)
+                            Text(L10n.t("Loading App Store plans…", locale: locale))
+                                .font(.caption)
+                                .foregroundStyle(SplitlineTheme.slate)
+                        } else {
+                            Image(systemName: "icloud.slash")
+                                .font(.title3)
+                                .foregroundStyle(SplitlineTheme.amber)
+                            Text(L10n.t("App Store pricing unavailable", locale: locale))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(SplitlineTheme.chalk)
+                            HardwareGhostButton(title: L10n.t("Retry Loading Plans", locale: locale), systemImage: "arrow.clockwise", tint: SplitlineTheme.cyan) {
+                                Task { await appState.storeKit.loadProducts() }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
             } else {
                 ForEach(appState.storeKit.products, id: \.id) { product in
                     let isAnnual = product.id == StoreKitManager.annualProductID
                     let trial = freeTrialLabel(for: product)
                     let badge = if let trial {
-                        "\(trial.uppercased()) · BEST VALUE"
+                        "\(trial.uppercased()) · \(L10n.t("BEST VALUE", locale: locale))"
                     } else if isAnnual {
-                        "ANNUAL · BEST VALUE"
+                        L10n.t("ANNUAL · BEST VALUE", locale: locale)
                     } else {
-                        "MONTHLY"
+                        L10n.t("MONTHLY", locale: locale)
                     }
+                    let unit = isAnnual ? L10n.t("/ year", locale: locale) : L10n.t("/ month", locale: locale)
                     planTile(
                         id: product.id,
                         title: product.displayName,
-                        price: product.displayPrice + (isAnnual ? " / year" : " / month"),
+                        price: "\(product.displayPrice) \(unit)",
                         badge: badge
                     )
                 }
@@ -204,17 +219,18 @@ struct PaywallView: View {
     }
 
     private var subscriptionDisclosureText: String {
-        let isAnnual = selectedProductID == StoreKitManager.annualProductID
-        let priceText = selectedProduct.map { "\($0.displayPrice)/\(isAnnual ? "year" : "month")" }
-            ?? (isAnnual ? "$79.99/year" : "$12.99/month")
-        let title = selectedProduct?.displayName ?? (isAnnual ? "Splitline Pro Annual" : "Splitline Pro Monthly")
+        guard let product = selectedProduct else {
+            return L10n.t("Subscriptions renew automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple Account Settings.", locale: locale)
+        }
+        let isAnnual = product.id == StoreKitManager.annualProductID
+        let periodUnit = isAnnual ? L10n.t("/ year", locale: locale) : L10n.t("/ month", locale: locale)
+        let priceText = "\(product.displayPrice) \(periodUnit)"
+        let title = product.displayName
 
-        if let product = selectedProduct, let trial = freeTrialLabel(for: product) {
-            return "\(title): \(trial.lowercased()), then \(priceText). Renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple Account Settings."
-        } else if appState.storeKit.products.isEmpty && isAnnual {
-            return "\(title): 7-day free trial (where eligible), then \(priceText). Renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple Account Settings."
+        if let trial = freeTrialLabel(for: product) {
+            return "\(title): \(trial.lowercased()), then \(priceText). \(L10n.t("Renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple Account Settings.", locale: locale))"
         } else {
-            return "\(title): \(priceText). Payment is charged to your Apple Account at confirmation of purchase and renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple Account Settings."
+            return "\(title): \(priceText). \(L10n.t("Payment is charged to your Apple Account at confirmation of purchase and renews automatically unless cancelled at least 24 hours before the end of the current period. Manage or cancel anytime in Apple Account Settings.", locale: locale))"
         }
     }
 
@@ -222,15 +238,17 @@ struct PaywallView: View {
         VStack(spacing: 10) {
             let ctaTitle: String = {
                 if appState.storeKit.isLoading {
-                    return "Processing..."
+                    return L10n.t("Processing...", locale: locale)
                 }
                 if let product = selectedProduct {
                     if let trial = freeTrialLabel(for: product) {
-                        return "Start \(trial)"
+                        return "\(L10n.t("Start", locale: locale)) \(trial)"
                     }
-                    return product.id == StoreKitManager.annualProductID ? "Subscribe Annual" : "Subscribe Monthly"
+                    return product.id == StoreKitManager.annualProductID
+                        ? L10n.t("Subscribe Annual", locale: locale)
+                        : L10n.t("Subscribe Monthly", locale: locale)
                 }
-                return selectedProductID == StoreKitManager.annualProductID ? "Start 7-Day Free Trial" : "Subscribe Monthly"
+                return L10n.t("Retry Loading Plans", locale: locale)
             }()
             HardwareVoltButton(title: ctaTitle) {
                 Task {
@@ -242,8 +260,9 @@ struct PaywallView: View {
                     }
                 }
             }
+            .disabled(appState.storeKit.isLoading)
 
-            Button("Restore Purchases") {
+            Button(L10n.t("Restore Purchases", locale: locale)) {
                 Task {
                     await appState.storeKit.restorePurchases()
                     if appState.storeKit.effectiveProAccess { dismiss() }
@@ -251,6 +270,7 @@ struct PaywallView: View {
             }
             .font(.footnote.weight(.semibold))
             .foregroundStyle(SplitlineTheme.slate)
+            .disabled(appState.storeKit.isLoading)
 
             if !appState.storeKit.statusMessage.isEmpty {
                 Text(appState.storeKit.statusMessage)
@@ -264,17 +284,21 @@ struct PaywallView: View {
                 .foregroundStyle(SplitlineTheme.slate)
                 .padding(.top, 4)
 
-            HStack(spacing: 16) {
-                if let termsURL = URL(string: "https://erickmsoftware.github.io/splitline/terms.html") {
-                    Link("Terms of Use", destination: termsURL)
-                }
-                if let privacyURL = URL(string: "https://erickmsoftware.github.io/splitline/privacy.html") {
-                    Link("Privacy Policy", destination: privacyURL)
-                }
-            }
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(SplitlineTheme.cyan)
+            legalLinksRow
         }
+    }
+
+    private var legalLinksRow: some View {
+        HStack(spacing: 16) {
+            if let termsURL = URL(string: "https://erickmsoftware.github.io/splitline/terms.html") {
+                Link(L10n.t("Terms of Use", locale: locale), destination: termsURL)
+            }
+            if let privacyURL = URL(string: "https://erickmsoftware.github.io/splitline/privacy.html") {
+                Link(L10n.t("Privacy Policy", locale: locale), destination: privacyURL)
+            }
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(SplitlineTheme.cyan)
     }
 
     #if DEBUG

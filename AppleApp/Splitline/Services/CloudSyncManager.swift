@@ -69,6 +69,12 @@ final class CloudSyncManager {
         }
     }
 
+    func pushStateImmediately(_ state: PersistedState) {
+        debouncePushTask?.cancel()
+        debouncePushTask = nil
+        writeStateToCloud(state)
+    }
+
     private func writeStateToCloud(_ state: PersistedState) {
         var compactState = state
         let encoder = JSONEncoder()
