@@ -354,6 +354,19 @@ final class AppState {
                     for: profile.division,
                     useMetric: profile.useMetricUnits
                 ).first(where: { $0.station == .sledPush })
+            case "variation":
+                selectedTab = .coach
+                selectedTutorialEquipment = .homeDumbbells
+                selectedTutorial = BeginnerAcademyEngine.stationTutorials(
+                    for: profile.division,
+                    useMetric: profile.useMetricUnits
+                ).first(where: { $0.station == .sledPush })
+            case "longevity":
+                selectedTab = .today
+                showingLongevityHub = true
+            case "voicestudio":
+                selectedTab = .settings
+                showingVoiceStudio = true
             case "glossary":
                 selectedTab = .today
                 showingGlossary = true

@@ -21,6 +21,11 @@ Usage: ./scripts/release_apple.sh [--archive-only | --upload]
 Options:
   --archive-only   Build a Release archive at /tmp/splitline-release/Splitline.xcarchive (default).
   --upload         Archive and upload directly to App Store Connect / TestFlight.
+
+Environment (optional for unattended App Store Connect API uploads):
+  ASC_KEY_PATH     Path to AuthKey_<KEY_ID>.p8 file
+  ASC_KEY_ID       App Store Connect API Key ID
+  ASC_ISSUER_ID    App Store Connect API Issuer ID
 EOF
       exit 0
       ;;
@@ -64,10 +69,19 @@ echo "==> Archived Splitline version ${VERSION} (${BUILD}) at $ARCHIVE_PATH"
 
 if [[ "$MODE" == "upload" ]]; then
   echo "==> Uploading archive to App Store Connect..."
+  AUTH_ARGS=()
+  if [[ -n "${ASC_KEY_PATH:-}" && -n "${ASC_KEY_ID:-}" && -n "${ASC_ISSUER_ID:-}" ]]; then
+    AUTH_ARGS+=(
+      -authenticationKeyPath "$ASC_KEY_PATH"
+      -authenticationKeyID "$ASC_KEY_ID"
+      -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+    )
+  fi
   xcodebuild \
     -exportArchive \
     -archivePath "$ARCHIVE_PATH" \
     -exportOptionsPlist "$EXPORT_PLIST" \
     -exportPath "$EXPORT_DIR" \
-    -allowProvisioningUpdates
+    -allowProvisioningUpdates \
+    "${AUTH_ARGS[@]}"
 fi

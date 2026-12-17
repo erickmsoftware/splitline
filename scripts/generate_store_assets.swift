@@ -351,7 +351,7 @@ func renderGarminBanner(root: URL, chrono: NSBitmapImageRep, pace: NSBitmapImage
         drawText("24-Stage Hybrid\nRace Computer.", at: CGPoint(x: 72, y: H - 188), font: .systemFont(ofSize: 64, weight: .heavy), color: Palette.chalk, tracking: -1.0, align: .left, maxWidth: 580)
         drawText("Physical LAP-button splits, Roxzone alerts, and real-time Compromised Run Drift.", at: CGPoint(x: 72, y: H - 388), font: .systemFont(ofSize: 25, weight: .medium), color: Palette.slate, align: .left, maxWidth: 520)
 
-        let tags = ["FULL RACE", "HALF SIM", "FIT CONTRIBUTOR", "22 AMOLED WATCHES"]
+        let tags = ["FULL RACE", "HALF SIM", "FIT CONTRIBUTOR", "64 GARMIN WATCHES"]
         var tx: CGFloat = 72
         for tag in tags {
             let tagW = CGFloat(tag.count) * 10.5 + 24
@@ -405,49 +405,49 @@ let rootURL = scriptURL.deletingLastPathComponent().deletingLastPathComponent()
 let slides: [SlideSpec] = [
     SlideSpec(
         filename: "01_command_deck.png",
-        eyebrow: "HYBRID RACE OS",
-        headline: "Built for Apple Watch & Garmin.",
-        subline: "7-day aerobic vs. muscular load balance and race-week readiness in one instrument.",
+        eyebrow: "HYBRID RACE OS · V2.2",
+        headline: "Train smarter. Race sharper.",
+        subline: "Anatomical readiness, aerobic-vs-strength load, and adaptive workouts across Apple Watch & Garmin.",
         screenshotFile: "02_today.png",
         accent: Palette.volt
     ),
     SlideSpec(
         filename: "02_pacing_architect.png",
-        eyebrow: "24-STAGE PACING",
-        headline: "Model real compromised run drift.",
-        subline: "Division-accurate station weights with automatic split rebalancing across all 24 stages.",
-        screenshotFile: "03_race_plan.png",
-        accent: Palette.cyan
+        eyebrow: "22 ANIMATED VARIATIONS",
+        headline: "Train anywhere. Protect every joint.",
+        subline: "Equipment-accurate dummy demos, setup checklists & spoken form cues for any gym, home, or park.",
+        screenshotFile: "05_variation_demo.png",
+        accent: Palette.mint
     ),
     SlideSpec(
         filename: "03_live_hud.png",
-        eyebrow: "RACE-DAY CHRONO",
-        headline: "Zero-clutter HUD & Dynamic Island.",
-        subline: "Tabular monospaced timing, live target deltas, and instant Undo Split safety.",
+        eyebrow: "NATURAL VOICE COACH",
+        headline: "Hands-free 300m shock-reset pacing.",
+        subline: "On-device neural coaching voices that duck music, guide compromised runs & sync Dynamic Island.",
         screenshotFile: "04_live_hud.png",
         accent: Palette.volt
     ),
     SlideSpec(
         filename: "04_drift_analytics.png",
-        eyebrow: "DRIFT DIAGNOSTICS",
-        headline: "Pinpoint stations causing late fade.",
-        subline: "Quantify post-sled & post-lunge run decay and get concrete time-recovery prescriptions.",
-        screenshotFile: "06_race_detail.png",
-        accent: Palette.ember
+        eyebrow: "24-STAGE PACING",
+        headline: "Model real compromised run drift.",
+        subline: "Division-accurate station specs with automatic split rebalancing across all 24 stages.",
+        screenshotFile: "03_race_plan.png",
+        accent: Palette.cyan
     ),
     SlideSpec(
         filename: "05_head_to_head.png",
-        eyebrow: "HEAD-TO-HEAD",
-        headline: "Compare races stage by stage.",
-        subline: "Overlay Run 1–8 curves and isolate exact seconds saved across Runs, Stations & Roxzone.",
-        screenshotFile: "07_race_compare.png",
-        accent: Palette.mint
+        eyebrow: "FIRST-PRINCIPLES LONGEVITY",
+        headline: "Track Cardio Age & decades-out reserve.",
+        subline: "FRIEND-normed VO2 Max trajectories, grip strength resilience, and post-race drift diagnostics.",
+        screenshotFile: "06_longevity.png",
+        accent: Palette.ember
     ),
     SlideSpec(
         filename: "06_dual_watch.png",
-        eyebrow: "ZERO WALLED GARDEN",
-        headline: "Apple Watch + Garmin .FIT unified.",
-        subline: "Sync watchOS via WatchConnectivity and parse or export binary Garmin .FIT files locally.",
+        eyebrow: "APPLE WATCH + 64 GARMIN WATCHES",
+        headline: "Unified dual-watch sync in 5 languages.",
+        subline: "Push structured workouts to Apple Watch & Garmin Connect IQ, import .FIT splits, and train in EN/ES/DE/FR/PT.",
         screenshotFile: "08_watches_settings.png",
         accent: Palette.amber
     )
